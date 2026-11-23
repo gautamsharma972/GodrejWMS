@@ -52,6 +52,19 @@ public sealed class UpdateRolePermissionsHandler(IApplicationDbContext db, Permi
             {
                 row.IsGranted = assignment.IsGranted;
             }
+            else
+            {
+                // A permission added after this role was created has no row yet (e.g. Cycle Count
+                // keys on older roles); create it so the toggle is saved instead of silently dropped.
+                var created = new Domain.Entities.RolePermission
+                {
+                    RoleName = assignment.RoleName,
+                    PermissionKey = assignment.PermissionKey,
+                    IsGranted = assignment.IsGranted,
+                };
+                db.RolePermissions.Add(created);
+                byKey[(created.RoleName, created.PermissionKey)] = created;
+            }
         }
 
         await db.SaveChangesAsync(cancellationToken);

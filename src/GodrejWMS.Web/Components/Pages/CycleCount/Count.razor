@@ -63,7 +63,7 @@
                 <h2 class="panel-title mb-0">@_batch.BatchNumber &middot; choose a rack</h2>
                 <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="BackToBatches">Back</button>
             </div>
-            <div class="d-flex flex-wrap gap-2">
+            <div class="d-flex flex-wrap gap-2 cc-rack-list">
                 @foreach (var r in _batch.Racks)
                 {
                     <button type="button" class="btn @(r.Status == CycleCountRackStatus.Open ? "btn-outline-primary" : "btn-outline-secondary")" disabled="@(r.Status != CycleCountRackStatus.Open)" @onclick="() => OpenRackAsync(r.RackCode)">

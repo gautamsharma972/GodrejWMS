@@ -8382,3 +8382,15 @@ h2 {
         grid-column: auto;
     }
 }
+
+/* Cycle Count - choose a rack: a batch can have 70+ racks, so the list scrolls inside its own
+   panel (touch-friendly, also in the installed PWA) instead of relying on the page scrolling. */
+.cc-rack-list {
+    max-height: calc(100vh - 260px);
+    max-height: calc(100dvh - 260px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    padding-bottom: 0.5rem;
+}

@@ -247,10 +247,17 @@ export default function CycleCountScreen() {
         <Text style={styles.heading}>{batch.batchNumber}</Text>
         <Text style={styles.meta}>Choose a rack to count</Text>
         {error ? <Text style={styles.error}>{error}</Text> : null}
-        <View style={styles.rackGrid}>
-          {batch.racks.map((r) => (
+        <FlatList
+          style={{ flex: 1 }}
+          data={batch.racks}
+          keyExtractor={(r) => r.rackCode}
+          numColumns={2}
+          columnWrapperStyle={{ gap: spacing.md }}
+          contentContainerStyle={styles.rackGrid}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator
+          renderItem={({ item: r }) => (
             <TouchableOpacity
-              key={r.rackCode}
               style={[styles.rackTile, r.status !== CycleCountRackStatus.Open && styles.rackTileOff]}
               disabled={r.status !== CycleCountRackStatus.Open}
               onPress={() => openRack(r.rackCode)}
@@ -260,8 +267,8 @@ export default function CycleCountScreen() {
               <Text style={styles.meta}>{r.completedCards}/{r.totalCards} counted</Text>
               {r.status !== CycleCountRackStatus.Open ? <Text style={styles.meta}>{r.status === CycleCountRackStatus.Submitted ? "Submitted" : "Excluded"}</Text> : null}
             </TouchableOpacity>
-          ))}
-        </View>
+          )}
+        />
       </Screen>
     );
   }
@@ -466,8 +473,8 @@ const styles = StyleSheet.create({
   strong: { fontWeight: "800", color: colors.textPrimary },
   error: { color: colors.dangerText, marginVertical: spacing.sm },
   rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: spacing.sm },
-  rackGrid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md, marginTop: spacing.md },
-  rackTile: { width: "47%", padding: spacing.lg, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  rackGrid: { gap: spacing.md, marginTop: spacing.md, paddingBottom: spacing.xl },
+  rackTile: { flex: 1, padding: spacing.lg, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   rackTileOff: { opacity: 0.5 },
   rackCode: { ...typography.display, color: colors.primary },
   rangeRow: { flexDirection: "row", gap: spacing.md, marginVertical: spacing.sm },
