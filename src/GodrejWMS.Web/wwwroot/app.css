@@ -8386,11 +8386,41 @@ h2 {
 /* Cycle Count - choose a rack: a batch can have 70+ racks, so the list scrolls inside its own
    panel (touch-friendly, also in the installed PWA) instead of relying on the page scrolling. */
 .cc-rack-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(45%, 200px), 1fr));
+    gap: 0.75rem;
+    align-content: start;
     max-height: calc(100vh - 260px);
     max-height: calc(100dvh - 260px);
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
-    overscroll-behavior: contain;
-    touch-action: pan-y;
     padding-bottom: 0.5rem;
 }
+
+/* Consolidated Pick-list (information only) */
+.cpl-total { margin-bottom: 0.75rem; }
+.cpl-empty { padding: 1.5rem; text-align: center; color: #64748b; }
+.cpl-group-header { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+.cpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 0.75rem; align-items: start; }
+.cpl-card { display: flex; flex-direction: column; gap: 0.35rem; padding: 0.85rem 1rem; text-align: left; background: #fff; border: 1px solid var(--wms-border); border-radius: 10px; color: inherit; }
+button.cpl-card:hover, .cpl-card.cpl-clickable:hover { border-color: #2563eb; }
+.cpl-card.cpl-clickable { cursor: pointer; }
+.cpl-card-head, .cpl-group-codes { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; }
+.cpl-group-codes { justify-content: flex-start; gap: 1.5rem; }
+.cpl-group-codes small { display: block; color: #64748b; text-transform: uppercase; font-size: 0.7rem; }
+.cpl-group-codes strong { font-size: 1.15rem; overflow-wrap: anywhere; }
+.cpl-location { font-size: 1.2rem; font-weight: 700; color: #1d4ed8; }
+.cpl-boxes { font-size: 1.35rem; font-weight: 700; white-space: nowrap; }
+.cpl-boxes small { font-size: 0.8rem; font-weight: 500; color: #64748b; }
+.cpl-description { font-weight: 600; overflow-wrap: anywhere; }
+.cpl-vehicles { display: flex; flex-direction: column; gap: 0.2rem; margin-top: 0.25rem; padding-top: 0.5rem; border-top: 1px solid var(--wms-border); }
+.cpl-vehicle { display: flex; justify-content: space-between; gap: 0.75rem; overflow-wrap: anywhere; }
+.cpl-vehicle small { color: #64748b; }
+.cpl-more { color: #1d4ed8; font-weight: 600; }
+.cpl-detail { width: min(520px, 100vw); min-width: 0; margin-left: auto; }
+.cpl-detail .slide-over-body { overflow-y: auto; }
+
+.cc-rack-card { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; padding: 0.9rem 1rem; text-align: left; background: #fff; border: 1px solid var(--wms-border); border-radius: 14px; color: #475569; font-size: 0.9rem; overflow-wrap: anywhere; }
+.cc-rack-card:hover:not(:disabled), .cc-rack-card:focus-visible { border-color: #2563eb; background: #f8fbff; }
+.cc-rack-card:disabled { opacity: 0.5; cursor: default; }
+.cc-rack-code { font-size: 1.75rem; font-weight: 800; line-height: 1.2; color: #4f46e5; }

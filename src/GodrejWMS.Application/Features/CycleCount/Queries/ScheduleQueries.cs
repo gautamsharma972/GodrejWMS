@@ -229,6 +229,8 @@ public sealed class GetCycleCountSubmitSummaryHandler(IApplicationDbContext db, 
         var active = cards.Where(c => !c.IsExcluded).ToList();
         var pending = active.Count(c => c.State == CycleCountCardState.Pending && c.SystemStockSubtypeId != LocationSubtypeIds.Damage);
         var uncountedDamage = active.Count(c => c.State == CycleCountCardState.Pending && c.SystemStockSubtypeId == LocationSubtypeIds.Damage);
+        var counted = active.Where(c => c.State != CycleCountCardState.Pending).ToList();
+        var toSubmit = counted.Count(c => c.SubmittedAt == null);
         var diff = active.Where(c => c.State == CycleCountCardState.Corrected).Select(c => c.DifferenceBoxes ?? ((c.PhysicalQuantityBoxes ?? 0) - c.SystemQuantityBoxes)).ToList();
         var warehouse = await db.Warehouses.AsNoTracking().Where(w => w.Id == batch.WarehouseId).Select(w => w.Name).FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
         string? blocker = rack.Status switch
@@ -237,12 +239,12 @@ public sealed class GetCycleCountSubmitSummaryHandler(IApplicationDbContext db, 
             CycleCountRackStatus.Excluded => "This rack was excluded from the cycle count.",
             _ when !CycleCountCounting.CountingStatuses.Contains(batch.Status) => $"This cycle count is {batch.Status}.",
             _ when active.Count == 0 => "There are no cards to submit.",
-            _ when active.Count == uncountedDamage => "Only damaged stock is left and none of it is counted yet.",
-            _ when pending > 0 => $"{pending} card(s) are still pending.",
+            _ when counted.Count == 0 => "Nothing is counted yet.",
+            _ when toSubmit == 0 && pending > 0 => "Everything counted so far is already submitted.",
             _ => null
         };
         return new CycleCountSubmitSummaryDto(batch.Id, batch.BatchNumber, warehouse, rack.RackCode, rack.Status, active.Count,
             active.Count(c => c.State == CycleCountCardState.Verified), active.Count(c => c.State == CycleCountCardState.Corrected), pending,
-            cards.Count(c => c.IsExcluded), diff.Sum(), diff.Sum(Math.Abs), blocker is null, blocker, uncountedDamage);
+            cards.Count(c => c.IsExcluded), diff.Sum(), diff.Sum(Math.Abs), blocker is null, blocker, uncountedDamage, toSubmit, counted.Count - toSubmit, pending > 0);
     }
 }

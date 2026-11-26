@@ -50,10 +50,11 @@ public sealed record CycleCountCardsDto(
 public sealed record CycleCountSubmitSummaryDto(
     int BatchId, string BatchNumber, string WarehouseName, string RackCode, CycleCountRackStatus RackStatus,
     int TotalCards, int VerifiedCards, int CorrectedCards, int PendingCards, int ExcludedCards, decimal TotalDifferenceBoxes, decimal TotalAbsoluteDifferenceBoxes,
-    bool CanSubmit, string? Blocker, int UncountedDamageCards = 0);
+    bool CanSubmit, string? Blocker, int UncountedDamageCards = 0, int ToSubmitCards = 0, int SubmittedCards = 0, bool IsPartial = false);
 
 public sealed record CycleCountSubmitResultDto(
-    string BatchNumber, string RackCode, bool AlreadySubmitted, int VerifiedCards, int CorrectedCards, int StockChanges, CycleCountBatchStatus BatchStatus);
+    string BatchNumber, string RackCode, bool AlreadySubmitted, int VerifiedCards, int CorrectedCards, int StockChanges, CycleCountBatchStatus BatchStatus,
+    bool IsPartial = false, int RemainingCards = 0);
 
 public enum CycleCountRowKind
 {

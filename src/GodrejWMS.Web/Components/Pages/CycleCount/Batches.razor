@@ -236,9 +236,9 @@
     {
         "extend" => "Extend the schedule",
         "reduce" => "Reduce the schedule",
-        "partial" => "Close partially: uncounted cards are excluded; completed racks can still be submitted",
-        "close" => "Close the cycle count (every rack must be submitted or excluded)",
-        "drop" => "Drop the cycle count: counts that were not submitted are never applied to stock",
+        "partial" => "Close partially: uncounted cards are excluded; counted racks stay open and are applied to stock when the count closes",
+        "close" => "Close the cycle count: every OK, corrected or added card is applied to stock; uncounted cards stay unchanged",
+        "drop" => "Drop the cycle count: nothing that was counted is applied to stock",
         _ => string.Empty
     };
 

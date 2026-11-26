@@ -1,0 +1,309 @@
+@page "/consolidated-picklist"
+@attribute [Authorize]
+@using GodrejWMS.Application.Common.Permissions
+@using GodrejWMS.Application.Features.Pullout.Queries
+@implements IAsyncDisposable
+@inject IMediator Mediator
+@inject IPermissionService PermissionService
+@inject ILogger<Index> Logger
+
+<PageTitle>Consolidated Pick-list - Godrej WMS</PageTitle>
+
+<div class="page-header">
+    <div>
+        <div class="eyebrow">Pullout</div>
+        <h1>Consolidated Pick-list</h1>
+        <p class="page-kicker">Everything still to be picked across all uploaded pullouts. For information only: submit each pick on the Picker Pick-list.</p>
+    </div>
+    @if (_allowed == true)
+    {
+        <div class="header-actions">
+            <span class="small text-muted">@(_updatedAt is null ? "" : $"Updated {_updatedAt:HH:mm:ss}")</span>
+            <button type="button" class="btn btn-outline-secondary" @onclick="() => LoadAsync()" disabled="@_loading">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Refresh
+            </button>
+        </div>
+    }
+</div>
+
+@if (_allowed == false)
+{
+    <div class="alert alert-warning" role="alert">You do not have permission to view the consolidated pick-list.</div>
+}
+else
+{
+    if (_error is not null)
+    {
+        <div class="alert alert-danger" role="alert">@_error</div>
+    }
+
+    if (_group is null)
+    {
+        if (_list is null)
+        {
+            if (_error is null)
+            {
+                <div class="loading-panel"><div class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></div> Loading...</div>
+            }
+        }
+        else if (_list.Groups.Count == 0)
+        {
+            <section class="panel cpl-empty">Nothing left to pick. Every uploaded pick has been submitted.</section>
+        }
+        else
+        {
+            <div class="cpl-total">
+                <strong>@Boxes(_list.TotalBoxes)</strong> boxes to pick &middot; @_list.Groups.Count Brand + AOP group(s) &middot; @_list.OrderCount pullout(s)
+            </div>
+            <div class="cpl-grid">
+                @foreach (var g in _list.Groups)
+                {
+                    <button type="button" class="cpl-card cpl-group" @key="(g.BrandId, g.AopDescriptionId)" @onclick="() => OpenGroupAsync(g)">
+                        <span class="cpl-group-codes">
+                            <span><small>Brand code</small><strong>@g.BrandCode</strong></span>
+                            <span><small>AOP code</small><strong>@g.AopCode</strong></span>
+                        </span>
+                        <span class="cpl-boxes">@Boxes(g.TotalBoxes) <small>boxes</small></span>
+                        <span class="small text-muted">@g.LocationCount location(s) &middot; @g.VehicleCount delivery(ies)</span>
+                    </button>
+                }
+            </div>
+        }
+    }
+    else
+    {
+        <div class="cpl-group-header">
+            <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="BackAsync"><i class="bi bi-arrow-left" aria-hidden="true"></i> Back</button>
+            <div>
+                <strong>@_group.BrandCode &middot; @_group.AopCode</strong>
+                @if (_cards is not null)
+                {
+                    <span class="text-muted"> &middot; @Boxes(_cards.TotalBoxes) boxes to pick</span>
+                }
+            </div>
+        </div>
+
+        if (_cards is null)
+        {
+            if (_error is null)
+            {
+                <div class="loading-panel"><div class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></div> Loading...</div>
+            }
+        }
+        else if (_cards.Cards.Count == 0)
+        {
+            <section class="panel cpl-empty">Every pick of this Brand + AOP code has been submitted.</section>
+        }
+        else
+        {
+            <div class="cpl-grid">
+                @foreach (var c in _cards.Cards)
+                {
+                    var many = c.Vehicles.Count > InlineVehicles;
+                    <div class="cpl-card @(many ? "cpl-clickable" : null)" @key="c.Key"
+                         role="@(many ? "button" : null)" tabindex="@(many ? "0" : null)"
+                         @onclick="() => OpenDetail(c)"
+                         @onkeydown="e => OnCardKey(e, c)">
+                        <div class="cpl-card-head">
+                            <span class="cpl-location"><i class="bi bi-geo-alt" aria-hidden="true"></i> @c.LocationCode</span>
+                            <span class="cpl-boxes">@Boxes(c.Boxes) <small>boxes</small></span>
+                        </div>
+                        @if (c.WarehouseCode is not null || c.IsVirtual)
+                        {
+                            <div>
+                                @if (c.WarehouseCode is not null) { <span class="status-pill info me-1">@c.WarehouseCode</span> }
+                                @if (c.IsVirtual) { <span class="status-pill info">Virtual</span> }
+                            </div>
+                        }
+                        <div class="cpl-description">@c.MaterialDescription</div>
+                        <div class="small text-muted">Material <strong>@c.MaterialNumber</strong> &middot; PKM <strong>@c.MfgMonthLabel</strong></div>
+                        @if (c.OnVehicleBoxes > 0)
+                        {
+                            <div class="small text-warning-emphasis">GIT: @Boxes(c.OnVehicleBoxes) box(es) may still be on the inward vehicle - not yet put away at @c.LocationCode.</div>
+                        }
+                        <div class="cpl-vehicles">
+                            @if (many)
+                            {
+                                <span class="cpl-more">@c.Vehicles.Count deliveries - view vehicles and quantity <i class="bi bi-chevron-right" aria-hidden="true"></i></span>
+                            }
+                            else
+                            {
+                                foreach (var v in c.Vehicles)
+                                {
+                                    <span class="cpl-vehicle">
+                                        <span><i class="bi @Icon(v.Kind)" aria-hidden="true"></i> <small>@v.Kind</small> @v.Name</span>
+                                        <strong>@Boxes(v.Boxes)</strong>
+                                    </span>
+                                }
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    }
+}
+
+@if (_cards?.Cards.FirstOrDefault(c => c.Key == _detailKey) is { } detail)
+{
+    <div class="slide-over-backdrop" role="presentation" @onclick="() => _detailKey = null">
+        <div class="slide-over-panel cpl-detail" role="dialog" aria-modal="true" aria-labelledby="cpl-detail-title" @onclick:stopPropagation="true">
+            <div class="slide-over-header">
+                <div>
+                    <div class="eyebrow">@detail.LocationCode &middot; @Boxes(detail.Boxes) boxes</div>
+                    <h2 id="cpl-detail-title" class="slide-over-title">@detail.MaterialDescription</h2>
+                    <p class="slide-over-subtitle">Material @detail.MaterialNumber &middot; PKM @detail.MfgMonthLabel</p>
+                </div>
+                <button type="button" class="slide-over-close" aria-label="Close" @onclick="() => _detailKey = null"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+            </div>
+            <div class="slide-over-body">
+                <div class="d-grid gap-2">
+                    @foreach (var v in detail.Vehicles)
+                    {
+                        <div class="cpl-card">
+                            <span class="cpl-vehicle">
+                                <span><i class="bi @Icon(v.Kind)" aria-hidden="true"></i> <small>@v.Kind</small> <strong>@v.Name</strong></span>
+                                <strong>@Boxes(v.Boxes) boxes</strong>
+                            </span>
+                            @foreach (var r in v.References)
+                            {
+                                <span class="cpl-vehicle small text-muted"><span>@r.ReferenceNumber</span><span>@Boxes(r.Boxes)</span></span>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    /// <summary>More deliveries than this on one card are shown after tapping it.</summary>
+    private const int InlineVehicles = 2;
+
+    private static readonly TimeSpan RefreshEvery = TimeSpan.FromSeconds(10);
+
+    private readonly CancellationTokenSource _dispose = new();
+    private PeriodicTimer? _timer;
+    private bool? _allowed;
+    private bool _loading;
+    private string? _error;
+    private DateTime? _updatedAt;
+    private ConsolidatedPickListDto? _list;
+    private ConsolidatedPickGroupDto? _group;
+    private ConsolidatedPickCardsDto? _cards;
+    private string? _detailKey;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _allowed = await PermissionService.HasPermissionAsync(PermissionKeys.Pullout.Pick)
+            || await PermissionService.HasPermissionAsync(PermissionKeys.Pullout.Confirm);
+        if (_allowed == true)
+        {
+            await LoadAsync();
+        }
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        // Started once interactive, so prerendering does not leave a timer behind.
+        if (firstRender && _allowed == true)
+        {
+            _timer = new PeriodicTimer(RefreshEvery);
+            _ = RefreshLoopAsync(_timer);
+        }
+    }
+
+    private async Task RefreshLoopAsync(PeriodicTimer timer)
+    {
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_dispose.Token))
+            {
+                await InvokeAsync(async () =>
+                {
+                    await LoadAsync();
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
+    }
+
+    /// <summary>Reads the level on screen again. A failed read keeps what is shown.</summary>
+    private async Task LoadAsync()
+    {
+        if (_loading) return;
+        _loading = true;
+        var group = _group;
+        try
+        {
+            if (group is null)
+            {
+                _list = await Mediator.Send(new GetConsolidatedPickListQuery(), _dispose.Token);
+            }
+            else
+            {
+                var cards = await Mediator.Send(new GetConsolidatedPickCardsQuery(group.BrandId, group.AopDescriptionId), _dispose.Token);
+                if (!ReferenceEquals(group, _group)) return; // the user moved on meanwhile
+                _cards = cards;
+            }
+
+            _updatedAt = DateTime.Now;
+            _error = null;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not refresh the consolidated pick-list.");
+            _error = _updatedAt is null
+                ? "Could not load the consolidated pick-list."
+                : $"Could not refresh; showing the list as of {_updatedAt:HH:mm:ss}.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task OpenGroupAsync(ConsolidatedPickGroupDto group)
+    {
+        _group = group;
+        _cards = null;
+        _detailKey = null;
+        _loading = false; // a background read of the list may still be running; this one must not be skipped
+        await LoadAsync();
+    }
+
+    private async Task BackAsync()
+    {
+        _group = null;
+        _cards = null;
+        _detailKey = null;
+        _loading = false;
+        await LoadAsync();
+    }
+
+    private void OpenDetail(ConsolidatedPickCardDto card)
+    {
+        if (card.Vehicles.Count > InlineVehicles) _detailKey = card.Key;
+    }
+
+    private void OnCardKey(KeyboardEventArgs e, ConsolidatedPickCardDto card)
+    {
+        if (e.Key is "Enter" or " ") OpenDetail(card);
+    }
+
+    private static string Boxes(decimal value) => value.ToString("0.###");
+
+    private static string Icon(string kind) => kind switch { "Vehicle" => "bi-truck", "Destination" => "bi-signpost-2", _ => "bi-receipt" };
+
+    public ValueTask DisposeAsync()
+    {
+        _dispose.Cancel();
+        _timer?.Dispose();
+        _dispose.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}

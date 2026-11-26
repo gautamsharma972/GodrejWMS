@@ -174,7 +174,8 @@ public static class CycleCountCounting
     public static void EnsureEditable(CycleCountCard card)
     {
         EnsureCounting(card.CycleCountBatch);
-        if (card.SubmittedAt is not null || FindRack(card.CycleCountBatch, card.RackCode).Status == CycleCountRackStatus.Submitted)
+        // Cards submitted in part can still be corrected: nothing reaches stock before the cycle count closes.
+        if (FindRack(card.CycleCountBatch, card.RackCode).Status == CycleCountRackStatus.Submitted)
         {
             throw new InvalidOperationException("This rack has been submitted; its records can no longer be changed.");
         }
@@ -183,6 +184,14 @@ public static class CycleCountCounting
         {
             throw new InvalidOperationException("This card was excluded when the cycle count was closed partially.");
         }
+    }
+
+    /// <summary>A changed count has to be submitted again.</summary>
+    public static void ClearSubmission(CycleCountCard card)
+    {
+        card.SubmittedAt = null;
+        card.SubmittedByUserId = null;
+        card.SubmittedByUserName = null;
     }
 
     public static string Describe(CycleCountCard c, IReadOnlyDictionary<int, long> numbers) => c.State switch

@@ -211,12 +211,23 @@ export default function CycleCountScreen() {
     try {
       const result = await submitCycleCountRack(token, batchId, rack);
       setSummary(null);
+      if (result.isPartial) {
+        // Carry on counting the same rack.
+        Alert.alert(
+          result.alreadySubmitted ? "Already submitted" : "Partially submitted",
+          result.alreadySubmitted
+            ? `Everything counted in rack ${result.rackCode} is already submitted.`
+            : `Rack ${result.rackCode}: ${result.verifiedCards} OK, ${result.correctedCards} corrected, ${result.remainingCards} card(s) still to count. Stock is corrected when the cycle count closes.`,
+        );
+        await loadCards(rack, fromIdx, toIdx, locations);
+        return;
+      }
       // Back to the batch list: once every rack is submitted the batch is no longer open for counting, so this screen would have nothing to show.
       Alert.alert(
         result.alreadySubmitted ? "Already submitted" : "Submitted",
         result.alreadySubmitted
           ? `Rack ${result.rackCode} was already submitted.`
-          : `Rack ${result.rackCode}: ${result.verifiedCards} OK, ${result.correctedCards} corrected, ${result.stockChanges} stock change(s) applied.`,
+          : `Rack ${result.rackCode}: ${result.verifiedCards} OK, ${result.correctedCards} corrected. Stock is corrected when the cycle count closes.`,
         [{ text: "OK", onPress: () => router.back() }],
         { cancelable: false },
       );
@@ -313,6 +324,7 @@ export default function CycleCountScreen() {
                   {c.isCompleted ? <StatusBadge label={c.isDiscrepancy ? "Corrected" : "OK"} tone="success" /> : null}
                   {c.isExtra ? <StatusBadge label="Found" tone="warning" /> : null}
                   {c.stockType === "Damage" ? <StatusBadge label="Damage" tone="danger" /> : null}
+                  {c.isSubmitted ? <StatusBadge label="Submitted" tone="info" /> : null}
                 </View>
                 {c.systemMaterialNumber === null ? (
                   <Text style={styles.cardInfo}>Empty in the system</Text>
@@ -327,6 +339,9 @@ export default function CycleCountScreen() {
                   <Text style={styles.cardInfo}>
                     Physical: {c.physicalMaterialNumber ?? "-"} {c.physicalPkm ?? ""} × <Text style={styles.cardQty}>{c.physicalQuantityBoxes}</Text>
                   </Text>
+                ) : null}
+                {c.isDiscrepancy && c.physicalDescription && c.physicalMaterialNumber !== c.systemMaterialNumber ? (
+                  <Text style={styles.cardDescription} numberOfLines={2}>{c.physicalDescription}</Text>
                 ) : null}
                 <View style={styles.cardActions}>
                   {!c.isExtra ? <Button title="OK" size="md" style={{ flex: 1 }} disabled={busy} onPress={() => ok(c)} /> : null}
@@ -456,9 +471,12 @@ export default function CycleCountScreen() {
             <Text style={styles.summaryLine}>Corrected: {summary.correctedCards}</Text>
             <Text style={styles.summaryLine}>Net quantity difference: {summary.totalDifferenceBoxes > 0 ? "+" : ""}{summary.totalDifferenceBoxes} ({summary.totalAbsoluteDifferenceBoxes} boxes in total)</Text>
             <Text style={styles.summaryLine}>Pending: {summary.pendingCards}</Text>
+            <Text style={styles.summaryLine}>Submitting now: {summary.toSubmitCards}{summary.submittedCards > 0 ? ` (${summary.submittedCards} already submitted)` : ""}</Text>
             {summary.uncountedDamageCards > 0 ? <Text style={styles.meta}>{summary.uncountedDamageCards} damage card(s) not counted: the damaged stock stays unchanged.</Text> : null}
-            {summary.blocker ? <Text style={styles.error}>{summary.blocker}</Text> : <Text style={styles.meta}>Submitting updates the system stock to what you counted. It cannot be changed afterwards.</Text>}
-            <Button title="Confirm and submit" size="lg" loading={busy} disabled={!summary.canSubmit} style={{ marginTop: spacing.md }} onPress={submit} />
+            {summary.blocker ? <Text style={styles.error}>{summary.blocker}</Text> : <Text style={styles.meta}>{summary.isPartial
+              ? `Partial submission: the ${summary.pendingCards} pending card(s) stay open for counting, and submitted cards can still be corrected. Stock is corrected when the cycle count closes.`
+              : "This completes the rack: its records can no longer be changed. Stock is corrected when the cycle count closes."}</Text>}
+            <Button title={summary.isPartial ? "Submit counted cards" : "Confirm and submit"} size="lg" loading={busy} disabled={!summary.canSubmit} style={{ marginTop: spacing.md }} onPress={submit} />
             <Button title="Cancel" variant="outline" style={{ marginTop: spacing.sm }} onPress={() => setSummary(null)} />
           </View>
         ) : null}

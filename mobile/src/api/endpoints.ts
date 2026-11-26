@@ -6,6 +6,8 @@ import type {
   ChangePulloutPickLocationRequest,
   ConfirmPickRequest,
   ConfirmPickResult,
+  ConsolidatedPickCardsDto,
+  ConsolidatedPickListDto,
   CycleCountBatchDto,
   CycleCountCardDto,
   CycleCountCardsDto,
@@ -165,6 +167,16 @@ export function getPickerPulloutQueue(
     token,
     query: { search: options.search, pageNumber: options.pageNumber ?? 1, pageSize: options.pageSize ?? 20 },
   });
+}
+
+/** Everything still to be picked across all pullouts, by Brand + AOP code (read only). */
+export function getConsolidatedPickList(token: string): Promise<ConsolidatedPickListDto> {
+  return apiRequest<ConsolidatedPickListDto>("/api/pullout/consolidated", { token });
+}
+
+/** The material / location cards of one Brand + AOP group; an id is left out for materials without that code. */
+export function getConsolidatedPickCards(token: string, brandId?: number, aopDescriptionId?: number): Promise<ConsolidatedPickCardsDto> {
+  return apiRequest<ConsolidatedPickCardsDto>("/api/pullout/consolidated/cards", { token, query: { brandId, aopDescriptionId } });
 }
 
 /** The picker's final Confirm of a pick-list once every pick is confirmed: sets the pick reference to confirmed. */

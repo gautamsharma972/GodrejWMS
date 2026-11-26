@@ -72,8 +72,26 @@ public class CycleCountCountingTests
         new CorrectCycleCountCardHandler(db, new Access(), new SvcClock(), new SvcUser()).Handle(new CorrectCycleCountCardCommand(cardId, material, pkm, qty), default);
 
     private static Task<CycleCountSubmitResultDto> Submit(AppDbContext db, int batchId) =>
-        new SubmitCycleCountRackHandler(db, new Access(), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser(), new Notes())
+        new SubmitCycleCountRackHandler(db, new Access(), TestServices.Uow(db), new SvcClock(), new SvcUser(), new Notes())
             .Handle(new SubmitCycleCountRackCommand(batchId, "A"), default);
+
+    private static Task<CycleCountBatchDto> Close(AppDbContext db, int batchId) =>
+        new CloseCycleCountHandler(db, new Access(), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser(), new Notes())
+            .Handle(new CloseCycleCountCommand(batchId), default);
+
+    private static MarkCycleCountReviewedHandler Reviewer(AppDbContext db) =>
+        new(db, new Access(), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser(), new Notes());
+
+    private static Task<IReadOnlyList<CycleCountBatch>> CloseEnded(AppDbContext db) =>
+        CycleCountAutoClose.CloseEndedBatchesAsync(db, TestServices.Posting(db), TestServices.Uow(db), TestServices.Now, default);
+
+    private static decimal TotalStock(AppDbContext db) => db.StockBatches.AsNoTracking().Sum(b => (decimal?)b.QuantityBoxes) ?? 0;
+
+    private sealed class LaterClock : IDateTimeProvider
+    {
+        public DateTimeOffset UtcNow => TestServices.Now.AddHours(1);
+        public DateOnly Today => DateOnly.FromDateTime(UtcNow.UtcDateTime);
+    }
 
     private static async Task VerifyAllAsync(AppDbContext db, int batchId)
     {
@@ -155,7 +173,7 @@ public class CycleCountCountingTests
     }
 
     [Fact]
-    public async Task Submit_PostsOnlyTheDifferences_ThroughTheLedger_AndLinksThemToTheBatch()
+    public async Task Close_PostsOnlyTheDifferences_ThroughTheLedger_AndLinksThemToTheBatch()
     {
         var s = await SeedAsync();
         using var _ = s.Db;
@@ -175,7 +193,13 @@ public class CycleCountCountingTests
         var result = await Submit(s.Db, s.BatchId);
 
         Assert.False(result.AlreadySubmitted);
-        Assert.Equal(3, result.StockChanges);
+        Assert.False(result.IsPartial);
+        Assert.Equal(0, result.StockChanges);                                 // a submit only records the counts
+        Assert.Equal(ledgerBefore, s.Db.StockLedgerEntries.Count());
+        Assert.Equal(20, Stock(s.Db, s.M1.Id, s.Pos[1].Id, 202610));
+        Assert.Equal(CycleCountBatchStatus.PendingReview, s.Db.CycleCountBatches.AsNoTracking().Single().Status);
+        await Close(s.Db, s.BatchId);
+
         Assert.Equal(17, Stock(s.Db, s.M1.Id, s.Pos[1].Id, 202610));
         Assert.Equal(0, Stock(s.Db, s.M2.Id, s.Pos[1].Id, 202609));
         Assert.True(s.Db.StockBatches.Any(b => b.MaterialId == s.M2.Id && b.PalletPositionId == s.Pos[1].Id && b.MfgMonth == 202609)); // row kept
@@ -190,7 +214,7 @@ public class CycleCountCountingTests
         Assert.Contains(entries, e => e.QuantityBoxes == 12 && e.BalanceAfterBoxes == 12);
 
         var batch = s.Db.CycleCountBatches.Include(b => b.Racks).Single();
-        Assert.Equal(CycleCountBatchStatus.PendingReview, batch.Status);
+        Assert.Equal(CycleCountBatchStatus.Closed, batch.Status);
         Assert.Equal(CycleCountRackStatus.Submitted, batch.Racks.Single().Status);
         Assert.Equal(CycleCountReviewStatus.PendingReview, s.Db.CycleCountReviews.Single().Status);
         Assert.All(s.Db.CycleCountCards, c => Assert.NotNull(c.SubmittedAt));
@@ -213,6 +237,7 @@ public class CycleCountCountingTests
             .Handle(new AddCycleCountFoundStockCommand(s.BatchId, s.Pos[0].Id, 40000002, "OCT|2026", 1), default)); // would count the same stock twice
         await VerifyAllAsync(s.Db, s.BatchId);
         await Submit(s.Db, s.BatchId);
+        await Close(s.Db, s.BatchId);
 
         Assert.Equal(4, Stock(s.Db, s.M1.Id, s.Pos[0].Id, 202609));   // original cell now holds only what was found
         Assert.Equal(10, Stock(s.Db, s.M2.Id, s.Pos[0].Id, 202610));
@@ -221,29 +246,83 @@ public class CycleCountCountingTests
     }
 
     [Fact]
-    public async Task Submit_IsRefusedWhilePending_AndASecondSubmitPostsNothingMore()
+    public async Task APartlyCountedRack_CanBeSubmittedInParts_CorrectedAgain_AndNothingReachesStockBeforeTheClose()
     {
         var s = await SeedAsync();
         using var _ = s.Db;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Submit(s.Db, s.BatchId));      // nothing counted yet
         var cards = (await Cards(s.Db, s.BatchId)).Cards;
-        await Verify(s.Db, cards[0].Id);
-        var blocked = await Assert.ThrowsAsync<InvalidOperationException>(() => Submit(s.Db, s.BatchId));
-        Assert.Contains("pending", blocked.Message);
+        var a1 = cards.Single(c => c.LocationCode == "A-01-01");
+        await Correct(s.Db, a1.Id, null, null, 8);
+        var before = TotalStock(s.Db);
+
         var summary = await new GetCycleCountSubmitSummaryHandler(s.Db, new Access()).Handle(new GetCycleCountSubmitSummaryQuery(s.BatchId, "A"), default);
-        Assert.False(summary.CanSubmit);
-        Assert.Equal(3, summary.PendingCards);
+        Assert.True(summary is { CanSubmit: true, IsPartial: true, ToSubmitCards: 1, PendingCards: 3 });
 
-        var two = cards.Single(c => c.LocationCode == "A-02-01" && c.SystemMaterialNumber == 40000001);
-        await VerifyAllAsync(s.Db, s.BatchId);
-        await Correct(s.Db, two.Id, null, null, 15);
+        var first = await Submit(s.Db, s.BatchId);
+        Assert.True(first is { IsPartial: true, AlreadySubmitted: false, CorrectedCards: 1, RemainingCards: 3 });
+        Assert.Equal(CycleCountRackStatus.Open, s.Db.CycleCountBatchRacks.AsNoTracking().Single().Status);
+        Assert.Equal(CycleCountBatchStatus.InProgress, s.Db.CycleCountBatches.AsNoTracking().Single().Status);
+        Assert.Empty(s.Db.CycleCountReviews);
+        Assert.True((await Cards(s.Db, s.BatchId)).Cards.Single(c => c.Id == a1.Id).IsSubmitted);
+        Assert.True((await Submit(s.Db, s.BatchId)).AlreadySubmitted);                           // a double click changes nothing
+
+        var again = await Correct(s.Db, a1.Id, null, null, 6);                                   // submitted in part: still correctable
+        Assert.False(again.IsSubmitted);
+        Assert.Equal(1, (await Submit(s.Db, s.BatchId)).CorrectedCards);
+        await Verify(s.Db, cards.Single(c => c.LocationCode == "A-03-01").Id);                   // counted, not submitted
+
+        Assert.Equal(before, TotalStock(s.Db));
+        Assert.DoesNotContain(s.Db.StockLedgerEntries, e => e.EntryType == StockLedgerEntryTypes.CycleCount);
+
+        await Close(s.Db, s.BatchId);                                                            // closing with the rack still open
+
+        Assert.Equal(6, Stock(s.Db, s.M1.Id, s.Pos[0].Id, 202609));
+        Assert.Equal(20, Stock(s.Db, s.M1.Id, s.Pos[1].Id, 202610));                             // never counted: unchanged
+        Assert.Equal(5, Stock(s.Db, s.M2.Id, s.Pos[1].Id, 202609));
+        Assert.Equal(CycleCountRackStatus.Submitted, s.Db.CycleCountBatchRacks.AsNoTracking().Single().Status);
+        Assert.Equal(CycleCountReviewStatus.PendingReview, s.Db.CycleCountReviews.Single().Status);
+        Assert.Equal(2, s.Db.CycleCountCards.Count(c => c.IsExcluded));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Close(s.Db, s.BatchId));       // closes once
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Verify(s.Db, a1.Id));
+        Assert.Equal(1, s.Db.StockLedgerEntries.Count(e => e.EntryType == StockLedgerEntryTypes.CycleCount));
+    }
+
+    [Fact]
+    public async Task DroppingAfterAPartialSubmit_AppliesNothing()
+    {
+        var s = await SeedAsync();
+        using var _ = s.Db;
+        await Correct(s.Db, (await Cards(s.Db, s.BatchId)).Cards[0].Id, null, null, 1);
         await Submit(s.Db, s.BatchId);
-        var ledger = s.Db.StockLedgerEntries.Count(e => e.EntryType == StockLedgerEntryTypes.CycleCount);
+        var before = TotalStock(s.Db);
 
-        var again = await Submit(s.Db, s.BatchId);
-        Assert.True(again.AlreadySubmitted);
-        Assert.Equal(ledger, s.Db.StockLedgerEntries.Count(e => e.EntryType == StockLedgerEntryTypes.CycleCount));
-        Assert.Equal(1, s.Db.CycleCountReviews.Count());
-        Assert.Equal(15, Stock(s.Db, s.M1.Id, s.Pos[1].Id, 202610));
+        await new DropCycleCountHandler(s.Db, new Access(), new SvcClock(), new SvcUser(), new Notes())
+            .Handle(new DropCycleCountCommand(s.BatchId, "wrong rack"), default);
+
+        Assert.Equal(before, TotalStock(s.Db));
+        Assert.DoesNotContain(s.Db.StockLedgerEntries, e => e.EntryType == StockLedgerEntryTypes.CycleCount);
+    }
+
+    [Fact]
+    public async Task ALocationAlreadyCorrectedForTheBatch_IsNotCorrectedAgainAtClose()
+    {
+        var s = await SeedAsync();
+        using var _ = s.Db;
+        var a1 = (await Cards(s.Db, s.BatchId)).Cards.Single(c => c.LocationCode == "A-01-01");
+        await Correct(s.Db, a1.Id, null, null, 7);
+        var number = (await Cards(s.Db, s.BatchId)).BatchNumber;
+        // what a rack submit did before corrections moved to the close: stock already set, with the batch on the ledger
+        var position = s.Db.PalletPositions.Include(p => p.Rack).Single(p => p.Id == s.Pos[0].Id);
+        await TestServices.Posting(s.Db).ApplyAsync(
+            new StockPostingContext(StockLedgerEntryTypes.CycleCount, "CYCLE_COUNT", number),
+            [new StockChange(s.M1.Id, 202609, LocationSubtypeIds.Good, position, -3)]);
+        await s.Db.SaveChangesAsync();
+
+        await Close(s.Db, s.BatchId);
+
+        Assert.Equal(7, Stock(s.Db, s.M1.Id, s.Pos[0].Id, 202609));
+        Assert.Equal(1, s.Db.StockLedgerEntries.Count(e => e.EntryType == StockLedgerEntryTypes.CycleCount));
     }
 
     [Fact]
@@ -260,25 +339,27 @@ public class CycleCountCountingTests
     }
 
     [Fact]
-    public async Task StockThatMovedAfterTheSnapshot_IsOverwrittenByTheCount_AndTheDriftIsRecorded()
+    public async Task StockMovedAfterCounting_IsKeptWhenTheCountIsAppliedAtClose_AndRecorded()
     {
         var s = await SeedAsync();
         using var _ = s.Db;
         var card = (await Cards(s.Db, s.BatchId)).Cards.Single(c => c.LocationCode == "A-01-01");
-        await VerifyAllAsync(s.Db, s.BatchId);
-        // someone picked 4 boxes after the snapshot
-        var batch = s.Db.StockBatches.Single(b => b.PalletPositionId == s.Pos[0].Id);
-        batch.QuantityBoxes = 6;
+        await Correct(s.Db, card.Id, null, null, 8);                       // 8 found where the system says 10
+        // afterwards 4 boxes are taken from the location
+        var position = s.Db.PalletPositions.Include(p => p.Rack).Single(p => p.Id == s.Pos[0].Id);
+        await new GodrejWMS.Infrastructure.Services.StockPostingService(s.Db, TestServices.Virtuals(s.Db), new LaterClock(), new SvcUser()).ApplyAsync(
+            new StockPostingContext(StockLedgerEntryTypes.PickChange, "PICK", "PICK-1"),
+            [new StockChange(s.M1.Id, 202609, LocationSubtypeIds.Good, position, -4)]);
         await s.Db.SaveChangesAsync();
 
-        await Submit(s.Db, s.BatchId);
+        await Close(s.Db, s.BatchId);
 
-        Assert.Equal(10, Stock(s.Db, s.M1.Id, s.Pos[0].Id, 202609));
+        Assert.Equal(4, Stock(s.Db, s.M1.Id, s.Pos[0].Id, 202609));       // 8 counted, 4 taken since
         Assert.Contains(s.Db.CycleCountHistory, h => h.Action == CycleCountActions.SnapshotDrift && h.CycleCountCardId == card.Id);
     }
 
     [Fact]
-    public async Task PartialClose_LetsTheCompletedPartBeSubmitted_AndLeavesTheRestUntouched()
+    public async Task PartialClose_LetsTheCompletedPartBeSubmitted_AndAppliesItAtClose()
     {
         var s = await SeedAsync();
         using var _ = s.Db;
@@ -290,11 +371,12 @@ public class CycleCountCountingTests
         var left = await Cards(s.Db, s.BatchId);
         Assert.Equal(1, left.TotalCards);                    // excluded cards are not part of the work
         await Submit(s.Db, s.BatchId);
+        Assert.Equal(10, Stock(s.Db, s.M1.Id, s.Pos[0].Id, 202609));
+        var closed = await Close(s.Db, s.BatchId);
 
         Assert.Equal(7, Stock(s.Db, s.M1.Id, s.Pos[0].Id, 202609));
         Assert.Equal(20, Stock(s.Db, s.M1.Id, s.Pos[1].Id, 202610));  // excluded: untouched
         Assert.Equal(5, Stock(s.Db, s.M2.Id, s.Pos[1].Id, 202609));
-        var closed = await new CloseCycleCountHandler(s.Db, new Access(), new SvcClock(), new SvcUser(), new Notes()).Handle(new CloseCycleCountCommand(s.BatchId), default);
         Assert.Equal(CycleCountBatchStatus.Closed, closed.Status);
     }
 
@@ -319,6 +401,7 @@ public class CycleCountCountingTests
         await Correct(s.Db, cards.Single(c => c.LocationCode == "A-03-01").Id, 40000001, "SEP|2026", 9);
         await VerifyAllAsync(s.Db, s.BatchId);
         await Submit(s.Db, s.BatchId);
+        await Close(s.Db, s.BatchId);
 
         foreach (var b in s.Db.StockBatches.AsNoTracking().ToList())
         {
@@ -340,7 +423,7 @@ public class CycleCountCountingTests
     }
 
     [Fact]
-    public async Task Review_ShowsSystemAgainstPhysical_ClassifiesRows_AndMarkingReviewedNeverChangesStock()
+    public async Task Review_ShowsSystemAgainstPhysical_ClassifiesRows_AndReviewingTheLastRackClosesAndAppliesIt()
     {
         var s = await SubmittedAsync();
         using var _ = s.Db;
@@ -368,13 +451,16 @@ public class CycleCountCountingTests
         var byLocation = await new GetCycleCountReviewDetailHandler(s.Db, new Access()).Handle(new GetCycleCountReviewDetailQuery(s.BatchId, "A", Location: "A-02"), default);
         Assert.All(byLocation.Rows, r => Assert.Equal("A-02-01", r.LocationCode));
 
-        var mark = new MarkCycleCountReviewedHandler(s.Db, new Access(), new SvcClock(), new SvcUser(), new Notes());
+        Assert.Equal(10, Stock(s.Db, s.M1.Id, s.Pos[0].Id, 202609));
+        var mark = Reviewer(s.Db);
         Assert.True(await mark.Handle(new MarkCycleCountReviewedCommand(s.BatchId, "A", "looks right"), default));
         Assert.False(await mark.Handle(new MarkCycleCountReviewedCommand(s.BatchId, "A", "again"), default)); // already reviewed
         var review = s.Db.CycleCountReviews.Single();
         Assert.Equal(CycleCountReviewStatus.Reviewed, review.Status);
         Assert.Equal("looks right", review.ReviewRemarks);
-        Assert.Equal(stockBefore, s.Db.StockBatches.AsNoTracking().Sum(b => b.QuantityBoxes));
+        Assert.Equal(CycleCountBatchStatus.Closed, s.Db.CycleCountBatches.AsNoTracking().Single().Status);
+        Assert.Equal(8, Stock(s.Db, s.M1.Id, s.Pos[0].Id, 202609));
+        Assert.NotEqual(stockBefore, TotalStock(s.Db));
     }
 
     [Fact]
@@ -383,7 +469,7 @@ public class CycleCountCountingTests
         var s = await SeedAsync();
         using var _ = s.Db;
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            new MarkCycleCountReviewedHandler(s.Db, new Access(), new SvcClock(), new SvcUser(), new Notes()).Handle(new MarkCycleCountReviewedCommand(s.BatchId, "A"), default));
+            Reviewer(s.Db).Handle(new MarkCycleCountReviewedCommand(s.BatchId, "A"), default));
     }
 
     [Fact]
@@ -462,6 +548,7 @@ public class CycleCountCountingTests
             .Handle(new AddCycleCountFoundStockCommand(s.BatchId, s.Pos[2].Id, 40000002, "SEP|2026", 4, LocationSubtypeIds.Damage), default);
         await VerifyAllAsync(s.Db, s.BatchId);
         await Submit(s.Db, s.BatchId);
+        await Close(s.Db, s.BatchId);
 
         decimal Qty(int material, int position, int pkm, int subtype) => s.Db.StockBatches.AsNoTracking()
             .Where(b => b.MaterialId == material && b.PalletPositionId == position && b.MfgMonth == pkm && b.StockSubtypeId == subtype).Sum(b => (decimal?)b.QuantityBoxes) ?? 0;
@@ -490,12 +577,12 @@ public class CycleCountCountingTests
     }
 
     [Fact]
-    public async Task AGoodCardStillPending_BlocksTheSubmit_EvenWithDamageCardsPresent()
+    public async Task WithNothingCounted_ThereIsNothingToSubmit()
     {
         var s = await SeedWithDamageAsync();
         using var _ = s.Db;
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Submit(s.Db, s.BatchId));
-        Assert.Contains("pending", ex.Message);
+        Assert.Contains("no counted cards", ex.Message);
     }
 
     [Fact]
@@ -528,6 +615,7 @@ public class CycleCountCountingTests
         await Correct(s.Db, a1.Id, null, null, 6);
         await VerifyAllAsync(s.Db, s.BatchId);
         await Submit(s.Db, s.BatchId);
+        await Close(s.Db, s.BatchId);
 
         Assert.Equal(6, s.Db.StockBatches.AsNoTracking().Single(b => b.PalletPositionId == s.Pos[0].Id && b.StockSubtypeId == LocationSubtypeIds.Good).QuantityBoxes);
         Assert.Equal(3, s.Db.StockBatches.AsNoTracking().Single(b => b.PalletPositionId == s.Pos[0].Id && b.StockSubtypeId == LocationSubtypeIds.Damage).QuantityBoxes);
@@ -542,12 +630,13 @@ public class CycleCountCountingTests
         var other = new CycleCountBatchRack { CycleCountBatchId = batch.Id, RackCode = "B", Status = CycleCountRackStatus.Open, RowVersion = 1 };
         s.Db.CycleCountBatchRacks.Add(other);                             // a second rack still to be counted
         await s.Db.SaveChangesAsync();
-        var mark = new MarkCycleCountReviewedHandler(s.Db, new Access(), new SvcClock(), new SvcUser(), new Notes());
+        var mark = Reviewer(s.Db);
 
         await mark.Handle(new MarkCycleCountReviewedCommand(s.BatchId, "A"), default);
         Assert.Equal(CycleCountBatchStatus.PendingReview, s.Db.CycleCountBatches.Single().Status);       // rack B is still open: not closed
         Assert.NotNull(await CycleCountFreeze.FindFreezingBatchAsync(s.Db, 1, TestServices.Now, default));
 
+        other = s.Db.CycleCountBatchRacks.Single(r => r.RackCode == "B");
         other.Status = CycleCountRackStatus.Excluded;                      // nothing left to count
         s.Db.CycleCountReviews.Add(new CycleCountReview { CycleCountBatchId = batch.Id, RackCode = "B", Status = CycleCountReviewStatus.PendingReview });
         await s.Db.SaveChangesAsync();
@@ -561,7 +650,7 @@ public class CycleCountCountingTests
     }
 
     [Fact]
-    public async Task EndedBatches_CloseAutomatically_OnlyWhenTheyAskedForIt_WithoutApplyingUnsubmittedCounts()
+    public async Task EndedBatches_CloseAutomatically_OnlyWhenTheyAskedForIt_ApplyingWhatWasCounted()
     {
         var s = await SeedAsync();
         using var _ = s.Db;
@@ -573,42 +662,44 @@ public class CycleCountCountingTests
         batch.ScheduleTo = past;                                          // the schedule is over, but the batch did not ask to release the freeze
         await s.Db.SaveChangesAsync();
 
-        Assert.Empty(await CycleCountAutoClose.CloseEndedBatchesAsync(s.Db, TestServices.Now, default));
+        Assert.Empty(await CloseEnded(s.Db));
         Assert.NotEqual(CycleCountBatchStatus.Closed, s.Db.CycleCountBatches.Single().Status);
 
         batch.AutoReleaseFreezeAtScheduleEnd = true;
         batch.ScheduleTo = TestServices.Now.AddDays(1);                   // asked for it, but not over yet
         await s.Db.SaveChangesAsync();
-        Assert.Empty(await CycleCountAutoClose.CloseEndedBatchesAsync(s.Db, TestServices.Now, default));
+        Assert.Empty(await CloseEnded(s.Db));
 
         batch.ScheduleTo = past;                                          // asked for it and over
         await s.Db.SaveChangesAsync();
-        var closed = await CycleCountAutoClose.CloseEndedBatchesAsync(s.Db, TestServices.Now, default);
+        var closed = await CloseEnded(s.Db);
 
         Assert.Single(closed);
         var after = s.Db.CycleCountBatches.Include(b => b.Racks).Single();
         Assert.Equal(CycleCountBatchStatus.Closed, after.Status);
-        Assert.All(after.Racks, r => Assert.Equal(CycleCountRackStatus.Excluded, r.Status));
-        Assert.Equal(stockBefore, s.Db.StockBatches.AsNoTracking().Sum(b => b.QuantityBoxes));               // nothing was applied to stock
-        Assert.DoesNotContain(s.Db.StockLedgerEntries, e => e.EntryType == StockLedgerEntryTypes.CycleCount);
+        Assert.All(after.Racks, r => Assert.Equal(CycleCountRackStatus.Submitted, r.Status));
+        Assert.Equal(3, Stock(s.Db, s.M1.Id, s.Pos[0].Id, 202609));                                          // counted: applied although never submitted
+        Assert.Equal(stockBefore - 7, TotalStock(s.Db));                                                     // uncounted locations unchanged
+        Assert.Single(s.Db.StockLedgerEntries, e => e.EntryType == StockLedgerEntryTypes.CycleCount);
         Assert.Contains(s.Db.CycleCountHistory, h => h.Action == CycleCountActions.AutoClosed && h.UserName == CycleCountAutoClose.SystemUserName);
         Assert.Null(await CycleCountFreeze.FindFreezingBatchAsync(s.Db, 1, TestServices.Now, default));
-        Assert.Empty(await CycleCountAutoClose.CloseEndedBatchesAsync(s.Db, TestServices.Now, default));    // closing twice does nothing
+        Assert.Empty(await CloseEnded(s.Db));    // closing twice does nothing
     }
 
     [Fact]
     public async Task EndedBatch_KeepsRacksThatWereAlreadySubmitted()
     {
-        var s = await SubmittedAsync();                                   // rack A submitted and posted
+        var s = await SubmittedAsync();                                   // rack A submitted
         using var _ = s.Db;
         var batch = s.Db.CycleCountBatches.Single();
         batch.AutoReleaseFreezeAtScheduleEnd = true;
         batch.ScheduleTo = TestServices.Now.AddDays(-1);
         await s.Db.SaveChangesAsync();
 
-        await CycleCountAutoClose.CloseEndedBatchesAsync(s.Db, TestServices.Now, default);
+        await CloseEnded(s.Db);
 
         Assert.Equal(CycleCountBatchStatus.Closed, s.Db.CycleCountBatches.Single().Status);
+        Assert.Equal(8, Stock(s.Db, s.M1.Id, s.Pos[0].Id, 202609));
         Assert.Equal(CycleCountRackStatus.Submitted, s.Db.CycleCountBatchRacks.Single().Status);
         Assert.Equal(CycleCountReviewStatus.PendingReview, s.Db.CycleCountReviews.Single().Status);          // still reviewable after the close
     }

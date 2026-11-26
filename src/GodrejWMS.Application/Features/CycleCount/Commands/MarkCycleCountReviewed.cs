@@ -6,13 +6,14 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GodrejWMS.Application.Features.CycleCount.Commands;
 
-/// <summary>The Head Supervisor's verification of a submitted rack. An audit step only: stock was already updated at submission.</summary>
+/// <summary>The Head Supervisor's verification of a submitted rack. Reviewing the last rack closes the cycle count, which applies the counts to stock.</summary>
 [RequiresPermission(PermissionKeys.CycleCount.Review)]
 public sealed record MarkCycleCountReviewedCommand(int BatchId, string RackCode, string? Remarks = null) : IRequest<bool>;
 
 
 public sealed class MarkCycleCountReviewedHandler(
-    IApplicationDbContext db, IWarehouseAccessService access, IDateTimeProvider clock, ICurrentUserService user, IRealtimeNotificationService notifications)
+    IApplicationDbContext db, IWarehouseAccessService access, IStockPostingService posting, IUnitOfWork uow, IDateTimeProvider clock,
+    ICurrentUserService user, IRealtimeNotificationService notifications)
     : IRequestHandler<MarkCycleCountReviewedCommand, bool>
 {
     public async Task<bool> Handle(MarkCycleCountReviewedCommand request, CancellationToken cancellationToken)
@@ -36,12 +37,11 @@ public sealed class MarkCycleCountReviewedHandler(
         await db.SaveChangesAsync(cancellationToken);
 
         // Every rack submitted and reviewed: the cycle count is complete, so close it and let Inward / Pullout run again.
-        var closed = await CycleCountAutoClose.CloseIfReviewedAsync(db, batch, user, now, cancellationToken);
+        var closed = await CycleCountAutoClose.CloseIfReviewedAsync(db, posting, uow, batch.Id, user, now, cancellationToken);
         if (closed)
         {
-            await db.SaveChangesAsync(cancellationToken);
             await CycleCountNotify.PublishAsync(notifications, now, "Cycle count closed",
-                $"{batch.BatchNumber} is closed automatically: every rack was reviewed. Inward and Pullout creation is allowed again for the warehouse unless another cycle count is open.", excludeUserId: user.UserId, cancellationToken: cancellationToken);
+                $"{batch.BatchNumber} is closed automatically: every rack was reviewed and the counts are applied to stock. Inward and Pullout creation is allowed again for the warehouse unless another cycle count is open.", excludeUserId: user.UserId, cancellationToken: cancellationToken);
         }
 
         await CycleCountNotify.PublishAsync(notifications, now, "Cycle count reviewed", $"{batch.BatchNumber} rack {rack.RackCode} was reviewed.", url: "/cycle-count/review", cancellationToken: cancellationToken, excludeUserId: user.UserId);

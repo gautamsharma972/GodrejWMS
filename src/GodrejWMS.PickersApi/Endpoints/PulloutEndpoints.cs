@@ -102,6 +102,26 @@ public static class PulloutEndpoints
             .RequireAuthorization("Permission:" + PermissionKeys.Pullout.Pick + "|" + PermissionKeys.Pullout.Confirm)
             .WithName("GetPickerPulloutQueue");
 
+        // ----- Consolidated Pick-list (read only): what is still to be picked across all pullouts -----
+
+        group.MapGet("/pullout/consolidated", async (
+                IMediator mediator,
+                CancellationToken cancellationToken) =>
+                await ApiExceptionMapping.RunAsync(async () =>
+                    Results.Ok(await mediator.Send(new GetConsolidatedPickListQuery(), cancellationToken))))
+            .RequireAuthorization("Permission:" + PermissionKeys.Pullout.Pick + "|" + PermissionKeys.Pullout.Confirm)
+            .WithName("GetConsolidatedPickList");
+
+        group.MapGet("/pullout/consolidated/cards", async (
+                int? brandId,
+                int? aopDescriptionId,
+                IMediator mediator,
+                CancellationToken cancellationToken) =>
+                await ApiExceptionMapping.RunAsync(async () =>
+                    Results.Ok(await mediator.Send(new GetConsolidatedPickCardsQuery(brandId, aopDescriptionId), cancellationToken))))
+            .RequireAuthorization("Permission:" + PermissionKeys.Pullout.Pick + "|" + PermissionKeys.Pullout.Confirm)
+            .WithName("GetConsolidatedPickCards");
+
         group.MapPost("/pullout/{id:int}/confirm-picklist", async (
                 int id,
                 IMediator mediator,

@@ -17,7 +17,7 @@
         <div>
             <div class="eyebrow">Cycle Count</div>
             <h1>Count stock</h1>
-            <p class="page-kicker">Pick a batch and a rack, then go location by location: press OK when the physical stock matches the system, otherwise open the card and enter what you found. Stock changes only when the rack is submitted.</p>
+            <p class="page-kicker">Pick a batch and a rack, then go location by location: press OK when the physical stock matches the system, otherwise open the card and enter what you found. You can submit a rack in parts. Stock is corrected when the cycle count closes.</p>
         </div>
     </div>
 
@@ -58,18 +58,19 @@
     }
     else if (_rack is null)
     {
-        <section class="panel">
+        <section class="panel p-3">
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <h2 class="panel-title mb-0">@_batch.BatchNumber &middot; choose a rack</h2>
                 <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="BackToBatches">Back</button>
             </div>
-            <div class="d-flex flex-wrap gap-2 cc-rack-list">
+            <div class="cc-rack-list">
                 @foreach (var r in _batch.Racks)
                 {
-                    <button type="button" class="btn @(r.Status == CycleCountRackStatus.Open ? "btn-outline-primary" : "btn-outline-secondary")" disabled="@(r.Status != CycleCountRackStatus.Open)" @onclick="() => OpenRackAsync(r.RackCode)">
-                        Rack @r.RackCode <span class="small">(@r.CompletedCards/@r.TotalCards)</span>
-                        @if (!string.IsNullOrEmpty(r.FirstLocation)) { <span class="small d-block text-muted">@r.FirstLocation &ndash; @r.LastLocation</span> }
-                        @if (r.Status != CycleCountRackStatus.Open) { <span class="small"> - @r.Status</span> }
+                    <button type="button" class="cc-rack-card" disabled="@(r.Status != CycleCountRackStatus.Open)" @onclick="() => OpenRackAsync(r.RackCode)">
+                        <span class="cc-rack-code">@r.RackCode</span>
+                        @if (!string.IsNullOrEmpty(r.FirstLocation)) { <span>@r.FirstLocation - @r.LastLocation</span> }
+                        <span>@r.CompletedCards/@r.TotalCards counted</span>
+                        @if (r.Status != CycleCountRackStatus.Open) { <span>@r.Status</span> }
                     </button>
                 }
             </div>
@@ -124,6 +125,7 @@
                                 <div class="d-flex justify-content-between">
                                     <strong>@c.LocationCode</strong>
                                     @if (c.IsCompleted) { <span class="status-pill success">@(c.IsDiscrepancy ? "Corrected" : "OK")</span> }
+                                    @if (c.IsSubmitted) { <span class="status-pill info ms-1">Submitted</span> }
                                     @if (c.IsExtra) { <span class="status-pill warning ms-1">Found</span> }
                                     @if (c.StockType == "Damage") { <span class="status-pill danger ms-1">Damage</span> }
                                 </div>
@@ -140,6 +142,10 @@
                                 {
                                     <div class="small mt-1">Physical: @(c.PhysicalMaterialNumber?.ToString() ?? "-") @c.PhysicalPkm &times; <strong>@c.PhysicalQuantityBoxes?.ToString("0.###")</strong>
                                         (<span class="@(c.DifferenceBoxes < 0 ? "text-danger" : "text-success")">@(c.DifferenceBoxes > 0 ? "+" : "")@c.DifferenceBoxes?.ToString("0.###")</span>)</div>
+                                    @if (c.PhysicalMaterialNumber != c.SystemMaterialNumber && !string.IsNullOrWhiteSpace(c.PhysicalDescription))
+                                    {
+                                        <div class="small text-muted">@c.PhysicalDescription</div>
+                                    }
                                 }
                             </div>
                             <div class="card-footer d-flex gap-2">
@@ -233,6 +239,7 @@
                         <tr><th>Corrected</th><td>@_summary.CorrectedCards</td></tr>
                         <tr><th>Net quantity difference</th><td>@_summary.TotalDifferenceBoxes.ToString("+0.###;-0.###;0") (@_summary.TotalAbsoluteDifferenceBoxes.ToString("0.###") boxes in total)</td></tr>
                         <tr><th>Pending</th><td>@_summary.PendingCards</td></tr>
+                        <tr><th>Submitting now</th><td>@_summary.ToSubmitCards@(_summary.SubmittedCards > 0 ? $" ({_summary.SubmittedCards} already submitted)" : "")</td></tr>
                         @if (_summary.UncountedDamageCards > 0)
                         {
                             <tr><th>Damage cards not counted</th><td>@_summary.UncountedDamageCards <span class="small text-muted">(damaged stock stays unchanged)</span></td></tr>
@@ -240,9 +247,10 @@
                     </tbody>
                 </table>
                 @if (_summary.Blocker is not null) { <div class="alert alert-warning">@_summary.Blocker</div> }
-                else { <div class="alert alert-info">Submitting updates the system stock to what you counted. It cannot be changed afterwards.</div> }
+                else if (_summary.IsPartial) { <div class="alert alert-info">Partial submission: the @_summary.PendingCards pending card(s) stay open for counting, and submitted cards can still be corrected. Stock is corrected when the cycle count closes.</div> }
+                else { <div class="alert alert-info">This completes the rack: its records can no longer be changed. Stock is corrected when the cycle count closes.</div> }
                 <div class="d-flex gap-2">
-                    <button type="button" class="btn btn-success" @onclick="SubmitAsync" disabled="@(_busy || !_summary.CanSubmit)">Confirm and submit</button>
+                    <button type="button" class="btn btn-success" @onclick="SubmitAsync" disabled="@(_busy || !_summary.CanSubmit)">@(_summary.IsPartial ? "Submit counted cards" : "Confirm and submit")</button>
                     <button type="button" class="btn btn-outline-secondary" @onclick="() => _summary = null" disabled="@_busy">Cancel</button>
                 </div>
             </div>
@@ -439,12 +447,21 @@
             var result = await Mediator.Send(new SubmitCycleCountRackCommand(_batch!.Id, _rack!));
             _message = result.AlreadySubmitted
                 ? $"Rack {result.RackCode} of {result.BatchNumber} was already submitted."
-                : $"Rack {result.RackCode} of {result.BatchNumber} submitted: {result.VerifiedCards} OK, {result.CorrectedCards} corrected, {result.StockChanges} stock change(s) applied.";
+                : $"Rack {result.RackCode} of {result.BatchNumber} {(result.IsPartial ? "partially submitted" : "submitted")}: {result.VerifiedCards} OK, {result.CorrectedCards} corrected"
+                    + (result.IsPartial ? $", {result.RemainingCards} card(s) still to count." : ".") + " Stock is corrected when the cycle count closes.";
             _summary = null;
-            _rack = null;
-            _cards = null;
-            _batch = null;
-            await LoadBatchesAsync();
+            if (result.IsPartial)
+            {
+                // Carry on counting the same rack.
+                await OpenRackAsync(_rack!);
+            }
+            else
+            {
+                _rack = null;
+                _cards = null;
+                _batch = null;
+                await LoadBatchesAsync();
+            }
         }
         catch (Exception ex) { _error = ex.Message; _summary = null; }
         finally { _busy = false; }

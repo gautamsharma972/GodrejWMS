@@ -301,6 +301,20 @@
                     </div>
                 </PermissionAuthorize>
 
+                @{ RenderFragment consolidatedLink = @<text>
+                    <div class="nav-item">
+                <NavLink class="nav-link" href="consolidated-picklist" aria-label="Consolidated Pick-list" data-bs-title="Consolidated Pick-list" data-bs-toggle="tooltip" data-bs-placement="right">
+                    <i class="bi bi-stack" aria-hidden="true"></i> <span class="nav-link-text">Consolidated Pick-list</span>
+                </NavLink>
+            </div>
+                </text>; }
+                <PermissionAuthorize Permission="@GodrejWMS.Application.Common.Permissions.PermissionKeys.Pullout.Pick">
+                    <ChildContent>@consolidatedLink</ChildContent>
+                    <NotAuthorized>
+                        <PermissionAuthorize Permission="@GodrejWMS.Application.Common.Permissions.PermissionKeys.Pullout.Confirm">@consolidatedLink</PermissionAuthorize>
+                    </NotAuthorized>
+                </PermissionAuthorize>
+
                 <PermissionAuthorize Permission="@GodrejWMS.Application.Common.Permissions.PermissionKeys.Menu.ViewPullout">
                     <div class="nav-item nav-group">
                         <button type="button"

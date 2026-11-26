@@ -96,6 +96,22 @@
                         <span class="picker-action-arrow" aria-hidden="true"><i class="bi bi-arrow-right"></i></span>
                     </a>
                 </PermissionAuthorize>
+                @{ RenderFragment consolidatedCard = @<text>
+                    <a class="picker-action-card" href="consolidated-picklist">
+                        <span class="picker-action-icon"><i class="bi bi-stack" aria-hidden="true"></i></span>
+                        <span class="picker-action-content">
+                            <strong>Consolidated Pick-list</strong>
+                            <small>Boxes still to be picked across all pullouts, by Brand and AOP code.</small>
+                        </span>
+                        <span class="picker-action-arrow" aria-hidden="true"><i class="bi bi-arrow-right"></i></span>
+                    </a>
+                </text>; }
+                <PermissionAuthorize Permission="@PermissionKeys.Pullout.Pick">
+                    <ChildContent>@consolidatedCard</ChildContent>
+                    <NotAuthorized>
+                        <PermissionAuthorize Permission="@PermissionKeys.Pullout.Confirm">@consolidatedCard</PermissionAuthorize>
+                    </NotAuthorized>
+                </PermissionAuthorize>
                 <PermissionAuthorize Permission="@PermissionKeys.CycleCount.Perform">
                     <a class="picker-action-card" href="cycle-count/count">
                         <span class="picker-action-icon"><i class="bi bi-check2-square" aria-hidden="true"></i></span>
@@ -124,6 +140,15 @@ else
         </div>
         <div class="header-actions">
             <a class="btn btn-outline-secondary" href="inventory-master"><i class="bi bi-database-check"></i> Inventory</a>
+            @{ RenderFragment consolidatedButton = @<text>
+                <a class="btn btn-outline-secondary" href="consolidated-picklist"><i class="bi bi-stack"></i> Consolidated Pick-list</a>
+            </text>; }
+            <PermissionAuthorize Permission="@PermissionKeys.Pullout.Pick">
+                <ChildContent>@consolidatedButton</ChildContent>
+                <NotAuthorized>
+                    <PermissionAuthorize Permission="@PermissionKeys.Pullout.Confirm">@consolidatedButton</PermissionAuthorize>
+                </NotAuthorized>
+            </PermissionAuthorize>
             <PermissionAuthorize Permission="@GodrejWMS.Application.Common.Permissions.PermissionKeys.Menu.ViewInward">
                 <a class="btn btn-primary" href="inward"><i class="bi bi-box-arrow-in-down"></i> Inward</a>
             </PermissionAuthorize>

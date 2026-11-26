@@ -203,7 +203,7 @@ public class CycleCountScheduleTests
     }
 
     [Fact]
-    public async Task PartialClose_ExcludesTheUncountedCards_KeepsCompletedOnes_AndIsClosableOnlyWhenNoRackIsOpen()
+    public async Task PartialClose_ExcludesTheUncountedCards_KeepsCompletedOnes_AndCloseFinishesTheOpenRack()
     {
         using var db = await SeedAsync();
         var batch = await ScheduleAsync(db, ["A", "B"]);
@@ -225,9 +225,12 @@ public class CycleCountScheduleTests
         Assert.Equal(CycleCountRackStatus.Open, db.CycleCountBatchRacks.Single(r => r.RackCode == "A").Status);       // has a counted card: still submittable
         Assert.Equal(CycleCountRackStatus.Excluded, db.CycleCountBatchRacks.Single(r => r.RackCode == "B").Status);  // nothing counted
         Assert.Equal(100m, partial.CompletionPercent);                                                                  // 1 of 1 remaining card
-        var notReady = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            new CloseCycleCountHandler(db, new AllWarehouses(), new SvcClock(), new SvcUser(), new Notes()).Handle(new CloseCycleCountCommand(batch.Id), default));
-        Assert.Contains("A", notReady.Message);
+        // Closing finishes the open rack: its counted card counts as submitted and goes to review.
+        var closed = await new CloseCycleCountHandler(db, new AllWarehouses(), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser(), new Notes())
+            .Handle(new CloseCycleCountCommand(batch.Id), default);
+        Assert.Equal(CycleCountBatchStatus.Closed, closed.Status);
+        Assert.Equal(CycleCountRackStatus.Submitted, db.CycleCountBatchRacks.AsNoTracking().Single(r => r.RackCode == "A").Status);
+        Assert.Equal("A", db.CycleCountReviews.Single().RackCode);
     }
 
     [Fact]

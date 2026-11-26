@@ -630,6 +630,9 @@ export interface CycleCountSubmitSummaryDto {
   canSubmit: boolean;
   blocker: string | null;
   uncountedDamageCards: number;
+  toSubmitCards: number;
+  submittedCards: number;
+  isPartial: boolean;
 }
 
 export interface CycleCountSubmitResultDto {
@@ -639,10 +642,58 @@ export interface CycleCountSubmitResultDto {
   verifiedCards: number;
   correctedCards: number;
   stockChanges: number;
+  isPartial: boolean;
+  remainingCards: number;
 }
 
 export interface CycleCountFreezeDto {
   isFrozen: boolean;
   batchNumber: string | null;
   message: string | null;
+}
+
+// ----- Consolidated Pick-list (information only) -----
+
+export interface ConsolidatedPickGroupDto {
+  brandId?: number | null;
+  brandCode: string;
+  aopDescriptionId?: number | null;
+  aopCode: string;
+  totalBoxes: number;
+  locationCount: number;
+  vehicleCount: number;
+}
+
+export interface ConsolidatedPickListDto {
+  groups: ConsolidatedPickGroupDto[];
+  totalBoxes: number;
+  orderCount: number;
+}
+
+export interface ConsolidatedPickVehicleDto {
+  name: string;
+  /** "Vehicle", or "Destination" / "Reference" when the vehicle field was left empty. */
+  kind: "Vehicle" | "Destination" | "Reference";
+  boxes: number;
+  references: { referenceNumber: string; boxes: number }[];
+}
+
+export interface ConsolidatedPickCardDto {
+  key: string;
+  materialNumber: number;
+  materialDescription: string;
+  mfgMonthLabel: string;
+  locationCode: string;
+  isVirtual: boolean;
+  warehouseCode?: string | null;
+  boxes: number;
+  onVehicleBoxes: number;
+  vehicles: ConsolidatedPickVehicleDto[];
+}
+
+export interface ConsolidatedPickCardsDto {
+  brandCode: string;
+  aopCode: string;
+  totalBoxes: number;
+  cards: ConsolidatedPickCardDto[];
 }

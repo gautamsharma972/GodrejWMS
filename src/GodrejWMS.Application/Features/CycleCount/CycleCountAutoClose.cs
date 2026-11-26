@@ -18,71 +18,70 @@ public static class CycleCountAutoClose
         return reviews.Count > 0 && reviews.All(s => s == CycleCountReviewStatus.Reviewed);
     }
 
-    /// <summary>Closes an open batch whose racks are all submitted (or excluded) and reviewed. Returns true when it closed it.</summary>
-    public static async Task<bool> CloseIfReviewedAsync(
-        IApplicationDbContext db, CycleCountBatch batch, ICurrentUserService user, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        if (!CycleCountBatch.IsOpen(batch.Status) || !await IsCompletelyReviewedAsync(db, batch, cancellationToken)) return false;
-        var previous = batch.Status;
-        batch.Status = CycleCountBatchStatus.Closed;
-        batch.ActualEndAt = now;
-        CycleCountRules.Touch(batch, user, now);
-        CycleCountRules.AddHistory(db, batch, CycleCountActions.AutoClosed, user, now, previous.ToString(), CycleCountBatchStatus.Closed.ToString(),
-            "Every rack was submitted and reviewed, so the cycle count was closed automatically.");
-        return true;
-    }
+    /// <summary>Closes an open batch whose racks are all submitted (or excluded) and reviewed, applying its counts to stock. Returns true when
+    /// it closed it.</summary>
+    public static Task<bool> CloseIfReviewedAsync(
+        IApplicationDbContext db, IStockPostingService posting, IUnitOfWork uow, int batchId, ICurrentUserService user, DateTimeOffset now,
+        CancellationToken cancellationToken) =>
+        uow.ExecuteInTransactionAsync(async ct =>
+        {
+            db.ChangeTracker.Clear();
+            var batch = await db.CycleCountBatches.IgnoreQueryFilters().Include(b => b.Racks).FirstAsync(b => b.Id == batchId, ct);
+            if (!CycleCountBatch.IsOpen(batch.Status) || !await IsCompletelyReviewedAsync(db, batch, ct)) return false;
+            var previous = batch.Status;
+            await CycleCountPosting.ApplyAsync(db, posting, batch, user, now, ct);
+            batch.Status = CycleCountBatchStatus.Closed;
+            batch.ActualEndAt = now;
+            CycleCountRules.Touch(batch, user, now);
+            CycleCountRules.AddHistory(db, batch, CycleCountActions.AutoClosed, user, now, previous.ToString(), CycleCountBatchStatus.Closed.ToString(),
+                "Every rack was submitted and reviewed, so the cycle count was closed automatically.");
+            await db.SaveChangesAsync(ct);
+            return true;
+        }, cancellationToken);
 
-    /// <summary>Closes every open batch that asked for its freeze to end with Schedule To and whose Schedule To has passed. Racks that were
-    /// not submitted are excluded (their uncounted cards and unsubmitted counts are never applied to stock); submitted racks stay as they are.
-    /// Returns the batches closed. Runs without a signed-in user (the background service), so it reads across warehouses.</summary>
-    public static async Task<IReadOnlyList<CycleCountBatch>> CloseEndedBatchesAsync(IApplicationDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
+    /// <summary>Closes every open batch that asked for its freeze to end with Schedule To and whose Schedule To has passed, applying everything
+    /// counted to stock (submitted or not); uncounted cards are left out. Returns the batches closed. Runs without a signed-in user (the
+    /// background service), so <paramref name="db"/> and <paramref name="posting"/> must be able to see every warehouse.</summary>
+    public static async Task<IReadOnlyList<CycleCountBatch>> CloseEndedBatchesAsync(
+        IApplicationDbContext db, IStockPostingService posting, IUnitOfWork uow, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var batches = await db.CycleCountBatches.IgnoreQueryFilters().Include(b => b.Racks)
+        var ids = await db.CycleCountBatches.IgnoreQueryFilters().AsNoTracking()
             .Where(b => b.AutoReleaseFreezeAtScheduleEnd && b.ScheduleTo <= now
                 && (b.Status == CycleCountBatchStatus.Scheduled || b.Status == CycleCountBatchStatus.InProgress || b.Status == CycleCountBatchStatus.Extended
                     || b.Status == CycleCountBatchStatus.PartiallyClosed || b.Status == CycleCountBatchStatus.PendingReview))
-            .ToListAsync(cancellationToken);
+            .Select(b => b.Id).ToListAsync(cancellationToken);
         var system = new SystemUser();
         var closed = new List<CycleCountBatch>();
-        foreach (var batch in batches)
+        Exception? failure = null;
+        foreach (var id in ids)
         {
-            var openRacks = batch.Racks.Where(r => r.Status == CycleCountRackStatus.Open).ToList();
-            var openCodes = openRacks.Select(r => r.RackCode.ToUpperInvariant()).ToHashSet();
-            var cards = openRacks.Count == 0
-                ? []
-                : await db.CycleCountCards.IgnoreQueryFilters()
-                    .Where(c => c.CycleCountBatchId == batch.Id && c.SubmittedAt == null).ToListAsync(cancellationToken);
-            var inOpenRacks = cards.Where(c => openCodes.Contains(c.RackCode.ToUpperInvariant())).ToList();
-            var pendingCards = inOpenRacks.Count(c => !c.IsExcluded && c.State == CycleCountCardState.Pending);
-            var draftCards = inOpenRacks.Count(c => !c.IsExcluded && c.State != CycleCountCardState.Pending);
-            foreach (var card in inOpenRacks.Where(c => !c.IsExcluded && c.State == CycleCountCardState.Pending))
+            try
             {
-                card.IsExcluded = true;
-                card.RowVersion++;
+                var batch = await uow.ExecuteInTransactionAsync(async ct =>
+                {
+                    db.ChangeTracker.Clear();
+                    var b = await db.CycleCountBatches.IgnoreQueryFilters().Include(x => x.Racks).FirstAsync(x => x.Id == id, ct);
+                    if (!CycleCountBatch.IsOpen(b.Status) || b.ScheduleTo > now) return null;
+                    var previous = b.Status;
+                    var result = await CycleCountPosting.ApplyAsync(db, posting, b, system, now, ct);
+                    b.Status = CycleCountBatchStatus.Closed;
+                    b.ActualEndAt = now;
+                    CycleCountRules.Touch(b, system, now);
+                    CycleCountRules.AddHistory(db, b, CycleCountActions.AutoClosed, system, now, previous.ToString(), CycleCountBatchStatus.Closed.ToString(),
+                        $"Schedule To has passed, so the cycle count was closed automatically. {result.AppliedCards} counted card(s) were applied to stock "
+                        + $"({result.UnsubmittedCards} of them not submitted); {result.ExcludedPendingCards} uncounted card(s) were left unchanged.");
+                    await db.SaveChangesAsync(ct);
+                    return b;
+                }, cancellationToken);
+                if (batch is not null) closed.Add(batch);
             }
-
-            foreach (var rack in openRacks)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                rack.Status = CycleCountRackStatus.Excluded;
-                rack.RowVersion++;
+                failure ??= ex; // one batch that cannot close must not hold back the others
             }
-
-            var previous = batch.Status;
-            batch.Status = CycleCountBatchStatus.Closed;
-            batch.ActualEndAt = now;
-            CycleCountRules.Touch(batch, system, now);
-            CycleCountRules.AddHistory(db, batch, CycleCountActions.AutoClosed, system, now, previous.ToString(), CycleCountBatchStatus.Closed.ToString(),
-                openRacks.Count == 0
-                    ? "Schedule To has passed, so the cycle count was closed automatically."
-                    : $"Schedule To has passed, so the cycle count was closed automatically. {openRacks.Count} rack(s) were not submitted and were excluded: {pendingCards} uncounted card(s) and {draftCards} counted but unsubmitted card(s) were not applied to stock.");
-            closed.Add(batch);
         }
 
-        if (closed.Count > 0)
-        {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-
+        if (failure is not null && closed.Count == 0) throw failure;
         return closed;
     }
 

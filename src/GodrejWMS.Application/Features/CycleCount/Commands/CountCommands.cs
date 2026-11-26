@@ -132,6 +132,7 @@ public sealed class VerifyCycleCountCardHandler(
         card.PhysicalStockSubtypeId = card.SystemStockSubtypeId;
         card.DifferenceBoxes = 0;
         card.State = CycleCountCardState.Verified;
+        CycleCountCounting.ClearSubmission(card);
         card.CountedByUserId = user.UserId;
         card.CountedByUserName = user.UserName;
         card.CountedAt = now;
@@ -218,6 +219,7 @@ public sealed class CorrectCycleCountCardHandler(
         }
 
         var wasCompleted = previous != "pending";
+        CycleCountCounting.ClearSubmission(card);
         card.CountedByUserId = user.UserId;
         card.CountedByUserName = user.UserName;
         card.CountedAt = now;

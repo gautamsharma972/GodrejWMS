@@ -132,6 +132,15 @@ export default function HomeScreen() {
       subtitle: isPickerPulloutRole ? "Confirm each pick as you take it" : "Confirm picks, change locations",
       route: "/pullout-queue",
     },
+    canConfirmPullout && {
+      key: "consolidated-picklist",
+      icon: "layers-outline",
+      color: "#1d4ed8",
+      softColor: "#dbeafe",
+      title: "Consolidated Pick-list",
+      subtitle: "Boxes to pick, by Brand and AOP code",
+      route: "/consolidated-picklist",
+    },
     canCycleCount && {
       key: "cycle-count",
       icon: "checkbox-outline",

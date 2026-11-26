@@ -288,7 +288,7 @@ public sealed class PartiallyCloseCycleCountHandler(
         CycleCountRules.AddHistory(db, batch, CycleCountActions.PartiallyClosed, user, now, null, $"{excluded} card(s) excluded", request.Reason.Trim());
         await db.SaveChangesAsync(cancellationToken);
         await CycleCountNotify.PublishAsync(notifications, now, "Cycle count partially closed",
-            $"{batch.BatchNumber}: {excluded} uncounted card(s) were excluded. Submit the completed racks to apply their counts.", "warning", cancellationToken: cancellationToken, excludeUserId: user.UserId);
+            $"{batch.BatchNumber}: {excluded} uncounted card(s) were excluded. The counted cards are applied to stock when the cycle count closes.", "warning", cancellationToken: cancellationToken, excludeUserId: user.UserId);
         return (await CycleCountRules.ToDtosAsync(db, [batch], cancellationToken))[0];
     }
 }
@@ -311,7 +311,7 @@ public sealed class DropCycleCountHandler(
         batch.DropReason = request.Reason.Trim();
         batch.ActualEndAt = now;
         CycleCountRules.Touch(batch, user, now);
-        // The batch, its cards and history stay. Counts that were never submitted are simply never applied to stock.
+        // The batch, its cards and history stay. A dropped count is never applied to stock, whether it was submitted or not.
         CycleCountRules.AddHistory(db, batch, CycleCountActions.Dropped, user, now, previous.ToString(), CycleCountBatchStatus.Dropped.ToString(), request.Reason.Trim());
         await db.SaveChangesAsync(cancellationToken);
         await CycleCountNotify.PublishAsync(notifications, now, "Cycle count dropped",
@@ -321,34 +321,37 @@ public sealed class DropCycleCountHandler(
 }
 
 public sealed class CloseCycleCountHandler(
-    IApplicationDbContext db, IWarehouseAccessService access, IDateTimeProvider clock, ICurrentUserService user, IRealtimeNotificationService notifications)
+    IApplicationDbContext db, IWarehouseAccessService access, IStockPostingService posting, IUnitOfWork uow, IDateTimeProvider clock,
+    ICurrentUserService user, IRealtimeNotificationService notifications)
     : IRequestHandler<CloseCycleCountCommand, CycleCountBatchDto>
 {
     public async Task<CycleCountBatchDto> Handle(CloseCycleCountCommand request, CancellationToken cancellationToken)
     {
+        var closedBatch = await uow.ExecuteInTransactionAsync(ct => CloseAsync(request, ct), cancellationToken);
+        await CycleCountNotify.PublishAsync(notifications, clock.UtcNow, "Cycle count closed",
+            $"{closedBatch.BatchNumber} is closed and its counts are applied to stock. Inward and Pullout creation is allowed again for the warehouse unless another cycle count is open.", cancellationToken: cancellationToken, excludeUserId: user.UserId);
+        return (await CycleCountRules.ToDtosAsync(db, [closedBatch], cancellationToken))[0];
+    }
+
+    private async Task<CycleCountBatch> CloseAsync(CloseCycleCountCommand request, CancellationToken cancellationToken)
+    {
+        db.ChangeTracker.Clear(); // post against the stock as it is now, not copies this circuit loaded earlier
         var batch = await CycleCountRules.LoadBatchAsync(db, access, request.BatchId, cancellationToken);
         if (!CycleCountBatch.IsOpen(batch.Status))
         {
             throw new InvalidOperationException($"This cycle count is already {batch.Status}.");
         }
 
-        var open = batch.Racks.Where(r => r.Status == CycleCountRackStatus.Open).Select(r => r.RackCode).ToList();
-        if (open.Count > 0)
-        {
-            throw new InvalidOperationException($"Rack(s) {string.Join(", ", open)} are not submitted yet. Submit them, or close the batch partially to exclude the uncounted part.");
-        }
-
         var now = clock.UtcNow;
         var previous = batch.Status;
+        await CycleCountPosting.ApplyAsync(db, posting, batch, user, now, cancellationToken);
         batch.Status = CycleCountBatchStatus.Closed;
         batch.ActualEndAt = now;
         if (!string.IsNullOrWhiteSpace(request.Remarks)) batch.Remarks = string.IsNullOrWhiteSpace(batch.Remarks) ? request.Remarks.Trim() : $"{batch.Remarks} | {request.Remarks.Trim()}";
         CycleCountRules.Touch(batch, user, now);
         CycleCountRules.AddHistory(db, batch, CycleCountActions.Closed, user, now, previous.ToString(), CycleCountBatchStatus.Closed.ToString(), request.Remarks);
         await db.SaveChangesAsync(cancellationToken);
-        await CycleCountNotify.PublishAsync(notifications, now, "Cycle count closed",
-            $"{batch.BatchNumber} is closed. Inward and Pullout creation is allowed again for the warehouse unless another cycle count is open.", cancellationToken: cancellationToken, excludeUserId: user.UserId);
-        return (await CycleCountRules.ToDtosAsync(db, [batch], cancellationToken))[0];
+        return batch;
     }
 }
 
