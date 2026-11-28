@@ -104,21 +104,23 @@ public static class PulloutEndpoints
 
         // ----- Consolidated Pick-list (read only): what is still to be picked across all pullouts -----
 
+        // mine: true = only the caller's brands (My List), false = everything, left out = My List when brands are mapped to the caller.
         group.MapGet("/pullout/consolidated", async (
+                bool? mine,
                 IMediator mediator,
                 CancellationToken cancellationToken) =>
                 await ApiExceptionMapping.RunAsync(async () =>
-                    Results.Ok(await mediator.Send(new GetConsolidatedPickListQuery(), cancellationToken))))
+                    Results.Ok(await mediator.Send(new GetConsolidatedPickListQuery(mine), cancellationToken))))
             .RequireAuthorization("Permission:" + PermissionKeys.Pullout.Pick + "|" + PermissionKeys.Pullout.Confirm)
             .WithName("GetConsolidatedPickList");
 
         group.MapGet("/pullout/consolidated/cards", async (
-                int? brandId,
                 int? aopDescriptionId,
+                bool? mine,
                 IMediator mediator,
                 CancellationToken cancellationToken) =>
                 await ApiExceptionMapping.RunAsync(async () =>
-                    Results.Ok(await mediator.Send(new GetConsolidatedPickCardsQuery(brandId, aopDescriptionId), cancellationToken))))
+                    Results.Ok(await mediator.Send(new GetConsolidatedPickCardsQuery(aopDescriptionId, mine), cancellationToken))))
             .RequireAuthorization("Permission:" + PermissionKeys.Pullout.Pick + "|" + PermissionKeys.Pullout.Confirm)
             .WithName("GetConsolidatedPickCards");
 

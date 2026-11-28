@@ -72,6 +72,11 @@
                             <i class="bi bi-geo-alt" aria-hidden="true"></i> <span class="nav-link-text">Location Master</span>
                         </NavLink>
                     </div>
+                    <div class="nav-item">
+                        <NavLink class="nav-link" href="location-barcodes" aria-label="Generate Location Barcode" data-bs-title="Generate Location Barcode" data-bs-toggle="tooltip" data-bs-placement="right">
+                            <i class="bi bi-upc-scan" aria-hidden="true"></i> <span class="nav-link-text">Generate Location Barcode</span>
+                        </NavLink>
+                    </div>
                 </PermissionAuthorize>
                 <PermissionAuthorize Permission="@GodrejWMS.Application.Common.Permissions.PermissionKeys.Menu.ViewMaterials">
                     <div class="nav-item">
@@ -313,6 +318,14 @@
                     <NotAuthorized>
                         <PermissionAuthorize Permission="@GodrejWMS.Application.Common.Permissions.PermissionKeys.Pullout.Confirm">@consolidatedLink</PermissionAuthorize>
                     </NotAuthorized>
+                </PermissionAuthorize>
+
+                <PermissionAuthorize Permission="@GodrejWMS.Application.Common.Permissions.PermissionKeys.Pullout.AssignBrandPickers">
+                    <div class="nav-item">
+                        <NavLink class="nav-link" href="brand-pickers" aria-label="Brand Picker Mapping" data-bs-title="Brand Picker Mapping" data-bs-toggle="tooltip" data-bs-placement="right">
+                            <i class="bi bi-person-lines-fill" aria-hidden="true"></i> <span class="nav-link-text">Brand Picker Mapping</span>
+                        </NavLink>
+                    </div>
                 </PermissionAuthorize>
 
                 <PermissionAuthorize Permission="@GodrejWMS.Application.Common.Permissions.PermissionKeys.Menu.ViewPullout">

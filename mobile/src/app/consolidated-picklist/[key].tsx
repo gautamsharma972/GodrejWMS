@@ -6,35 +6,48 @@ import { useAuth } from "../../auth/AuthContext";
 import { Card } from "../../components/ui/Card";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { FullScreenModal } from "../../components/ui/FullScreenModal";
+import { MaterialPickList } from "../../components/MaterialPickList";
 import { Screen } from "../../components/ui/Screen";
 import { SkeletonList } from "../../components/ui/Skeleton";
 import { colors, radius, spacing, typography } from "../../theme";
 import type { ConsolidatedPickVehicleDto } from "../../types/api";
 import { useAutoRefresh } from "../../utils/useAutoRefresh";
 
+/** true: one card per material listing its locations (MaterialPickList). false: the earlier view, one card per location.
+ * The web page has the same switch. */
+const GROUP_BY_MATERIAL: boolean = true;
+
 /** More deliveries than this on one card are shown after tapping it. */
 const INLINE_VEHICLES = 2;
 
 function VehicleRow({ vehicle }: { vehicle: ConsolidatedPickVehicleDto }) {
   return (
-    <View style={styles.vehicle}>
-      <Text style={styles.vehicleName}>
-        <Text style={styles.vehicleKind}>{vehicle.kind}: </Text>
-        {vehicle.name}
-      </Text>
-      <Text style={styles.vehicleQty}>{vehicle.boxes} boxes</Text>
+    <View>
+      <View style={styles.vehicle}>
+        <Text style={styles.vehicleName}>
+          <Text style={styles.vehicleKind}>{vehicle.kind}: </Text>
+          {vehicle.name}
+        </Text>
+        <Text style={styles.vehicleQty}>{vehicle.doneBoxes}/{vehicle.boxes} boxes</Text>
+      </View>
+      {vehicle.destinations?.length ? (
+        <Text style={styles.destination}>
+          <Text style={styles.vehicleKind}>Destination: </Text>
+          {vehicle.destinations.join(", ")}
+        </Text>
+      ) : null}
     </View>
   );
 }
 
-/** One Brand + AOP group: a card per material, PKM and location. For information only. */
+/** One AOP code: a card per material, PKM and location. For information only. */
 export default function ConsolidatedPickCardsScreen() {
-  const { key, brand, aop } = useLocalSearchParams<{ key: string; brand?: string; aop?: string }>();
+  const { key, aop, mine } = useLocalSearchParams<{ key: string; aop?: string; mine?: string }>();
   const { token } = useAuth();
-  const [brandId, aopId] = String(key).split("-").map(Number);
+  const aopId = Number(key);
   const fetcher = useCallback(
-    () => getConsolidatedPickCards(token as string, brandId || undefined, aopId || undefined),
-    [token, brandId, aopId],
+    () => getConsolidatedPickCards(token as string, aopId || undefined, mine === undefined ? undefined : mine === "1"),
+    [token, aopId, mine],
   );
   const { data, error, isRefreshing, refresh } = useAutoRefresh(token ? fetcher : null);
   const [detailKey, setDetailKey] = useState<string | null>(null);
@@ -43,13 +56,18 @@ export default function ConsolidatedPickCardsScreen() {
 
   return (
     <Screen padded>
-      <Text style={styles.heading}>
-        {brand} · {aop}
-      </Text>
-      {data ? <Text style={styles.meta}>{data.totalBoxes} boxes to pick</Text> : null}
+      <Text style={styles.heading}>{aop}</Text>
+      {data ? <Text style={styles.meta}>{data.doneBoxes}/{data.totalBoxes} boxes picked · {data.percentDone}% done</Text> : null}
       {error ? <Text style={styles.error}>{data ? `Could not refresh: ${error}` : error}</Text> : null}
       {!data ? (
         error ? null : <SkeletonList />
+      ) : GROUP_BY_MATERIAL ? (
+        <MaterialPickList
+          cards={data.cards}
+          refreshing={isRefreshing}
+          onRefresh={refresh}
+          empty={<EmptyState title="Nothing to pick" subtitle="No pick-list of this AOP code is waiting now." />}
+        />
       ) : (
         <FlatList
           style={styles.list}
@@ -57,7 +75,7 @@ export default function ConsolidatedPickCardsScreen() {
           keyExtractor={(c) => c.key}
           refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refresh} />}
           contentContainerStyle={styles.content}
-          ListEmptyComponent={<EmptyState title="All picked" subtitle="Every pick of this Brand + AOP code has been submitted." />}
+          ListEmptyComponent={<EmptyState title="Nothing to pick" subtitle="No pick-list of this AOP code is waiting now." />}
           renderItem={({ item }) => {
             const many = item.vehicles.length > INLINE_VEHICLES;
             return (
@@ -107,7 +125,7 @@ export default function ConsolidatedPickCardsScreen() {
                 {v.references.map((r) => (
                   <View key={r.referenceNumber} style={styles.vehicle}>
                     <Text style={styles.meta}>{r.referenceNumber}</Text>
-                    <Text style={styles.meta}>{r.boxes}</Text>
+                    <Text style={styles.meta}>{r.doneBoxes}/{r.boxes}</Text>
                   </View>
                 ))}
               </View>
@@ -144,6 +162,7 @@ const styles = StyleSheet.create({
   vehicle: { flexDirection: "row", justifyContent: "space-between", gap: spacing.md, marginTop: spacing.xs },
   vehicleName: { ...typography.caption, color: colors.textPrimary, flex: 1, fontWeight: "700" },
   vehicleKind: { color: colors.textMuted, fontWeight: "400" },
+  destination: { ...typography.caption, color: colors.textPrimary, fontWeight: "700", marginTop: 2 },
   vehicleQty: { ...typography.caption, color: colors.textPrimary, fontWeight: "700" },
   more: { ...typography.caption, color: colors.primary, fontWeight: "700" },
   detailBlock: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.md },

@@ -138,7 +138,7 @@ export default function HomeScreen() {
       color: "#1d4ed8",
       softColor: "#dbeafe",
       title: "Consolidated Pick-list",
-      subtitle: "Boxes to pick, by Brand and AOP code",
+      subtitle: "Boxes to pick, by AOP code",
       route: "/consolidated-picklist",
     },
     canCycleCount && {

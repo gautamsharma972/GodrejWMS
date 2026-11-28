@@ -3,7 +3,7 @@
     "name": "Godrej WMS",
     "slug": "godrejwms-pickers",
     "scheme": "godrejwms-pickers",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -13,7 +13,7 @@
     },
     "android": {
       "package": "in.logivue.gcpl.wms.pickers",
-      "versionCode": 10,
+      "versionCode": 11,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",

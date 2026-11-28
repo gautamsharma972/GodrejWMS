@@ -1,0 +1,156 @@
+@using GodrejWMS.Application.Features.Pullout.Queries
+
+@* One card per material: code and description on top, every location (PKM, boxes) below, vehicles at the bottom. *@
+<div class="cpl-grid">
+    @foreach (var m in Materials())
+    {
+        var many = m.Vehicles.Count > InlineVehicles;
+        <div class="cpl-card cpl-progress" style="@($"--p: {m.Percent}%")" @key="m.Number">
+            <div class="cpl-card-head">
+                <span class="cpl-location">@m.Number</span>
+                <span class="cpl-boxes">@Boxes(m.Done)/@Boxes(m.Boxes) <small>boxes</small></span>
+            </div>
+            <div class="cpl-percent">@m.Percent% done <small>(@Boxes(m.Done)/@Boxes(m.Boxes) boxes)</small></div>
+            <div class="cpl-description">@m.Description</div>
+            <table class="cpl-locations">
+                <thead>
+                    <tr><th>Location @(OpenRows(m).Count > 1 ? $"({OpenRows(m).Count})" : "")</th><th>PKM</th><th class="text-end">Boxes</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in OpenRows(m))
+                    {
+                        <tr @key="r.Key" class="@(r.DoneBoxes >= r.Boxes ? "cpl-row-done" : null)">
+                            <td>
+                                @if (r.DoneBoxes >= r.Boxes) { <i class="bi bi-check-circle-fill cpl-tick" aria-label="Done" title="Done"></i> }
+                                <strong>@r.LocationCode</strong>
+                                @if (r.WarehouseCode is not null) { <span class="status-pill info ms-1">@r.WarehouseCode</span> }
+                                @if (r.IsVirtual) { <span class="status-pill info ms-1">Virtual</span> }
+                                @if (r.DoneBoxes > 0 && r.DoneBoxes < r.Boxes)
+                                {
+                                    <div class="small text-muted">@Boxes(r.DoneBoxes) of @Boxes(r.Boxes) done</div>
+                                }
+                                @if (r.OnVehicleBoxes > 0)
+                                {
+                                    <div class="small text-warning-emphasis">GIT: @Boxes(r.OnVehicleBoxes) box(es) may still be on the inward vehicle</div>
+                                }
+                            </td>
+                            <td class="text-nowrap">@r.MfgMonthLabel</td>
+                            <td class="text-end fw-bold">@Boxes(r.Boxes)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <div class="cpl-vehicles">
+                @if (many)
+                {
+                    <button type="button" class="btn btn-link p-0 text-start align-self-start cpl-more" @onclick="() => _detail = m.Number">
+                        @m.Vehicles.Count deliveries - view vehicles and quantity <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                    </button>
+                }
+                else
+                {
+                    foreach (var v in m.Vehicles)
+                    {
+                        <span class="cpl-vehicle">
+                            <span><i class="bi @Icon(v.Kind)" aria-hidden="true"></i> <small>@v.Kind</small> @v.Name</span>
+                            <strong>@Boxes(v.Boxes)</strong>
+                        </span>
+                        @if (v.Destinations.Count > 0)
+                        {
+                            <span class="cpl-destination"><i class="bi bi-signpost-2" aria-hidden="true"></i> <small>Destination</small> @string.Join(", ", v.Destinations)</span>
+                        }
+                    }
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@if (_detail is { } number && Materials().FirstOrDefault(m => m.Number == number) is { } detail)
+{
+    <div class="slide-over-backdrop" role="presentation" @onclick="() => _detail = null">
+        <div class="slide-over-panel cpl-detail" role="dialog" aria-modal="true" aria-labelledby="cpl-material-title" @onclick:stopPropagation="true">
+            <div class="slide-over-header">
+                <div>
+                    <div class="eyebrow">@detail.Number &middot; @Boxes(detail.Boxes) boxes</div>
+                    <h2 id="cpl-material-title" class="slide-over-title">@detail.Description</h2>
+                    <p class="slide-over-subtitle">@detail.Rows.Count location row(s)</p>
+                </div>
+                <button type="button" class="slide-over-close" aria-label="Close" @onclick="() => _detail = null"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+            </div>
+            <div class="slide-over-body">
+                <div class="d-grid gap-2">
+                    @foreach (var v in detail.Vehicles)
+                    {
+                        <div class="cpl-card cpl-progress" style="@($"--p: {PercentOf(v.DoneBoxes, v.Boxes)}%")">
+                            <span class="cpl-vehicle">
+                                <span><i class="bi @Icon(v.Kind)" aria-hidden="true"></i> <small>@v.Kind</small> <strong>@v.Name</strong></span>
+                                <strong>@Boxes(v.DoneBoxes)/@Boxes(v.Boxes) boxes</strong>
+                            </span>
+                            <span class="cpl-percent">@PercentOf(v.DoneBoxes, v.Boxes)% done</span>
+                            @if (v.Destinations.Count > 0)
+                            {
+                                <span class="cpl-destination"><i class="bi bi-signpost-2" aria-hidden="true"></i> <small>Destination</small> @string.Join(", ", v.Destinations)</span>
+                            }
+                            @foreach (var r in v.References)
+                            {
+                                <span class="cpl-vehicle small text-muted"><span>@r.ReferenceNumber</span><span>@Boxes(r.DoneBoxes)/@Boxes(r.Boxes)</span></span>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    // A confirmed location leaves the list at once; the material's totals still count it.
+    private static List<ConsolidatedPickCardDto> OpenRows(MaterialGroup m) => m.Rows.Where(r => r.DoneBoxes < r.Boxes).ToList();
+    /// <summary>More deliveries than this for one material are shown after tapping.</summary>
+    private const int InlineVehicles = 2;
+
+    [Parameter, EditorRequired] public IReadOnlyList<ConsolidatedPickCardDto> Cards { get; set; } = [];
+
+    private long? _detail;
+
+    private sealed record MaterialGroup(
+        long Number, string Description, decimal Boxes, decimal Done, int Percent, IReadOnlyList<ConsolidatedPickCardDto> Rows, IReadOnlyList<ConsolidatedPickVehicleDto> Vehicles);
+
+    /// <summary>Whole per cent, rounded down so that 100 shows only when everything is done (the same rule as the server).</summary>
+    private static int PercentOf(decimal done, decimal total) => total <= 0 ? 0 : (int)Math.Min(100m, Math.Floor(done * 100m / total));
+
+    /// <summary>The location cards arrive in walking order, so materials appear in the order of their first location.</summary>
+    private IReadOnlyList<MaterialGroup> Materials() => Cards
+        .GroupBy(c => c.MaterialNumber)
+        .Select(g => new MaterialGroup(
+            g.Key,
+            g.First().MaterialDescription,
+            g.Sum(c => c.Boxes),
+            g.Sum(c => c.DoneBoxes),
+            PercentOf(g.Sum(c => c.DoneBoxes), g.Sum(c => c.Boxes)),
+            g.ToList(),
+            g.SelectMany(c => c.Vehicles)
+                .GroupBy(v => (v.Kind, Name: v.Name.ToUpperInvariant()))
+                .Select(v => new ConsolidatedPickVehicleDto(
+                    v.First().Name,
+                    v.Key.Kind,
+                    v.Sum(x => x.Boxes),
+                    v.Sum(x => x.DoneBoxes),
+                    v.SelectMany(x => x.References)
+                        .GroupBy(r => r.ReferenceNumber)
+                        .Select(r => new ConsolidatedPickReferenceDto(r.Key, r.Sum(x => x.Boxes), r.Sum(x => x.DoneBoxes)))
+                        .OrderBy(r => r.ReferenceNumber, StringComparer.Ordinal)
+                        .ToList(),
+                    v.SelectMany(x => x.Destinations)
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+                        .ToList()))
+                .OrderBy(v => v.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList()))
+        .ToList();
+
+    private static string Boxes(decimal value) => value.ToString("0.###");
+
+    private static string Icon(string kind) => kind switch { "Vehicle" => "bi-truck", "Destination" => "bi-signpost-2", _ => "bi-receipt" };
+}

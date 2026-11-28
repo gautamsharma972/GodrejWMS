@@ -18,6 +18,13 @@
     @if (_allowed == true)
     {
         <div class="header-actions">
+            @if (_list is { HasMapping: true })
+            {
+                <label class="form-check form-switch cpl-scope" title="My List shows only the brands mapped to you">
+                    <input class="form-check-input" type="checkbox" role="switch" checked="@_list.MineOnly" @onchange="e => SetScopeAsync(e.Value is true)" />
+                    <span class="form-check-label"><strong>@(_list.MineOnly ? "My List" : "Show All")</strong></span>
+                </label>
+            }
             <span class="small text-muted">@(_updatedAt is null ? "" : $"Updated {_updatedAt:HH:mm:ss}")</span>
             <button type="button" class="btn btn-outline-secondary" @onclick="() => LoadAsync()" disabled="@_loading">
                 <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Refresh
@@ -48,22 +55,31 @@ else
         }
         else if (_list.Groups.Count == 0)
         {
-            <section class="panel cpl-empty">Nothing left to pick. Every uploaded pick has been submitted.</section>
+            <section class="panel cpl-empty">
+                @if (_list.MineOnly)
+                {
+                    @(_list.MyBrandCodes.Count == 0 ? "No brand is mapped to you yet. Ask your supervisor, or switch to Show All." : $"Nothing from your brands ({string.Join(", ", _list.MyBrandCodes)}) is waiting right now.")
+                }
+                else
+                {
+                    <text>No pick-list is waiting right now.</text>
+                }
+            </section>
         }
         else
         {
             <div class="cpl-total">
-                <strong>@Boxes(_list.TotalBoxes)</strong> boxes to pick &middot; @_list.Groups.Count Brand + AOP group(s) &middot; @_list.OrderCount pullout(s)
+                <strong>@Boxes(_list.DoneBoxes)/@Boxes(_list.TotalBoxes)</strong> boxes &middot; <strong>@_list.PercentDone%</strong> done &middot; @_list.Groups.Count AOP code(s) &middot; @_list.OrderCount pullout(s)
             </div>
             <div class="cpl-grid">
                 @foreach (var g in _list.Groups)
                 {
-                    <button type="button" class="cpl-card cpl-group" @key="(g.BrandId, g.AopDescriptionId)" @onclick="() => OpenGroupAsync(g)">
+                    <button type="button" class="cpl-card cpl-group cpl-progress" style="@($"--p: {g.PercentDone}%")" @key="g.AopCode" @onclick="() => OpenGroupAsync(g)">
                         <span class="cpl-group-codes">
-                            <span><small>Brand code</small><strong>@g.BrandCode</strong></span>
                             <span><small>AOP code</small><strong>@g.AopCode</strong></span>
                         </span>
-                        <span class="cpl-boxes">@Boxes(g.TotalBoxes) <small>boxes</small></span>
+                        <span class="cpl-boxes">@Boxes(g.DoneBoxes)/@Boxes(g.TotalBoxes) <small>boxes</small></span>
+                        <span class="cpl-percent">@g.PercentDone% done <small>(@Boxes(g.DoneBoxes)/@Boxes(g.TotalBoxes) boxes)</small></span>
                         <span class="small text-muted">@g.LocationCount location(s) &middot; @g.VehicleCount delivery(ies)</span>
                     </button>
                 }
@@ -75,10 +91,10 @@ else
         <div class="cpl-group-header">
             <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="BackAsync"><i class="bi bi-arrow-left" aria-hidden="true"></i> Back</button>
             <div>
-                <strong>@_group.BrandCode &middot; @_group.AopCode</strong>
+                <strong>@_group.AopCode</strong>
                 @if (_cards is not null)
                 {
-                    <span class="text-muted"> &middot; @Boxes(_cards.TotalBoxes) boxes to pick</span>
+                    <span class="text-muted"> &middot; @Boxes(_cards.DoneBoxes)/@Boxes(_cards.TotalBoxes) boxes picked &middot; @_cards.PercentDone% done</span>
                 }
             </div>
         </div>
@@ -92,7 +108,11 @@ else
         }
         else if (_cards.Cards.Count == 0)
         {
-            <section class="panel cpl-empty">Every pick of this Brand + AOP code has been submitted.</section>
+            <section class="panel cpl-empty">Every pick of this AOP code has been submitted.</section>
+        }
+        else if (GroupByMaterial)
+        {
+            <MaterialPickCards Cards="_cards.Cards" />
         }
         else
         {
@@ -134,6 +154,10 @@ else
                                         <span><i class="bi @Icon(v.Kind)" aria-hidden="true"></i> <small>@v.Kind</small> @v.Name</span>
                                         <strong>@Boxes(v.Boxes)</strong>
                                     </span>
+                                    @if (v.Destinations.Count > 0)
+                                    {
+                                        <span class="cpl-destination"><i class="bi bi-signpost-2" aria-hidden="true"></i> <small>Destination</small> @string.Join(", ", v.Destinations)</span>
+                                    }
                                 }
                             }
                         </div>
@@ -165,6 +189,10 @@ else
                                 <span><i class="bi @Icon(v.Kind)" aria-hidden="true"></i> <small>@v.Kind</small> <strong>@v.Name</strong></span>
                                 <strong>@Boxes(v.Boxes) boxes</strong>
                             </span>
+                            @if (v.Destinations.Count > 0)
+                            {
+                                <span class="cpl-destination"><i class="bi bi-signpost-2" aria-hidden="true"></i> <small>Destination</small> @string.Join(", ", v.Destinations)</span>
+                            }
                             @foreach (var r in v.References)
                             {
                                 <span class="cpl-vehicle small text-muted"><span>@r.ReferenceNumber</span><span>@Boxes(r.Boxes)</span></span>
@@ -178,6 +206,10 @@ else
 }
 
 @code {
+    /// <summary>true: one card per material listing its locations (<see cref="MaterialPickCards"/>).
+    /// false: the earlier view, one card per location. The mobile app has the same switch.</summary>
+    private static readonly bool GroupByMaterial = true;
+
     /// <summary>More deliveries than this on one card are shown after tapping it.</summary>
     private const int InlineVehicles = 2;
 
@@ -241,11 +273,11 @@ else
         {
             if (group is null)
             {
-                _list = await Mediator.Send(new GetConsolidatedPickListQuery(), _dispose.Token);
+                _list = await Mediator.Send(new GetConsolidatedPickListQuery(_mine), _dispose.Token);
             }
             else
             {
-                var cards = await Mediator.Send(new GetConsolidatedPickCardsQuery(group.BrandId, group.AopDescriptionId), _dispose.Token);
+                var cards = await Mediator.Send(new GetConsolidatedPickCardsQuery(group.AopDescriptionId, _list?.MineOnly ?? _mine), _dispose.Token);
                 if (!ReferenceEquals(group, _group)) return; // the user moved on meanwhile
                 _cards = cards;
             }
@@ -265,6 +297,19 @@ else
         {
             _loading = false;
         }
+    }
+
+    /// <summary>The caller's choice between My List (true) and Show All (false); null follows the server default.</summary>
+    private bool? _mine;
+
+    private async Task SetScopeAsync(bool mine)
+    {
+        _mine = mine;
+        _group = null;
+        _cards = null;
+        _detailKey = null;
+        _loading = false;
+        await LoadAsync();
     }
 
     private async Task OpenGroupAsync(ConsolidatedPickGroupDto group)

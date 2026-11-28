@@ -213,7 +213,7 @@
                     </fieldset>
                     <div class="col-6">
                         <label class="form-label">Physical quantity (boxes)</label>
-                        <input type="number" class="form-control" min="0" step="1" @bind="_edit.Quantity" @bind:event="oninput" />
+                        <input type="number" class="form-control" min="0" step="0.001" inputmode="decimal" @bind="_edit.Quantity" @bind:event="oninput" />
                     </div>
                 </div>
                 @if (_editError is not null) { <div class="alert alert-danger">@_editError</div> }

@@ -52,6 +52,9 @@ public static class PermissionKeys
         public const string Pick = "Pullout.Pick";
         public const string Confirm = "Pullout.Confirm";
         public const string Reject = "Pullout.Reject";
+
+        /// <summary>Maps brands to pickers (who sees which brands on "My List" of the Consolidated Pick-list).</summary>
+        public const string AssignBrandPickers = "Pullout.AssignBrandPickers";
     }
 
     public static class Inventory
@@ -114,7 +117,7 @@ public static class PermissionKeys
         Menu.ViewDashboard, Menu.ViewInward, Menu.ViewInwardNoPkm, Menu.ViewPullout, Menu.ViewInventoryMaster, Menu.ViewInventoryAdjustments, Menu.ViewMaterialConversion,        Menu.ViewRacks, Menu.ViewLocations, Menu.ViewMaterials, Menu.ViewInventoryMovement,
         Menu.ViewCycleCount, Menu.ViewAuditTrail, Menu.ViewReports, Menu.ViewOrgMasters, Menu.ViewProductMasters, Menu.ViewUserManagement,
         Inward.Create, Inward.View, Inward.Edit, Inward.Putaway, Inward.Confirm, Inward.Reject, Inward.Reallocate, Inward.AssignPkm, Inward.OverrideGroundFloor,
-        Pullout.Create, Pullout.View, Pullout.Edit, Pullout.Pick, Pullout.Confirm, Pullout.Reject,
+        Pullout.Create, Pullout.View, Pullout.Edit, Pullout.Pick, Pullout.Confirm, Pullout.Reject, Pullout.AssignBrandPickers,
         Inventory.View, Inventory.Import, Inventory.Adjust, Inventory.ApproveAdjustment, Inventory.ConvertMaterial, Inventory.ApproveMaterialConversion, Inventory.Move, Inventory.ManageLocations, Inventory.ManageRacks,
         Masters.View, Masters.Create, Masters.Edit, Masters.Deactivate, Masters.Delete,
         CycleCount.Schedule, CycleCount.ManageSchedule, CycleCount.Perform, CycleCount.Submit, CycleCount.Review, CycleCount.Reports,

@@ -12,6 +12,7 @@ public interface IApplicationDbContext : IAsyncDisposable
 {
     DbSet<Warehouse> Warehouses { get; }
     DbSet<UserWarehouse> UserWarehouses { get; }
+    DbSet<BrandPickerAssignment> BrandPickerAssignments { get; }
     DbSet<UserRegion> UserRegions { get; }
     DbSet<RolePermission> RolePermissions { get; }
     DbSet<OrganizationSettings> OrganizationSettings { get; }

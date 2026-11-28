@@ -157,7 +157,11 @@ public class CycleCountCountingTests
         var card = (await Cards(s.Db, s.BatchId)).Cards[0];
 
         Assert.False(new CorrectCycleCountCardValidator().Validate(new CorrectCycleCountCardCommand(card.Id, null, null, -1)).IsValid);
-        Assert.False(new CorrectCycleCountCardValidator().Validate(new CorrectCycleCountCardCommand(card.Id, null, null, 1.5m)).IsValid);
+        Assert.True(new CorrectCycleCountCardValidator().Validate(new CorrectCycleCountCardCommand(card.Id, null, null, 1.5m)).IsValid);
+        Assert.True(new CorrectCycleCountCardValidator().Validate(new CorrectCycleCountCardCommand(card.Id, null, null, 0.125m)).IsValid);
+        Assert.False(new CorrectCycleCountCardValidator().Validate(new CorrectCycleCountCardCommand(card.Id, null, null, 1.2345m)).IsValid);
+        Assert.True(new AddCycleCountFoundStockValidator().Validate(new AddCycleCountFoundStockCommand(s.BatchId, s.Pos[0].Id, 40000001, "SEP|2026", 1.5m)).IsValid);
+        Assert.False(new AddCycleCountFoundStockValidator().Validate(new AddCycleCountFoundStockCommand(s.BatchId, s.Pos[0].Id, 40000001, "SEP|2026", 0.0001m)).IsValid);
         await Assert.ThrowsAsync<InvalidOperationException>(() => Correct(s.Db, card.Id, 99999999, null, 5));            // unknown material
         await Assert.ThrowsAsync<InvalidOperationException>(() => Correct(s.Db, card.Id, s.Inactive.MaterialNumber, "SEP|2026", 5)); // inactive
         await Assert.ThrowsAsync<InvalidOperationException>(() => Correct(s.Db, card.Id, null, "not a month", 5));
@@ -286,6 +290,24 @@ public class CycleCountCountingTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => Close(s.Db, s.BatchId));       // closes once
         await Assert.ThrowsAsync<InvalidOperationException>(() => Verify(s.Db, a1.Id));
         Assert.Equal(1, s.Db.StockLedgerEntries.Count(e => e.EntryType == StockLedgerEntryTypes.CycleCount));
+    }
+
+    [Fact]
+    public async Task PartBoxes_AreCountedAndAppliedToStockExactly()
+    {
+        var s = await SeedAsync();
+        using var _ = s.Db;
+        var a1 = (await Cards(s.Db, s.BatchId)).Cards.Single(c => c.LocationCode == "A-01-01");
+        var saved = await Correct(s.Db, a1.Id, null, null, 1.8m);
+        Assert.Equal(-8.2m, saved.DifferenceBoxes);
+        await new AddCycleCountFoundStockHandler(s.Db, new Access(), new SvcClock(), new SvcUser())
+            .Handle(new AddCycleCountFoundStockCommand(s.BatchId, s.Pos[2].Id, 40000002, "NOV|2026", 1.5m), default);
+
+        await Close(s.Db, s.BatchId);
+
+        Assert.Equal(1.8m, Stock(s.Db, s.M1.Id, s.Pos[0].Id, 202609));
+        Assert.Equal(1.5m, Stock(s.Db, s.M2.Id, s.Pos[2].Id, 202611));
+        Assert.Contains(s.Db.StockLedgerEntries, e => e.EntryType == StockLedgerEntryTypes.CycleCount && e.QuantityBoxes == -8.2m);
     }
 
     [Fact]

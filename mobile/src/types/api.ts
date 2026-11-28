@@ -655,11 +655,12 @@ export interface CycleCountFreezeDto {
 // ----- Consolidated Pick-list (information only) -----
 
 export interface ConsolidatedPickGroupDto {
-  brandId?: number | null;
-  brandCode: string;
   aopDescriptionId?: number | null;
   aopCode: string;
+  /** Planned boxes; doneBoxes of them have their pick submitted. */
   totalBoxes: number;
+  doneBoxes: number;
+  percentDone: number;
   locationCount: number;
   vehicleCount: number;
 }
@@ -667,7 +668,14 @@ export interface ConsolidatedPickGroupDto {
 export interface ConsolidatedPickListDto {
   groups: ConsolidatedPickGroupDto[];
   totalBoxes: number;
+  doneBoxes: number;
+  percentDone: number;
   orderCount: number;
+  /** Brands are mapped to the signed-in user, so "My List" exists for them. */
+  hasMapping: boolean;
+  /** The list is limited to the user's brands. */
+  mineOnly: boolean;
+  myBrandCodes: string[];
 }
 
 export interface ConsolidatedPickVehicleDto {
@@ -675,7 +683,10 @@ export interface ConsolidatedPickVehicleDto {
   /** "Vehicle", or "Destination" / "Reference" when the vehicle field was left empty. */
   kind: "Vehicle" | "Destination" | "Reference";
   boxes: number;
-  references: { referenceNumber: string; boxes: number }[];
+  doneBoxes: number;
+  references: { referenceNumber: string; boxes: number; doneBoxes: number }[];
+  /** Where a vehicle's boxes go; empty for the other kinds, whose name already says it. */
+  destinations: string[];
 }
 
 export interface ConsolidatedPickCardDto {
@@ -687,13 +698,15 @@ export interface ConsolidatedPickCardDto {
   isVirtual: boolean;
   warehouseCode?: string | null;
   boxes: number;
+  doneBoxes: number;
   onVehicleBoxes: number;
   vehicles: ConsolidatedPickVehicleDto[];
 }
 
 export interface ConsolidatedPickCardsDto {
-  brandCode: string;
   aopCode: string;
   totalBoxes: number;
+  doneBoxes: number;
+  percentDone: number;
   cards: ConsolidatedPickCardDto[];
 }

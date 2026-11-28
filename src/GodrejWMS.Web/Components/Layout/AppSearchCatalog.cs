@@ -17,6 +17,8 @@ public static class AppSearchCatalog
         new("Current Inventory", "inventory-master", "Operate", "bi-database-check", ["inventory master", "stock", "current stock", "sku stock", "pkm"]),
         new("Racks & Pallets", "racks", "Operate", "bi-grid-3x3-gap", ["rack", "pallet", "layout"]),
         new("Location Master", "locations", "Operate", "bi-geo-alt", ["location", "bin", "position", "pallet position"]),
+        new("Brand Picker Mapping", "brand-pickers", "Operate", "bi-person-lines-fill", ["brand", "picker", "mapping", "my list", "assign"]),
+        new("Generate Location Barcode", "location-barcodes", "Operate", "bi-upc-scan", ["barcode", "qr", "label", "print location"]),
         new("Material Master", "materials", "Operate", "bi-boxes", ["materials", "material", "sku", "product"]),
 
         new("Design Types", "design-types", "Master Data", "bi-tags", ["design"]),

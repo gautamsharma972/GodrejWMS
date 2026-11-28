@@ -27,13 +27,21 @@ public sealed record AddCycleCountFoundStockCommand(int BatchId, int PalletPosit
 [RequiresPermission(PermissionKeys.CycleCount.Perform)]
 public sealed record EnableCycleCountDamageCountingCommand(int BatchId, string RackCode) : IRequest<int>;
 
+/// <summary>Counted boxes may be a fraction of a box, to the precision stock is stored with (three decimal places).</summary>
+internal static class CycleCountQuantity
+{
+    public const string PrecisionMessage = "Quantity can have at most 3 decimal places.";
+
+    public static bool HasStockPrecision(decimal quantity) => decimal.Round(quantity, 3) == quantity;
+}
+
 public sealed class CorrectCycleCountCardValidator : AbstractValidator<CorrectCycleCountCardCommand>
 {
     public CorrectCycleCountCardValidator()
     {
         RuleFor(x => x.StockSubtypeId).Must(i => i is null or LocationSubtypeIds.Good or LocationSubtypeIds.Damage).WithMessage("Stock type must be Good or Damage.");
         RuleFor(x => x.PhysicalQuantityBoxes).GreaterThanOrEqualTo(0).WithMessage("Quantity cannot be negative.")
-            .Must(decimal.IsInteger).WithMessage("Quantity must be a whole number (no decimals).");
+            .Must(CycleCountQuantity.HasStockPrecision).WithMessage(CycleCountQuantity.PrecisionMessage);
     }
 }
 
@@ -44,7 +52,7 @@ public sealed class AddCycleCountFoundStockValidator : AbstractValidator<AddCycl
         RuleFor(x => x.StockSubtypeId).Must(i => i is LocationSubtypeIds.Good or LocationSubtypeIds.Damage).WithMessage("Stock type must be Good or Damage.");
         RuleFor(x => x.MaterialNumber).GreaterThan(0).WithMessage("Enter the material code.");
         RuleFor(x => x.PhysicalQuantityBoxes).GreaterThan(0).WithMessage("Quantity must be greater than zero.")
-            .Must(decimal.IsInteger).WithMessage("Quantity must be a whole number (no decimals).");
+            .Must(CycleCountQuantity.HasStockPrecision).WithMessage(CycleCountQuantity.PrecisionMessage);
     }
 }
 

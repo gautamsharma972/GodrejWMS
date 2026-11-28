@@ -1,0 +1,187 @@
+@page "/location-barcodes"
+@attribute [Authorize(Policy = "Permission:" + GodrejWMS.Application.Common.Permissions.PermissionKeys.Menu.ViewLocations)]
+@using GodrejWMS.Application.Features.AopDescriptionLocationPreferences.Dtos
+@using GodrejWMS.Application.Features.Locations
+@using GodrejWMS.Application.Features.Locations.Queries
+@using GodrejWMS.Web.Services
+@inject IMediator Mediator
+@inject IJSRuntime JsRuntime
+@inject ILogger<Index> Logger
+
+<PageTitle>Generate Location Barcode - Godrej WMS</PageTitle>
+
+<div class="page-shell">
+    <div class="page-header">
+        <div>
+            <div class="eyebrow">Warehouse Master Data</div>
+            <h1>Generate Location Barcode</h1>
+            <p class="page-kicker">Print 4 &times; 3 inch location labels with a QR code: choose a rack code, then the range of locations.</p>
+        </div>
+    </div>
+
+    @if (_error is not null)
+    {
+        <div class="alert alert-danger" role="alert">@_error</div>
+    }
+
+    <section class="panel p-3 mb-3 loc-selector">
+        <div class="row g-3 align-items-end">
+            <div class="col-12 col-lg-auto">
+                <label class="form-label d-block">Warehouse</label>
+                <WarehouseSelect WarehouseId="_warehouseId" WarehouseIdChanged="OnWarehouseChangedAsync" />
+            </div>
+            <div class="col-12 col-lg-2">
+                <label class="form-label" for="loc-rack">Rack code</label>
+                <select id="loc-rack" class="form-select" value="@_rack" @onchange="OnRackChangedAsync" disabled="@(_racks.Count == 0)">
+                    <option value="">Select rack...</option>
+                    @foreach (var r in _racks)
+                    {
+                        <option value="@r.RackCode">@r.RackCode (@r.Locations locations)</option>
+                    }
+                </select>
+            </div>
+            <div class="col-12 col-sm-6 col-lg-3">
+                <label class="form-label">From location</label>
+                <SearchableLocationSelect Options="_options" Value="_fromId" ValueChanged="v => _fromId = v" ContextKey="_context"
+                                          Placeholder="From..." AriaLabel="From location" AllowScan="false" />
+            </div>
+            <div class="col-12 col-sm-6 col-lg-3">
+                <label class="form-label">To location</label>
+                <SearchableLocationSelect Options="_options" Value="_toId" ValueChanged="v => _toId = v" ContextKey="_context"
+                                          Placeholder="To..." AriaLabel="To location" AllowScan="false" />
+            </div>
+        </div>
+        @if (RangeProblem is not null)
+        {
+            <div class="text-danger small mt-2" role="alert">@RangeProblem</div>
+        }
+        <div class="row g-3 align-items-end mt-0">
+            <div class="col-12 col-sm-auto">
+                <label class="form-label" for="loc-orientation">PDF page</label>
+                <select id="loc-orientation" class="form-select" @bind="_orientation">
+                    <option value="@LabelPdfOrientation.TurnedClockwise">Label printer (recommended)</option>
+                    <option value="@LabelPdfOrientation.TurnedAnticlockwise">Other printer: 3 &times; 4 in, turned anticlockwise</option>
+                    <option value="@LabelPdfOrientation.Landscape">Other printer: 4 &times; 3 in landscape</option>
+                    <option value="@LabelPdfOrientation.UpsideDown">Other printer: 4 &times; 3 in upside down</option>
+                </select>
+            </div>
+            <div class="col-12 col-sm-auto">
+                <button type="button" class="btn btn-primary" @onclick="DownloadPdfAsync" disabled="@(_downloading || Selected.Count == 0)">
+                    <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> @(_downloading ? "Preparing..." : Selected.Count == 0 ? "Download PDF" : $"Download PDF ({Selected.Count})")
+                </button>
+            </div>
+            <div class="col-12 col-lg">
+                <span class="small text-muted">In Devices and Printers set the label printer's paper to width 4 in, height 3 in. Open the PDF and print at scale 100%. The page looks sideways on screen; it prints upright.</span>
+            </div>
+        </div>
+    </section>
+
+    @if (RangeProblem is null && Selected.Count > 0)
+    {
+        <section class="panel p-3">
+            <div class="mb-2"><strong>Preview</strong> <span class="text-muted">@Selected[0].LocationCode to @Selected[^1].LocationCode &middot; @Selected.Count label(s)@(Selected.Count > PreviewCount ? $", showing the first {PreviewCount}" : "")</span></div>
+            <div class="loc-preview">
+                @foreach (var label in Selected.Take(PreviewCount))
+                {
+                    <LocationLabel Code="@label.LocationCode" @key="label.PalletPositionId" />
+                }
+            </div>
+        </section>
+    }
+</div>
+
+@code {
+    private const int PreviewCount = 6;
+
+    private int? _warehouseId;
+    private IReadOnlyList<LocationLabelRackDto> _racks = [];
+    private string _rack = string.Empty;
+    private IReadOnlyList<LocationLabelDto> _locations = [];
+    private IReadOnlyList<AopLocationOptionDto> _options = [];
+    private int _fromId;
+    private int _toId;
+    private int _context;
+    private string? _error;
+
+    private int IndexOf(int id) => _locations.ToList().FindIndex(l => l.PalletPositionId == id);
+
+    private string? RangeProblem => _locations.Count == 0 ? null
+        : _fromId == 0 || _toId == 0 ? "Select both the From and the To location."
+        : IndexOf(_fromId) > IndexOf(_toId) ? "From location cannot be after To location."
+        : null;
+
+    private IReadOnlyList<LocationLabelDto> Selected =>
+        RangeProblem is not null || _locations.Count == 0
+            ? []
+            : _locations.Skip(IndexOf(_fromId)).Take(IndexOf(_toId) - IndexOf(_fromId) + 1).ToList();
+
+    // Turned clockwise is what prints upright on the 4 x 3 in label printer (paper set to width 4 in, height 3 in).
+    private LabelPdfOrientation _orientation = LabelPdfOrientation.TurnedClockwise;
+    private bool _downloading;
+
+    private async Task DownloadPdfAsync()
+    {
+        var labels = Selected;
+        if (labels.Count == 0 || _downloading) return;
+        _downloading = true;
+        await TryAsync(async () =>
+        {
+            var orientation = _orientation;
+            var pdf = await Task.Run(() => LocationLabelPdf.Create(
+                labels.Select(l => new LocationLabelPdfItem(l.LocationCode, LocationQr.Modules(l.LocationCode))).ToList(), orientation));
+            var name = $"Location-labels-{labels[0].LocationCode}-to-{labels[^1].LocationCode}.pdf";
+            await JsRuntime.InvokeVoidAsync("godrejWms.downloadFile", name, Convert.ToBase64String(pdf), "application/pdf");
+        });
+        _downloading = false;
+    }
+
+    private async Task OnWarehouseChangedAsync(int? warehouseId)
+    {
+        _warehouseId = warehouseId;
+        _racks = [];
+        ClearRack();
+        if (warehouseId is { } id)
+        {
+            await TryAsync(async () => _racks = await Mediator.Send(new GetLocationLabelRacksQuery(id)));
+        }
+    }
+
+    private async Task OnRackChangedAsync(ChangeEventArgs e)
+    {
+        ClearRack();
+        _rack = e.Value?.ToString() ?? string.Empty;
+        if (_warehouseId is not { } warehouseId || _rack.Length == 0) return;
+        var rack = _rack;
+        await TryAsync(async () =>
+        {
+            var locations = await Mediator.Send(new GetLocationLabelsQuery(warehouseId, rack));
+            if (rack != _rack) return; // another rack was chosen meanwhile
+            _locations = locations;
+            _options = locations.Select(l => new AopLocationOptionDto(
+                l.PalletPositionId, warehouseId, string.Empty, l.RackId, l.RackCode, l.Column, l.Level, l.LocationCode)).ToList();
+            _fromId = locations.Count > 0 ? locations[0].PalletPositionId : 0;
+            _toId = locations.Count > 0 ? locations[^1].PalletPositionId : 0;
+            _context++;
+        });
+    }
+
+    private void ClearRack()
+    {
+        _rack = string.Empty;
+        _locations = [];
+        _options = [];
+        _fromId = _toId = 0;
+        _context++;
+    }
+
+    private async Task TryAsync(Func<Task> action)
+    {
+        _error = null;
+        try { await action(); }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Location label selection failed.");
+            _error = ex.Message;
+        }
+    }
+}

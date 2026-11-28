@@ -1,0 +1,18 @@
+@using System.Globalization
+@using GodrejWMS.Application.Features.Locations
+@using GodrejWMS.Web.Services
+
+@* One 4 x 3 inch (landscape) location label on pre-printed Godrej stock: a large QR code holding the location code, with the code in large
+   print under it. Both stay below the band that holds the trade mark in the top right corner. *@
+<div class="loc-label">
+    @* Shows where the stock already carries the trade mark. Screen only: it is never printed. *@
+    <span class="loc-label-logo" aria-hidden="true">Godrej logo<br />(pre-printed)</span>
+    <div class="loc-label-qr">@((MarkupString)LocationQr.Svg(Code))</div>
+    <div class="loc-label-code" style="font-size: @(CodeSize(Code))pt">@Code</div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Code { get; set; } = string.Empty;
+
+    private static string CodeSize(string code) => LocationLabelPdf.CodeSize(code).ToString("0.#", CultureInfo.InvariantCulture);
+}

@@ -7,24 +7,33 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GodrejWMS.Application.Features.Pullout.Queries;
 
-// Consolidated Pick-list: everything still to be picked across all uploaded pullouts, for information only.
-// Nothing here writes; picks are still submitted order by order on the Picker Pick-list.
+// Consolidated Pick-list: what is still to be picked across all uploaded pullouts, with how far the pickers have got. For information only:
+// nothing here writes, picks are still submitted order by order on the Picker Pick-list.
+// Totals are the planned boxes; "done" is the part of them whose pick has been submitted (a skipped pick counts as done: it is dealt with).
+// Progress stays visible while anything is open, but whatever is 100% done leaves the list: an AOP code once all its picks are submitted,
+// and inside an AOP code a material once all of its picks are. Percentages of an AOP code count its finished materials too.
 
-/// <summary>One Brand Code + AOP Code with the boxes still to be picked under it.</summary>
+/// <summary>One AOP Code with its boxes (all brands together) and how many of them are done.</summary>
 public sealed record ConsolidatedPickGroupDto(
-    int? BrandId, string BrandCode, int? AopDescriptionId, string AopCode, decimal TotalBoxes, int LocationCount, int VehicleCount);
+    int? AopDescriptionId, string AopCode, decimal TotalBoxes, decimal DoneBoxes, int PercentDone, int LocationCount, int VehicleCount);
 
+/// <param name="HasMapping">The caller has brands mapped to them, so a "My List" exists for them.</param>
+/// <param name="MineOnly">The list is limited to the caller's brands (whether asked for or the default).</param>
+/// <param name="MyBrandCodes">The caller's brands, for showing what "My List" means.</param>
 public sealed record ConsolidatedPickListDto(
-    IReadOnlyList<ConsolidatedPickGroupDto> Groups, decimal TotalBoxes, int OrderCount);
+    IReadOnlyList<ConsolidatedPickGroupDto> Groups, decimal TotalBoxes, decimal DoneBoxes, int PercentDone, int OrderCount,
+    bool HasMapping, bool MineOnly, IReadOnlyList<string> MyBrandCodes);
 
-public sealed record ConsolidatedPickReferenceDto(string ReferenceNumber, decimal Boxes);
+public sealed record ConsolidatedPickReferenceDto(string ReferenceNumber, decimal Boxes, decimal DoneBoxes);
 
 /// <summary>Where boxes of a card go. <paramref name="Kind"/> is "Vehicle", or - when the vehicle field was left empty - "Destination",
-/// or "Reference" when the destination is empty too.</summary>
+/// or "Reference" when the destination is empty too. <paramref name="Destinations"/> lists where a vehicle's boxes go (empty for the
+/// other kinds, whose name already says it).</summary>
 public sealed record ConsolidatedPickVehicleDto(
-    string Name, string Kind, decimal Boxes, IReadOnlyList<ConsolidatedPickReferenceDto> References);
+    string Name, string Kind, decimal Boxes, decimal DoneBoxes, IReadOnlyList<ConsolidatedPickReferenceDto> References, IReadOnlyList<string> Destinations);
 
-/// <summary>One material + PKM at one location, added up over every pullout that still has to take it from there.</summary>
+/// <summary>One material + PKM at one location, added up over every pullout that takes it from there. <paramref name="Boxes"/> is the planned
+/// total, <paramref name="DoneBoxes"/> the part already submitted; <paramref name="OnVehicleBoxes"/> counts only boxes not yet picked.</summary>
 public sealed record ConsolidatedPickCardDto(
     string Key,
     long MaterialNumber,
@@ -34,55 +43,76 @@ public sealed record ConsolidatedPickCardDto(
     bool IsVirtual,
     string? WarehouseCode,
     decimal Boxes,
+    decimal DoneBoxes,
     decimal OnVehicleBoxes,
     IReadOnlyList<ConsolidatedPickVehicleDto> Vehicles);
 
 public sealed record ConsolidatedPickCardsDto(
-    string BrandCode, string AopCode, decimal TotalBoxes, IReadOnlyList<ConsolidatedPickCardDto> Cards);
+    string AopCode, decimal TotalBoxes, decimal DoneBoxes, int PercentDone, IReadOnlyList<ConsolidatedPickCardDto> Cards);
 
-public sealed record GetConsolidatedPickListQuery : IRequest<ConsolidatedPickListDto>;
+/// <param name="MineOnly">True: only the caller's brands. False: everything. Null: "My List" when the caller has brands mapped, else everything.</param>
+public sealed record GetConsolidatedPickListQuery(bool? MineOnly = null) : IRequest<ConsolidatedPickListDto>;
 
-/// <param name="BrandId">Null for materials without a brand.</param>
 /// <param name="AopDescriptionId">Null for materials without an AOP description.</param>
-public sealed record GetConsolidatedPickCardsQuery(int? BrandId, int? AopDescriptionId) : IRequest<ConsolidatedPickCardsDto>;
+/// <param name="MineOnly">As on <see cref="GetConsolidatedPickListQuery"/>: the screen passes on the scope it is showing.</param>
+public sealed record GetConsolidatedPickCardsQuery(int? AopDescriptionId, bool? MineOnly = null) : IRequest<ConsolidatedPickCardsDto>;
 
-public sealed class GetConsolidatedPickListHandler(IApplicationDbContext db, IPermissionService permissions)
+public sealed class GetConsolidatedPickListHandler(IApplicationDbContext db, IPermissionService permissions, ICurrentUserService currentUser)
     : IRequestHandler<GetConsolidatedPickListQuery, ConsolidatedPickListDto>
 {
     public async Task<ConsolidatedPickListDto> Handle(GetConsolidatedPickListQuery request, CancellationToken cancellationToken)
     {
         await ConsolidatedPicks.EnsureAllowedAsync(permissions, cancellationToken);
-        var picks = await ConsolidatedPicks.LoadAsync(db, null, cancellationToken);
+        var scope = await ConsolidatedPicks.ScopeAsync(db, currentUser, request.MineOnly, cancellationToken);
+        var picks = await ConsolidatedPicks.LoadAsync(db, null, scope.BrandIds, cancellationToken);
+
+        // An AOP code with nothing left to pick has finished and leaves the list.
+        var open = picks.GroupBy(p => p.AopDescriptionId).Where(g => g.Any(p => !p.Done)).SelectMany(g => g).ToList();
+        picks = open;
 
         var groups = picks
-            .GroupBy(p => (p.BrandId, p.AopDescriptionId))
+            .GroupBy(p => p.AopDescriptionId)
             .Select(g => new ConsolidatedPickGroupDto(
-                g.Key.BrandId,
-                ConsolidatedPicks.BrandLabel(g.First().BrandCode),
-                g.Key.AopDescriptionId,
+                g.Key,
                 ConsolidatedPicks.AopLabel(g.First().AopCode),
                 g.Sum(p => p.Boxes),
+                g.Where(p => p.Done).Sum(p => p.Boxes),
+                ConsolidatedPicks.Percent(g.Where(p => p.Done).Sum(p => p.Boxes), g.Sum(p => p.Boxes)),
                 g.Select(p => p.PalletPositionId).Distinct().Count(),
                 g.Select(ConsolidatedPicks.DeliveryKey).Distinct().Count()))
-            .OrderBy(g => g.BrandCode, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(g => g.AopCode, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(g => g.AopCode, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        return new ConsolidatedPickListDto(groups, picks.Sum(p => p.Boxes), picks.Select(p => p.PulloutId).Distinct().Count());
+        var total = picks.Sum(p => p.Boxes);
+        var done = picks.Where(p => p.Done).Sum(p => p.Boxes);
+        return new ConsolidatedPickListDto(groups, total, done, ConsolidatedPicks.Percent(done, total), picks.Select(p => p.PulloutId).Distinct().Count(),
+            scope.HasMapping, scope.MineOnly, scope.BrandCodes);
     }
 }
 
-public sealed class GetConsolidatedPickCardsHandler(IApplicationDbContext db, IPermissionService permissions)
+public sealed class GetConsolidatedPickCardsHandler(IApplicationDbContext db, IPermissionService permissions, ICurrentUserService currentUser)
     : IRequestHandler<GetConsolidatedPickCardsQuery, ConsolidatedPickCardsDto>
 {
     public async Task<ConsolidatedPickCardsDto> Handle(GetConsolidatedPickCardsQuery request, CancellationToken cancellationToken)
     {
         await ConsolidatedPicks.EnsureAllowedAsync(permissions, cancellationToken);
-        var picks = await ConsolidatedPicks.LoadAsync(db, request, cancellationToken);
+        var scope = await ConsolidatedPicks.ScopeAsync(db, currentUser, request.MineOnly, cancellationToken);
+        var picks = await ConsolidatedPicks.LoadAsync(db, request, scope.BrandIds, cancellationToken);
         if (picks.Count == 0)
         {
-            // Everything under this group has been submitted meanwhile.
-            return new ConsolidatedPickCardsDto(string.Empty, string.Empty, 0m, []);
+            // The supervisor confirmed every pick-list of this group meanwhile.
+            return new ConsolidatedPickCardsDto(string.Empty, 0m, 0m, 0, []);
+        }
+
+        // The figures of the AOP code count everything in it; the cards are only the materials that still have something to pick.
+        var aopTotal = picks.Sum(p => p.Boxes);
+        var aopDone = picks.Where(p => p.Done).Sum(p => p.Boxes);
+        var openMaterials = picks.Where(p => !p.Done).Select(p => p.MaterialId).ToHashSet();
+        var aopCode = ConsolidatedPicks.AopLabel(picks[0].AopCode);
+        picks = picks.Where(p => openMaterials.Contains(p.MaterialId)).ToList();
+        if (picks.Count == 0)
+        {
+            return new ConsolidatedPickCardsDto(aopCode, aopTotal, aopDone, ConsolidatedPicks.Percent(aopDone, aopTotal), []);
         }
 
         var onVehicle = await ConsolidatedPicks.OnVehicleAsync(db, picks, cancellationToken);
@@ -106,9 +136,16 @@ public sealed class GetConsolidatedPickCardsHandler(IApplicationDbContext db, IP
                         ConsolidatedPicks.Delivery(v.First()).Name,
                         v.Key.Kind,
                         v.Sum(p => p.Boxes),
+                        v.Where(p => p.Done).Sum(p => p.Boxes),
                         v.GroupBy(p => p.ReferenceNumber)
-                            .Select(r => new ConsolidatedPickReferenceDto(r.Key, r.Sum(p => p.Boxes)))
+                            .Select(r => new ConsolidatedPickReferenceDto(r.Key, r.Sum(p => p.Boxes), r.Where(p => p.Done).Sum(p => p.Boxes)))
                             .OrderBy(r => r.ReferenceNumber, StringComparer.Ordinal)
+                            .ToList(),
+                        v.Key.Kind != ConsolidatedPicks.Vehicle ? [] : v
+                            .Where(p => !string.IsNullOrWhiteSpace(p.PlantName))
+                            .Select(p => p.PlantName!.Trim())
+                            .Distinct(StringComparer.OrdinalIgnoreCase)
+                            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
                             .ToList()))
                     .OrderBy(v => v.Name, StringComparer.OrdinalIgnoreCase)
                     .ToList();
@@ -121,6 +158,7 @@ public sealed class GetConsolidatedPickCardsHandler(IApplicationDbContext db, IP
                     first.IsVirtual,
                     warehouses.GetValueOrDefault(g.Key.WarehouseId),
                     g.Sum(p => p.Boxes),
+                    g.Where(p => p.Done).Sum(p => p.Boxes),
                     onVehicle.GetValueOrDefault(g.Key),
                     vehicles);
             })
@@ -130,8 +168,7 @@ public sealed class GetConsolidatedPickCardsHandler(IApplicationDbContext db, IP
             .ThenBy(c => c.MfgMonthLabel, StringComparer.Ordinal)
             .ToList();
 
-        return new ConsolidatedPickCardsDto(
-            ConsolidatedPicks.BrandLabel(picks[0].BrandCode), ConsolidatedPicks.AopLabel(picks[0].AopCode), picks.Sum(p => p.Boxes), cards);
+        return new ConsolidatedPickCardsDto(aopCode, aopTotal, aopDone, ConsolidatedPicks.Percent(aopDone, aopTotal), cards);
     }
 }
 
@@ -144,8 +181,12 @@ internal static class ConsolidatedPicks
     internal sealed record OpenPick(
         int PulloutId, int WarehouseId, string ReferenceNumber, bool IsPosted, string? VehicleNumber, string? PlantName,
         int MaterialId, long MaterialNumber, string MaterialDescription,
-        int? BrandId, string? BrandCode, int? AopDescriptionId, string? AopCode,
-        int MfgMonth, int PalletPositionId, string LocationCode, bool IsVirtual, decimal Boxes);
+        int? AopDescriptionId, string? AopCode,
+        int MfgMonth, int PalletPositionId, string LocationCode, bool IsVirtual, decimal Boxes, bool Done);
+
+    /// <summary>Whole per cent, rounded down so that 100 is shown only when everything is done.</summary>
+    public static int Percent(decimal done, decimal total) =>
+        total <= 0 ? 0 : (int)Math.Min(100m, Math.Floor(done * 100m / total));
 
     public static async Task EnsureAllowedAsync(IPermissionService permissions, CancellationToken cancellationToken)
     {
@@ -155,8 +196,6 @@ internal static class ConsolidatedPicks
             throw new UnauthorizedAccessException("You do not have permission to view the consolidated pick-list.");
         }
     }
-
-    public static string BrandLabel(string? code) => string.IsNullOrWhiteSpace(code) ? "No brand" : code;
 
     public static string AopLabel(string? code) => string.IsNullOrWhiteSpace(code) ? "No AOP" : code;
 
@@ -172,26 +211,49 @@ internal static class ConsolidatedPicks
         return (name.ToUpperInvariant(), kind);
     }
 
-    /// <summary>Picks not yet submitted, of the same pullouts the Picker Pick-list works on
-    /// (<see cref="GetPickerPendingPulloutsQuery"/>): posted and not confirmed, plus older saved drafts that already have picks.</summary>
+    /// <summary>Every pick, submitted or not, of the pullouts the Picker Pick-list works on (<see cref="GetPickerPendingPulloutsQuery"/>):
+    /// posted and not confirmed, plus older saved drafts that already have picks. The callers drop what is completely done.</summary>
+    /// <summary>What the caller is looking at: <see cref="BrandIds"/> is null for the whole list, otherwise the brands of "My List".</summary>
+    internal sealed record Scope(bool HasMapping, bool MineOnly, IReadOnlyCollection<int>? BrandIds, IReadOnlyList<string> BrandCodes);
+
+    public static async Task<Scope> ScopeAsync(
+        IApplicationDbContext db, ICurrentUserService currentUser, bool? mineOnly, CancellationToken cancellationToken)
+    {
+        var userId = currentUser.UserId;
+        var mine = userId is null
+            ? []
+            : await db.BrandPickerAssignments.AsNoTracking().Where(a => a.UserId == userId)
+                .Select(a => new { a.BrandId, a.Brand.Code }).ToListAsync(cancellationToken);
+        var hasMapping = mine.Count > 0;
+        var narrow = mineOnly ?? hasMapping;
+        return new Scope(hasMapping, narrow,
+            narrow ? mine.Select(m => m.BrandId).ToList() : null,
+            mine.Select(m => m.Code).OrderBy(c => c, StringComparer.OrdinalIgnoreCase).ToList());
+    }
+
     public static async Task<List<OpenPick>> LoadAsync(
-        IApplicationDbContext db, GetConsolidatedPickCardsQuery? group, CancellationToken cancellationToken)
+        IApplicationDbContext db, GetConsolidatedPickCardsQuery? group, IReadOnlyCollection<int>? brandIds, CancellationToken cancellationToken)
     {
         // The user's warehouse access applies through the query filter on picks.
         var rows = db.PulloutPicks.AsNoTracking()
-            .Where(p => p.PickedAt == null && p.QuantityBoxes > 0
+            .Where(p => p.QuantityBoxes > 0
                 && !p.PulloutTransactionLine.PulloutTransaction.IsRejected
                 && ((p.PulloutTransactionLine.PulloutTransaction.IsConfirmed
                         && p.PulloutTransactionLine.PulloutTransaction.UploadHash != null
                         && p.PulloutTransactionLine.PulloutTransaction.ConfirmedAt == null)
                     || !p.PulloutTransactionLine.PulloutTransaction.IsConfirmed));
 
+        if (brandIds is not null)
+        {
+            // "My List": only materials of the caller's brands (an empty set shows nothing).
+            rows = rows.Where(p => p.PulloutTransactionLine.Material.BrandId != null
+                && brandIds.Contains(p.PulloutTransactionLine.Material.BrandId.Value));
+        }
+
         if (group is not null)
         {
-            var brandId = group.BrandId;
             var aopId = group.AopDescriptionId;
-            rows = rows.Where(p => p.PulloutTransactionLine.Material.BrandId == brandId
-                && p.PulloutTransactionLine.Material.AopDescriptionId == aopId);
+            rows = rows.Where(p => p.PulloutTransactionLine.Material.AopDescriptionId == aopId);
         }
 
         var picks = await rows
@@ -205,15 +267,14 @@ internal static class ConsolidatedPicks
                 p.PulloutTransactionLine.MaterialId,
                 p.PulloutTransactionLine.Material.MaterialNumber,
                 p.PulloutTransactionLine.Material.Description,
-                p.PulloutTransactionLine.Material.BrandId,
-                p.PulloutTransactionLine.Material.Brand != null ? p.PulloutTransactionLine.Material.Brand.Code : null,
                 p.PulloutTransactionLine.Material.AopDescriptionId,
                 p.PulloutTransactionLine.Material.AopDescription != null ? p.PulloutTransactionLine.Material.AopDescription.Code : null,
                 p.MfgMonth,
                 p.PalletPositionId,
                 p.PalletPosition.LocationCode,
                 p.PalletPosition.IsVirtual,
-                p.QuantityBoxes))
+                p.QuantityBoxes,
+                p.PickedAt != null))
             .ToListAsync(cancellationToken);
 
         return await FillDestinationAsync(db, picks, cancellationToken);
@@ -224,7 +285,7 @@ internal static class ConsolidatedPicks
         IApplicationDbContext db, List<OpenPick> picks, CancellationToken cancellationToken)
     {
         var missing = picks
-            .Where(p => string.IsNullOrWhiteSpace(p.VehicleNumber) && string.IsNullOrWhiteSpace(p.PlantName))
+            .Where(p => string.IsNullOrWhiteSpace(p.PlantName))
             .Select(p => p.PulloutId).Distinct().ToList();
         if (missing.Count == 0)
         {
@@ -251,6 +312,10 @@ internal static class ConsolidatedPicks
         IApplicationDbContext db, IReadOnlyList<OpenPick> picks, CancellationToken cancellationToken)
     {
         var posted = picks.Where(p => p.IsPosted).ToList();
+        if (posted.All(p => p.Done))
+        {
+            return new Dictionary<(int, int, int, int), decimal>();
+        }
         var result = new Dictionary<(int, int, int, int), decimal>();
         if (posted.Count == 0)
         {
@@ -284,8 +349,12 @@ internal static class ConsolidatedPicks
                 continue;
             }
 
+            // The reservation is handed to the order's picks in order, so boxes the picker already confirmed at this cell
+            // have used it up first; only what is left can still be on the vehicle for the picks that remain.
+            var openBoxes = order.Where(p => !p.Done).Sum(p => p.Boxes);
+            var left = Math.Max(0m, boxes - order.Where(p => p.Done).Sum(p => p.Boxes));
             var card = (key.WarehouseId, key.MaterialId, key.MfgMonth, key.PalletPositionId);
-            result[card] = result.GetValueOrDefault(card) + Math.Min(boxes, order.Sum(p => p.Boxes));
+            result[card] = result.GetValueOrDefault(card) + Math.Min(left, openBoxes);
         }
 
         return result;

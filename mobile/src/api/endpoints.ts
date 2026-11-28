@@ -169,14 +169,14 @@ export function getPickerPulloutQueue(
   });
 }
 
-/** Everything still to be picked across all pullouts, by Brand + AOP code (read only). */
-export function getConsolidatedPickList(token: string): Promise<ConsolidatedPickListDto> {
-  return apiRequest<ConsolidatedPickListDto>("/api/pullout/consolidated", { token });
+/** Everything still to be picked across all pullouts, by AOP code (read only). */
+export function getConsolidatedPickList(token: string, mine?: boolean): Promise<ConsolidatedPickListDto> {
+  return apiRequest<ConsolidatedPickListDto>("/api/pullout/consolidated", { token, query: { mine } });
 }
 
-/** The material / location cards of one Brand + AOP group; an id is left out for materials without that code. */
-export function getConsolidatedPickCards(token: string, brandId?: number, aopDescriptionId?: number): Promise<ConsolidatedPickCardsDto> {
-  return apiRequest<ConsolidatedPickCardsDto>("/api/pullout/consolidated/cards", { token, query: { brandId, aopDescriptionId } });
+/** The material / location cards of one AOP code; the id is left out for materials without one. */
+export function getConsolidatedPickCards(token: string, aopDescriptionId?: number, mine?: boolean): Promise<ConsolidatedPickCardsDto> {
+  return apiRequest<ConsolidatedPickCardsDto>("/api/pullout/consolidated/cards", { token, query: { aopDescriptionId, mine } });
 }
 
 /** The picker's final Confirm of a pick-list once every pick is confirmed: sets the pick reference to confirmed. */

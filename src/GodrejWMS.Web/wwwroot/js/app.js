@@ -129,69 +129,123 @@ window.godrejWms = {
     // Needs https or localhost for the camera.
     scanCode: function (title) {
         return new Promise(async (resolve, reject) => {
-            const native = "BarcodeDetector" in window;
-            if (!native) {
-                try {
-                    await godrejWms.loadJsQr();
-                } catch (e) {
+            let stream = null;
+            let overlay = null;
+            const cleanup = () => {
+                if (stream) stream.getTracks().forEach((t) => t.stop());
+                if (overlay) overlay.remove();
+            };
+            try {
+                if (!window.isSecureContext) {
+                    reject(new Error("The camera needs a secure (https) connection."));
+                    return;
+                }
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    reject(new Error("This browser cannot open the camera. Update the browser, or open the app in Safari / Chrome."));
+                    return;
+                }
+
+                // Asked first, straight after the tap: iPhone and Android only show the permission prompt while the tap is fresh, and
+                // anything slow before it (loading the decoder) can make the browser refuse silently.
+                const attempts = [
+                    { video: { facingMode: { ideal: "environment" } }, audio: false },
+                    { video: true, audio: false }
+                ];
+                let lastError = null;
+                for (const constraints of attempts) {
+                    try {
+                        stream = await navigator.mediaDevices.getUserMedia(constraints);
+                        break;
+                    } catch (e) {
+                        lastError = e;
+                        if (e && (e.name === "NotAllowedError" || e.name === "SecurityError")) break; // asking again will not help
+                    }
+                }
+                if (!stream) {
+                    const name = lastError && lastError.name;
+                    if (name === "NotAllowedError" || name === "SecurityError")
+                        reject(new Error("Camera permission is blocked. Allow the camera for this site in the browser / phone settings, then try again."));
+                    else if (name === "NotFoundError" || name === "OverconstrainedError")
+                        reject(new Error("No camera was found on this device."));
+                    else if (name === "NotReadableError" || name === "AbortError")
+                        reject(new Error("The camera is being used by another app. Close it and try again."));
+                    else
+                        reject(new Error("The camera could not be opened" + (name ? " (" + name + ")." : ".")));
+                    return;
+                }
+
+                // The browser's own detector where it works; the bundled jsQR decoder otherwise (iPhone / iPad, Firefox, and any
+                // browser whose detector is missing, limited or fails).
+                let detector = null;
+                if ("BarcodeDetector" in window) {
+                    try {
+                        detector = new BarcodeDetector({ formats: ["qr_code"] });
+                    } catch (e) { detector = null; }
+                }
+                let jsQrReady = !!window.jsQR;
+                if (!detector || !jsQrReady) {
+                    try { await godrejWms.loadJsQr(); jsQrReady = true; } catch (e) { jsQrReady = false; }
+                }
+                if (!detector && !jsQrReady) {
+                    cleanup();
                     reject(new Error("The QR scanner could not be loaded. Check the connection or type the location."));
                     return;
                 }
-            }
-            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                reject(new Error("The camera is only available on https or localhost."));
-                return;
-            }
-            let stream;
-            try {
-                stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+
+                overlay = document.createElement("div");
+                overlay.style.cssText = "position:fixed;inset:0;z-index:3000;background:rgba(15,23,42,.85);display:flex;align-items:center;justify-content:center;padding:16px";
+                overlay.innerHTML = '<div style="background:#fff;border-radius:14px;padding:16px;max-width:520px;width:100%">' +
+                    '<div data-scan-title style="font-weight:700;margin-bottom:8px"></div>' +
+                    '<video playsinline webkit-playsinline autoplay muted style="width:100%;border-radius:10px;background:#000"></video>' +
+                    '<div style="text-align:right;margin-top:10px"><button type="button" class="btn btn-outline-secondary">Cancel</button></div></div>';
+                overlay.querySelector("[data-scan-title]").textContent = title || "Scan QR code";
+                document.body.appendChild(overlay);
+                const video = overlay.querySelector("video");
+                video.muted = true;
+                video.setAttribute("playsinline", "");
+                video.srcObject = stream;
+                await video.play().catch(() => { });
+
+                const canvas = document.createElement("canvas");
+                const context = canvas.getContext("2d", { willReadFrequently: true });
+                let done = false;
+                let detectorFailures = 0;
+                const finish = (value) => {
+                    if (done) return;
+                    done = true;
+                    cleanup();
+                    resolve(value);
+                };
+                overlay.querySelector("button").addEventListener("click", () => finish(null));
+                const tick = async () => {
+                    if (done) return;
+                    try {
+                        if (detector && detectorFailures < 3) {
+                            try {
+                                const codes = await detector.detect(video);
+                                if (codes.length > 0 && codes[0].rawValue) { finish(codes[0].rawValue); return; }
+                            } catch (e) {
+                                if (jsQrReady) detectorFailures++; // fall back to jsQR when the detector keeps failing
+                            }
+                        }
+                        if ((!detector || detectorFailures >= 3) && jsQrReady && video.videoWidth > 0) {
+                            // Scaled down so decoding stays quick on a phone.
+                            const scale = Math.min(1, 640 / video.videoWidth);
+                            canvas.width = Math.round(video.videoWidth * scale);
+                            canvas.height = Math.round(video.videoHeight * scale);
+                            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+                            const image = context.getImageData(0, 0, canvas.width, canvas.height);
+                            const result = window.jsQR(image.data, image.width, image.height, { inversionAttempts: "dontInvert" });
+                            if (result && result.data) { finish(result.data); return; }
+                        }
+                    } catch (e) { /* keep trying */ }
+                    setTimeout(tick, 250);
+                };
+                tick();
             } catch (e) {
-                reject(new Error("Camera access was denied or no camera was found."));
-                return;
+                cleanup();
+                reject(new Error("The camera scanner failed: " + (e && e.message ? e.message : e)));
             }
-            const overlay = document.createElement("div");
-            overlay.style.cssText = "position:fixed;inset:0;z-index:3000;background:rgba(15,23,42,.85);display:flex;align-items:center;justify-content:center;padding:16px";
-            overlay.innerHTML = '<div style="background:#fff;border-radius:14px;padding:16px;max-width:520px;width:100%">' +
-                '<div style="font-weight:700;margin-bottom:8px"></div>' +
-                '<video playsinline webkit-playsinline autoplay muted style="width:100%;border-radius:10px;background:#000"></video>' +
-                '<div style="text-align:right;margin-top:10px"><button type="button" class="btn btn-outline-secondary">Cancel</button></div></div>';
-            overlay.querySelector("div div").textContent = title || "Scan QR code";
-            document.body.appendChild(overlay);
-            const video = overlay.querySelector("video");
-            video.srcObject = stream;
-            await video.play().catch(() => { });
-            const detector = native ? new BarcodeDetector({ formats: ["qr_code", "code_128", "code_39", "ean_13", "data_matrix"] }) : null;
-            const canvas = document.createElement("canvas");
-            const context = canvas.getContext("2d", { willReadFrequently: true });
-            let done = false;
-            const finish = (value) => {
-                if (done) return;
-                done = true;
-                stream.getTracks().forEach((t) => t.stop());
-                overlay.remove();
-                resolve(value);
-            };
-            overlay.querySelector("button").addEventListener("click", () => finish(null));
-            const tick = async () => {
-                if (done) return;
-                try {
-                    if (detector) {
-                        const codes = await detector.detect(video);
-                        if (codes.length > 0 && codes[0].rawValue) { finish(codes[0].rawValue); return; }
-                    } else if (video.videoWidth > 0) {
-                        // Scaled down so decoding stays quick on a phone.
-                        const scale = Math.min(1, 640 / video.videoWidth);
-                        canvas.width = Math.round(video.videoWidth * scale);
-                        canvas.height = Math.round(video.videoHeight * scale);
-                        context.drawImage(video, 0, 0, canvas.width, canvas.height);
-                        const image = context.getImageData(0, 0, canvas.width, canvas.height);
-                        const result = window.jsQR(image.data, image.width, image.height, { inversionAttempts: "dontInvert" });
-                        if (result && result.data) { finish(result.data); return; }
-                    }
-                } catch (e) { /* keep trying */ }
-                setTimeout(tick, 250);
-            };
-            tick();
         });
     },
 

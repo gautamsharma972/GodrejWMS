@@ -23,6 +23,7 @@ public class AppDbContext(
 {
     public DbSet<Warehouse> Warehouses => Set<Warehouse>();
     public DbSet<UserWarehouse> UserWarehouses => Set<UserWarehouse>();
+    public DbSet<BrandPickerAssignment> BrandPickerAssignments => Set<BrandPickerAssignment>();
     public DbSet<UserRegion> UserRegions => Set<UserRegion>();
 
     /// <summary>Superadmin and Platform Admin have organization-wide scope. Every other role
@@ -122,6 +123,7 @@ public class AppDbContext(
 
         builder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());
         builder.Entity<UserWarehouse>().HasOne<ApplicationUser>().WithMany().HasForeignKey(w => w.UserId);
+        builder.Entity<BrandPickerAssignment>().HasOne<ApplicationUser>().WithMany().HasForeignKey(a => a.UserId);
         builder.Entity<Rack>().HasQueryFilter(r => HasAllWarehouses
             || UserWarehouses.Any(a => a.UserId == AccessUserId && a.WarehouseId == r.WarehouseId)
             || UserRegions.Any(rg => rg.UserId == AccessUserId && Warehouses.Any(w => w.Id == r.WarehouseId && w.City != null && w.City.State.RegionId == rg.RegionId)));

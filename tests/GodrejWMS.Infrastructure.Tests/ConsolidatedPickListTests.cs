@@ -1,5 +1,7 @@
 using GodrejWMS.Application.Common.Permissions;
 using GodrejWMS.Application.Features.Inward.Commands;
+using GodrejWMS.Application.Common;
+using GodrejWMS.Application.Features.Pullout.BrandPickers;
 using GodrejWMS.Application.Features.Pullout.Commands;
 using GodrejWMS.Application.Features.Pullout.Queries;
 using GodrejWMS.Domain.Entities;
@@ -68,14 +70,14 @@ public class ConsolidatedPickListTests
     }
 
     private static Task<ConsolidatedPickListDto> ListAsync(AppDbContext db) =>
-        new GetConsolidatedPickListHandler(db, Picker).Handle(new GetConsolidatedPickListQuery(), default);
+        new GetConsolidatedPickListHandler(db, Picker, new SvcUser()).Handle(new GetConsolidatedPickListQuery(), default);
 
     private static Task<ConsolidatedPickCardsDto> CardsAsync(AppDbContext db, Material material) =>
-        new GetConsolidatedPickCardsHandler(db, Picker)
-            .Handle(new GetConsolidatedPickCardsQuery(material.BrandId, material.AopDescriptionId), default);
+        new GetConsolidatedPickCardsHandler(db, Picker, new SvcUser())
+            .Handle(new GetConsolidatedPickCardsQuery(material.AopDescriptionId), default);
 
     [Fact]
-    public async Task GroupsByBrandAndAop_AndAddsTheSameCellOfSeveralPulloutsIntoOneCard()
+    public async Task GroupsByAop_AndAddsTheSameCellOfSeveralPulloutsIntoOneCard()
     {
         using var db = TestDbContextFactory.Create();
         var seed = await SeedAsync(db);
@@ -88,7 +90,7 @@ public class ConsolidatedPickListTests
 
         Assert.Equal(25, list.TotalBoxes);
         Assert.Equal(4, list.OrderCount);
-        Assert.Equal(["AER", "EPHC"], list.Groups.Select(g => g.BrandCode));
+        Assert.Equal(["AIR CARE", "HIT CHALK"], list.Groups.Select(g => g.AopCode));
         var group = list.Groups[1];
         Assert.Equal(("HIT CHALK", 22m, 2, 2), (group.AopCode, group.TotalBoxes, group.LocationCount, group.VehicleCount));
 
@@ -97,8 +99,47 @@ public class ConsolidatedPickListTests
         Assert.Equal(15, cards[0].Boxes);
         var vehicle = Assert.Single(cards[0].Vehicles);
         Assert.Equal(("Vehicle", 15m), (vehicle.Kind, vehicle.Boxes));
+        Assert.Equal(["Pune"], vehicle.Destinations);                  // the same destination on two pullouts is named once
         Assert.Equal(["PICK-1", "PICK-2"], vehicle.References.Select(r => r.ReferenceNumber));
         Assert.Null(cards[0].WarehouseCode);
+    }
+
+    [Fact]
+    public async Task AFinishedMaterialLeavesItsAopCode_WhileTheAopCodeKeepsCountingIt()
+    {
+        using var db = TestDbContextFactory.Create();
+        var seed = await SeedAsync(db);
+        seed.Second.AopDescriptionId = seed.First.AopDescriptionId;
+        seed.Second.AopDescription = seed.First.AopDescription;
+        await db.SaveChangesAsync();
+        var finished = await OrderAsync(db, "PICK-1", "V1", null, seed.First, seed.Positions[0], 30);
+        finished.Lines.Single().Picks.Single().PickedAt = DateTimeOffset.UtcNow;
+        await OrderAsync(db, "PICK-2", "V2", null, seed.Second, seed.Positions[1], 10);
+        await db.SaveChangesAsync();
+
+        var group = Assert.Single((await ListAsync(db)).Groups);
+        Assert.Equal((40m, 30m, 75), (group.TotalBoxes, group.DoneBoxes, group.PercentDone));   // the finished material still counts here
+        var cards = await CardsAsync(db, seed.First);
+        Assert.Equal((40m, 30m, 75), (cards.TotalBoxes, cards.DoneBoxes, cards.PercentDone));
+        var card = Assert.Single(cards.Cards);                                                   // but only the open material is listed
+        Assert.Equal(40000002L, card.MaterialNumber);
+    }
+
+    [Fact]
+    public async Task BrandsSharingAnAopCode_AreOneGroupWithAllTheirMaterials()
+    {
+        using var db = TestDbContextFactory.Create();
+        var seed = await SeedAsync(db);
+        seed.Second.AopDescriptionId = seed.First.AopDescriptionId;   // two brands, one AOP code
+        seed.Second.AopDescription = seed.First.AopDescription;
+        await db.SaveChangesAsync();
+        await OrderAsync(db, "PICK-1", "V1", null, seed.First, seed.Positions[0], 4);
+        await OrderAsync(db, "PICK-2", "V2", null, seed.Second, seed.Positions[1], 6);
+
+        var group = Assert.Single((await ListAsync(db)).Groups);
+
+        Assert.Equal(("HIT CHALK", 10m, 2, 2), (group.AopCode, group.TotalBoxes, group.LocationCount, group.VehicleCount));
+        Assert.Equal([40000001L, 40000002L], (await CardsAsync(db, seed.First)).Cards.Select(c => c.MaterialNumber));
     }
 
     [Fact]
@@ -123,10 +164,12 @@ public class ConsolidatedPickListTests
         Assert.Equal(
             [("MH12", "Vehicle", 1m), ("Nagpur", "Destination", 5m), ("Nashik", "Destination", 5m), ("PICK-4", "Reference", 4m)],
             vehicles.Select(v => (v.Name, v.Kind, v.Boxes)));
+        Assert.Equal(["Pune"], vehicles[0].Destinations);              // a vehicle also says where it goes
+        Assert.All(vehicles.Skip(1), v => Assert.Empty(v.Destinations)); // the others already are the destination or reference
     }
 
     [Fact]
-    public async Task LeavesOutSubmittedRejectedAndConfirmed_ButKeepsOlderSavedDrafts()
+    public async Task CountsSubmittedPicksAsDone_LeavesOutRejectedAndConfirmed_AndKeepsOlderSavedDrafts()
     {
         using var db = TestDbContextFactory.Create();
         var seed = await SeedAsync(db);
@@ -138,7 +181,64 @@ public class ConsolidatedPickListTests
         await OrderAsync(db, "PICK-5", "V5", null, seed.First, seed.Positions[0], 16);
         await db.SaveChangesAsync();
 
-        Assert.Equal(24, (await ListAsync(db)).TotalBoxes);
+        var list = await ListAsync(db);
+        Assert.Equal((25m, 1m, 4), (list.TotalBoxes, list.DoneBoxes, list.PercentDone));   // 1 of 25 boxes done; rejected and confirmed are out
+    }
+
+    [Fact]
+    public async Task ProgressIsTheSubmittedShareOfTheBoxes_PerAopCodeAndPerCard_AndFullOnlyWhenEverythingIsDone()
+    {
+        using var db = TestDbContextFactory.Create();
+        var seed = await SeedAsync(db);
+        var first = await OrderAsync(db, "PICK-1", "V1", null, seed.First, seed.Positions[0], 10);
+        await OrderAsync(db, "PICK-2", "V2", null, seed.First, seed.Positions[0], 30);
+        await OrderAsync(db, "PICK-3", "V3", null, seed.First, seed.Positions[1], 60);
+
+        var before = await ListAsync(db);
+        Assert.Equal((100m, 0m, 0), (before.TotalBoxes, before.DoneBoxes, before.PercentDone));
+
+        first.Lines.Single().Picks.Single().PickedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync();
+        var group = Assert.Single((await ListAsync(db)).Groups);
+        Assert.Equal((100m, 10m, 10), (group.TotalBoxes, group.DoneBoxes, group.PercentDone));
+        var cards = (await CardsAsync(db, seed.First)).Cards;
+        Assert.Equal((40m, 10m), (cards[0].Boxes, cards[0].DoneBoxes));                    // A-01-01: one of its two picks is done
+        Assert.Equal((60m, 0m), (cards[1].Boxes, cards[1].DoneBoxes));
+
+        foreach (var pick in db.PulloutPicks.Where(p => p.PickedAt == null)) pick.PickedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync();
+        // Everything is done: nothing is left to show.
+        var finished = await ListAsync(db);
+        Assert.Empty(finished.Groups);
+        Assert.Equal(0, finished.TotalBoxes);
+        Assert.Empty((await CardsAsync(db, seed.First)).Cards);
+    }
+
+    [Fact]
+    public async Task VehicleNote_IsUsedUpByPicksThePickerAlreadyConfirmedAtTheSameCell()
+    {
+        using var db = TestDbContextFactory.Create();
+        var seed = await SeedAsync(db);
+        var submit = new SubmitInwardHandler(
+            db, TestServices.Placement(db, new PalletAllocationService(db, new SvcClock())), TestServices.Uow(db), new SvcClock(), new SvcUser());
+        await submit.Handle(new SubmitInwardCommand([new SubmitInwardLine(40000001, 30, "OCT|2026")], WarehouseId: 1), default);
+        await new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
+            .Handle(new SubmitPulloutCommand([new SubmitPulloutLine(40000001, 20)], WarehouseId: 1), default);
+
+        // 10 reserved boxes; the order's 20 boxes at the cell are two picks of 10, the first already confirmed.
+        var reservation = db.InwardPutaways.Single(p => p.ExcludedLocation == "PICK-RESERVED");
+        reservation.QuantityBoxes = 10;
+        var pick = db.PulloutPicks.Single();
+        pick.QuantityBoxes = 10;
+        pick.PickedAt = DateTimeOffset.UtcNow;
+        db.PulloutPicks.Add(new GodrejWMS.Domain.Entities.PulloutPick
+        {
+            PulloutTransactionLineId = pick.PulloutTransactionLineId, PalletPositionId = pick.PalletPositionId, MfgMonth = pick.MfgMonth, QuantityBoxes = 10
+        });
+        await db.SaveChangesAsync();
+
+        var card = Assert.Single((await CardsAsync(db, seed.First)).Cards);
+        Assert.Equal(0, card.OnVehicleBoxes);
     }
 
     [Fact]
@@ -165,9 +265,8 @@ public class ConsolidatedPickListTests
         var pick = db.PulloutPicks.AsNoTracking().Single();
         await new ConfirmPulloutPickHandler(db, Picker, new SvcClock(), new SvcUser()).Handle(new ConfirmPulloutPickCommand(pick.Id, 0), default);
 
-        var list = await ListAsync(db);
-        Assert.Empty(list.Groups);
-        Assert.Equal(0, list.TotalBoxes);
+        // A skipped pick is dealt with: with nothing left to pick, the AOP code leaves the list.
+        Assert.Empty((await ListAsync(db)).Groups);
         Assert.Empty((await CardsAsync(db, seed.First)).Cards);
     }
 
@@ -204,9 +303,171 @@ public class ConsolidatedPickListTests
         await SeedAsync(db);
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-            new GetConsolidatedPickListHandler(db, new Permissions(PermissionKeys.Pullout.View)).Handle(new GetConsolidatedPickListQuery(), default));
+            new GetConsolidatedPickListHandler(db, new Permissions(PermissionKeys.Pullout.View), new SvcUser()).Handle(new GetConsolidatedPickListQuery(), default));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-            new GetConsolidatedPickCardsHandler(db, new Permissions()).Handle(new GetConsolidatedPickCardsQuery(null, null), default));
-        await new GetConsolidatedPickListHandler(db, new Permissions(PermissionKeys.Pullout.Confirm)).Handle(new GetConsolidatedPickListQuery(), default);
+            new GetConsolidatedPickCardsHandler(db, new Permissions(), new SvcUser()).Handle(new GetConsolidatedPickCardsQuery((int?)null), default));
+        await new GetConsolidatedPickListHandler(db, new Permissions(PermissionKeys.Pullout.Confirm), new SvcUser()).Handle(new GetConsolidatedPickListQuery(), default);
+    }
+}
+
+public class BrandPickerMappingTests
+{
+    private sealed class Users : GodrejWMS.Application.Common.Interfaces.IUserManagementService
+    {
+        public static readonly GodrejWMS.Application.Common.Interfaces.UserAccountDto Picker = new("u-pick", "picker@x.com", "Pat Picker", true, ["Pickers"]);
+        public static readonly GodrejWMS.Application.Common.Interfaces.UserAccountDto Other = new("u-pick2", "second@x.com", "Sam Second", true, ["Pickers"]);
+        public static readonly GodrejWMS.Application.Common.Interfaces.UserAccountDto Inactive = new("u-off", "off@x.com", "Off Picker", false, ["Pickers"]);
+        public static readonly GodrejWMS.Application.Common.Interfaces.UserAccountDto Boss = new("u-boss", "boss@x.com", "Hed Super", true, ["Head Supervisor"]);
+
+        public Task<IReadOnlyList<GodrejWMS.Application.Common.Interfaces.UserAccountDto>> ListUsersAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<GodrejWMS.Application.Common.Interfaces.UserAccountDto>>([Picker, Other, Inactive, Boss]);
+        public Task<IReadOnlyList<GodrejWMS.Application.Common.Interfaces.UserAccountDto>> ListAllUsersAsync(CancellationToken cancellationToken) => ListUsersAsync(cancellationToken);
+        public Task<GodrejWMS.Application.Common.Interfaces.UserAccountDto?> GetUserAsync(string userId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<(string UserId, string TemporaryPassword)> CreateUserAsync(string email, string fullName, string role, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task SetActiveAsync(string userId, bool isActive, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task UpdateUserAsync(string userId, string email, string fullName, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task DeleteUserAsync(string userId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task SetRoleAsync(string userId, string role, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<string> ResetPasswordAsync(string userId, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
+    private sealed class AllowAll : GodrejWMS.Application.Common.Permissions.IPermissionService
+    {
+        public Task<bool> HasPermissionAsync(string permissionKey, CancellationToken cancellationToken = default) => Task.FromResult(true);
+    }
+
+    private sealed class Who(string id) : GodrejWMS.Application.Common.Interfaces.ICurrentUserService
+    {
+        public string? UserId => id;
+        public string? UserName => id;
+        public bool IsInRole(string role) => true;
+        public IReadOnlyList<string> Roles => ["Superadmin"];
+    }
+
+    private static async Task<(AppDbContext Db, Brand A, Brand B)> SeedAsync()
+    {
+        var db = TestDbContextFactory.Create();
+        // Head Supervisors can pick too, yet are not offered: only users with the Pickers role are.
+        db.RolePermissions.Add(new RolePermission { RoleName = "Pickers", PermissionKey = PermissionKeys.Pullout.Pick, IsGranted = true });
+        db.RolePermissions.Add(new RolePermission { RoleName = "Head Supervisor", PermissionKey = PermissionKeys.Pullout.Pick, IsGranted = true });
+        var a = new Brand { Code = "AER" };
+        var b = new Brand { Code = "GK" };
+        db.Brands.AddRange(a, b, new Brand { Code = "OLD", IsActive = false });
+        await db.SaveChangesAsync();
+        return (db, a, b);
+    }
+
+    private static Task<int> Set(AppDbContext db, string userId, params int[] brands) =>
+        new SetPickerBrandsHandler(db, new Users(), new SvcClock(), new SvcUser()).Handle(new SetPickerBrandsCommand(userId, brands), default);
+
+    [Fact]
+    public async Task OnlyActivePickersAndActiveBrandsAreOffered()
+    {
+        var (db, a, b) = await SeedAsync();
+        using var _ = db;
+        await Set(db, "u-pick", a.Id);
+
+        var mapping = await new GetBrandPickerMappingHandler(db, new Users()).Handle(new GetBrandPickerMappingQuery(), default);
+
+        Assert.Equal(["Pat Picker", "Sam Second"], mapping.Pickers.Select(p => p.FullName));   // not the inactive one, not the supervisor
+        Assert.Equal(["AER", "GK"], mapping.Brands.Select(x => x.Code));                        // not the deactivated brand
+        Assert.Equal([("u-pick", a.Id)], mapping.Assignments.Select(x => (x.UserId, x.BrandId)));
+    }
+
+    [Fact]
+    public async Task SettingBrands_ReplacesThePickersMapping_AndLeavesOtherPickersAlone()
+    {
+        var (db, a, b) = await SeedAsync();
+        using var _ = db;
+        await Set(db, "u-pick", a.Id, b.Id);
+        await Set(db, "u-pick2", b.Id);
+
+        Assert.Equal(1, await Set(db, "u-pick", a.Id, a.Id));                                    // a repeated brand counts once
+        Assert.Equal(1, await Set(db, "u-pick", a.Id));                                          // saving the same again changes nothing
+
+        var rows = db.BrandPickerAssignments.AsNoTracking().OrderBy(r => r.UserId).ThenBy(r => r.BrandId).ToList();
+        Assert.Equal([("u-pick", a.Id), ("u-pick2", b.Id)], rows.Select(r => (r.UserId, r.BrandId)));
+        Assert.All(rows, r => Assert.Equal("svc@godrejwms.local", r.AssignedByUserName));
+        Assert.Equal(0, await Set(db, "u-pick", []));                                            // none clears it
+        Assert.Single(db.BrandPickerAssignments);
+    }
+
+    [Fact]
+    public async Task RefusesANonPickerAnInactivePickerAndAnUnknownBrand()
+    {
+        var (db, a, _) = await SeedAsync();
+        using var _ = db;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Set(db, "u-boss", a.Id));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Set(db, "u-off", a.Id));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Set(db, "u-pick", 9999));
+        Assert.Empty(db.BrandPickerAssignments);
+        Assert.False(new SetPickerBrandsValidator().Validate(new SetPickerBrandsCommand("", [])).IsValid);
+    }
+
+    [Fact]
+    public async Task MyList_ShowsOnlyTheMappedBrands_ShowAllShowsEverything_AndTheDefaultFollowsTheMapping()
+    {
+        var (db, a, b) = await SeedAsync();
+        using var _ = db;
+        var warehouse = new Warehouse { Id = 1, Code = "W", Name = "W" };
+        db.Warehouses.Add(warehouse);
+        var rack = new Rack { WarehouseId = 1, Code = "A", Columns = 2, Levels = 1, ShelfLengthMm = 1, ShelfWidthMm = 1, ShelfHeightMm = 1 };
+        rack.PalletPositions.Add(new PalletPosition { Column = 1, Level = 1, LocationCode = "A-01-01", MaxPallets = 1 });
+        db.Racks.Add(rack);
+        Material Make(long n, Brand brand, string aop) => new()
+        {
+            MaterialNumber = n, Description = "M" + n, DesignType = "X", PackSize = 1, GrossWeightKg = 1, LengthMm = 1, WidthMm = 1, HeightMm = 1,
+            PalletCapacityBoxes = 50, SeasonId = SeasonIds.Rainy, Brand = brand, AopDescription = new AopDescription { Code = aop }
+        };
+        var m1 = Make(40000001, a, "AIR");
+        var m2 = Make(40000002, b, "GKS");
+        db.Materials.AddRange(m1, m2);
+        await db.SaveChangesAsync();
+        foreach (var (material, boxes, reference) in new[] { (m1, 10m, "P1"), (m2, 20m, "P2") })
+        {
+            db.PulloutTransactions.Add(new PulloutTransaction
+            {
+                ReferenceNumber = reference, WarehouseId = 1, IsConfirmed = true, UploadHash = reference,
+                Lines = { new PulloutTransactionLine { MaterialId = material.Id, RequestedQuantityBoxes = boxes,
+                    Picks = { new PulloutPick { PalletPositionId = rack.PalletPositions.Single().Id, MfgMonth = 202610, QuantityBoxes = boxes } } } }
+            });
+        }
+
+        await db.SaveChangesAsync();
+        await Set(db, "u-pick", a.Id);
+
+        async Task<ConsolidatedPickListDto> List(string user, bool? mine) =>
+            await new GetConsolidatedPickListHandler(db, new AllowAll(), new Who(user)).Handle(new GetConsolidatedPickListQuery(mine), default);
+
+        var byDefault = await List("u-pick", null);                                  // mapped: My List is the default
+        Assert.True(byDefault.HasMapping && byDefault.MineOnly);
+        Assert.Equal(["AIR"], byDefault.Groups.Select(g => g.AopCode));
+        Assert.Equal(["AER"], byDefault.MyBrandCodes);
+
+        var all = await List("u-pick", false);
+        Assert.False(all.MineOnly);
+        Assert.Equal(["AIR", "GKS"], all.Groups.Select(g => g.AopCode));
+
+        var unmapped = await List("u-pick2", null);                                  // nothing mapped: everything, and no My List
+        Assert.False(unmapped.HasMapping);
+        Assert.False(unmapped.MineOnly);
+        Assert.Equal(2, unmapped.Groups.Count);
+        Assert.Empty((await List("u-pick2", true)).Groups);                          // asking for My List without brands shows nothing
+
+        var cards = await new GetConsolidatedPickCardsHandler(db, new AllowAll(), new Who("u-pick"))
+            .Handle(new GetConsolidatedPickCardsQuery(m2.AopDescriptionId, true), default);
+        Assert.Empty(cards.Cards);                                                   // another brand's AOP code is not on My List
+        Assert.Single((await new GetConsolidatedPickCardsHandler(db, new AllowAll(), new Who("u-pick"))
+            .Handle(new GetConsolidatedPickCardsQuery(m2.AopDescriptionId, false), default)).Cards);
+    }
+
+    [Fact]
+    public async Task OnlyThePermissionHoldersMayOpenTheMapping()
+    {
+        var (db, _, _) = await SeedAsync();
+        using var _ = db;
+        Assert.Contains(PermissionKeys.Pullout.AssignBrandPickers, PermissionKeys.All);
+        var attribute = typeof(GetBrandPickerMappingQuery).GetCustomAttributes(typeof(RequiresPermissionAttribute), false).Cast<RequiresPermissionAttribute>().Single();
+        Assert.Contains(PermissionKeys.Pullout.AssignBrandPickers, attribute.AnyOf);
     }
 }

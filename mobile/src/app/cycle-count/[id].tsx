@@ -164,11 +164,13 @@ export default function CycleCountScreen() {
 
   const saveEdit = async () => {
     if (!token || !edit || !rack || busy) return;
-    const quantity = Number(edit.quantity);
-    if (edit.quantity.trim() === "" || !Number.isInteger(quantity) || quantity < 0) {
-      setEditError("Enter a whole number of boxes (0 or more).");
+    // Part boxes are allowed, to three decimal places; some keyboards type the decimal point as a comma.
+    const entered = edit.quantity.trim().replace(",", ".");
+    if (!/^(\d+(\.\d{0,3})?|\.\d{1,3})$/.test(entered)) {
+      setEditError("Enter the number of boxes (0 or more), with at most 3 decimal places.");
       return;
     }
+    const quantity = Number(entered);
     setBusy(true);
     setEditError(null);
     try {
@@ -413,7 +415,7 @@ export default function CycleCountScreen() {
                 <Text style={styles.rangeValue}>{edit.pkmMonth > 0 ? MONTH_LABELS[edit.pkmMonth - 1] : "Select"}</Text>
               </TouchableOpacity>
             </View>
-            <TextField label="Physical quantity (boxes)" value={edit.quantity} keyboardType="number-pad" onChangeText={(quantity) => setEdit({ ...edit, quantity })} />
+            <TextField label="Physical quantity (boxes)" value={edit.quantity} keyboardType="decimal-pad" onChangeText={(quantity) => setEdit({ ...edit, quantity })} />
             {editError ? <Text style={styles.error}>{editError}</Text> : null}
             <Button title="OK" size="lg" loading={busy} onPress={saveEdit} />
             <Button title="Cancel" variant="outline" style={{ marginTop: spacing.sm }} onPress={() => setEdit(null)} />

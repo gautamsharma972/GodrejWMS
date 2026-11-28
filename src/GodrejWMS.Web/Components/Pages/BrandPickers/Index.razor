@@ -1,0 +1,200 @@
+@page "/brand-pickers"
+@attribute [Authorize(Policy = "Permission:" + GodrejWMS.Application.Common.Permissions.PermissionKeys.Pullout.AssignBrandPickers)]
+@using GodrejWMS.Application.Features.Pullout.BrandPickers
+@inject IMediator Mediator
+@inject ILogger<Index> Logger
+
+<PageTitle>Brand Picker Mapping - Godrej WMS</PageTitle>
+
+<div class="page-shell">
+    <div class="page-header">
+        <div>
+            <div class="eyebrow">Pullout</div>
+            <h1>Brand Picker Mapping</h1>
+            <p class="page-kicker">Choose the brands each picker works on. A picker with brands mapped sees only those brands on <strong>My List</strong> of the Consolidated Pick-list, and can switch to <strong>Show All</strong>.</p>
+        </div>
+    </div>
+
+    @if (_error is not null)
+    {
+        <div class="alert alert-danger" role="alert">@_error</div>
+    }
+    @if (_message is not null)
+    {
+        <div class="alert alert-success" role="status">@_message</div>
+    }
+
+    @if (_data is null)
+    {
+        @if (_error is null)
+        {
+            <div class="loading-panel"><div class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></div> Loading...</div>
+        }
+    }
+    else
+    {
+        <section class="panel p-3 mb-3">
+            <div class="row g-3 align-items-end">
+                <div class="col-12 col-md-4">
+                    <label class="form-label" for="bp-picker">Picker</label>
+                    <select id="bp-picker" class="form-select" value="@_pickerId" @onchange="OnPickerChanged">
+                        <option value="">Select picker...</option>
+                        @foreach (var p in _data.Pickers)
+                        {
+                            <option value="@p.UserId">@p.FullName (@p.Email) - @BrandCount(p.UserId) brand(s)</option>
+                        }
+                    </select>
+                    @if (_data.Pickers.Count == 0)
+                    {
+                        <div class="small text-muted mt-1">No active user has a role that can pick yet.</div>
+                    }
+                </div>
+                <div class="col-12 col-md-4">
+                    <label class="form-label" for="bp-search">Find brand code</label>
+                    <input id="bp-search" class="form-control" placeholder="Brand code" autocomplete="off"
+                           value="@_search" @oninput="e => _search = e.Value?.ToString() ?? string.Empty" disabled="@(_pickerId.Length == 0)" />
+                </div>
+                <div class="col-12 col-md-auto d-flex gap-2">
+                    <button type="button" class="btn btn-outline-secondary" @onclick="SelectShown" disabled="@(_pickerId.Length == 0)">Select shown</button>
+                    <button type="button" class="btn btn-outline-secondary" @onclick="ClearShown" disabled="@(_pickerId.Length == 0)">Clear shown</button>
+                </div>
+            </div>
+
+            @if (_pickerId.Length > 0)
+            {
+                <div class="bp-brands mt-3">
+                    @foreach (var b in Shown())
+                    {
+                        <label class="bp-brand @(_selected.Contains(b.BrandId) ? "selected" : null)" @key="b.BrandId">
+                            <input type="checkbox" class="form-check-input" checked="@_selected.Contains(b.BrandId)" @onchange="e => Toggle(b.BrandId, e.Value is true)" />
+                            <span>
+                                <strong>@b.Code</strong>
+                                @if (OthersOn(b.BrandId) is { Length: > 0 } others) { <small class="d-block text-muted">Also: @others</small> }
+                            </span>
+                        </label>
+                    }
+                    @if (!Shown().Any()) { <div class="text-muted">No brand matches.</div> }
+                </div>
+                <div class="d-flex align-items-center gap-3 mt-3">
+                    <button type="button" class="btn btn-primary" @onclick="SaveAsync" disabled="@(_saving || !Dirty)">
+                        <i class="bi bi-check2-circle" aria-hidden="true"></i> @(_saving ? "Saving..." : "Save mapping")
+                    </button>
+                    <span class="text-muted">@_selected.Count brand(s) selected@(Dirty ? " - not saved yet" : "")</span>
+                </div>
+            }
+        </section>
+
+        <section class="panel p-3">
+            <div class="mb-2"><strong>Who has which brand</strong> <span class="text-muted">&middot; @_data.Assignments.Select(a => a.BrandId).Distinct().Count() of @_data.Brands.Count brand(s) are mapped</span></div>
+            <div class="table-responsive bp-overview">
+                <table class="table table-sm align-middle mb-0">
+                    <thead><tr><th>Brand</th><th>Pickers</th></tr></thead>
+                    <tbody>
+                        @foreach (var b in _data.Brands)
+                        {
+                            <tr @key="b.BrandId">
+                                <td><strong>@b.Code</strong></td>
+                                <td>@(PickersOn(b.BrandId) is { Length: > 0 } names ? names : "Not mapped")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+</div>
+
+@code {
+    private BrandPickerMappingDto? _data;
+    private string _pickerId = string.Empty;
+    private HashSet<int> _selected = [];
+    private HashSet<int> _saved = [];
+    private string _search = string.Empty;
+    private bool _saving;
+    private string? _error;
+    private string? _message;
+
+    private bool Dirty => !_selected.SetEquals(_saved);
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _data = await Mediator.Send(new GetBrandPickerMappingQuery());
+            _error = null;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not load the brand picker mapping.");
+            _error = ex is UnauthorizedAccessException ? "You do not have permission to map brands to pickers." : "Could not load the mapping.";
+        }
+    }
+
+    private int BrandCount(string userId) => _data!.Assignments.Count(a => a.UserId == userId);
+
+    private IEnumerable<BrandPickerBrandDto> Shown() =>
+        string.IsNullOrWhiteSpace(_search)
+            ? _data!.Brands
+            : _data!.Brands.Where(b => b.Code.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private string PickersOn(int brandId) => string.Join(", ", _data!.Assignments
+        .Where(a => a.BrandId == brandId)
+        .Select(a => _data.Pickers.FirstOrDefault(p => p.UserId == a.UserId)?.FullName ?? "(former picker)")
+        .OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
+
+    private string OthersOn(int brandId) => string.Join(", ", _data!.Assignments
+        .Where(a => a.BrandId == brandId && a.UserId != _pickerId)
+        .Select(a => _data.Pickers.FirstOrDefault(p => p.UserId == a.UserId)?.FullName)
+        .Where(n => n is not null)
+        .OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
+
+    private void OnPickerChanged(ChangeEventArgs e)
+    {
+        _pickerId = e.Value?.ToString() ?? string.Empty;
+        _message = null;
+        _search = string.Empty;
+        _saved = _data!.Assignments.Where(a => a.UserId == _pickerId).Select(a => a.BrandId).ToHashSet();
+        _selected = [.. _saved];
+    }
+
+    private void Toggle(int brandId, bool on)
+    {
+        if (on) _selected.Add(brandId); else _selected.Remove(brandId);
+        _message = null;
+    }
+
+    private void SelectShown() { foreach (var b in Shown()) _selected.Add(b.BrandId); _message = null; }
+
+    private void ClearShown() { foreach (var b in Shown()) _selected.Remove(b.BrandId); _message = null; }
+
+    private async Task SaveAsync()
+    {
+        if (_saving || _pickerId.Length == 0) return;
+        _saving = true;
+        _error = null;
+        try
+        {
+            var name = _data!.Pickers.First(p => p.UserId == _pickerId).FullName;
+            var count = await Mediator.Send(new SetPickerBrandsCommand(_pickerId, _selected.ToList()));
+            await LoadAsync();
+            _saved = _data!.Assignments.Where(a => a.UserId == _pickerId).Select(a => a.BrandId).ToHashSet();
+            _selected = [.. _saved];
+            _message = count == 0 ? $"All brands removed from {name}: they now see the whole list." : $"Saved: {count} brand(s) mapped to {name}.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            _error = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Could not save the brand picker mapping.");
+            _error = "Could not save the mapping.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

@@ -219,6 +219,29 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                     b.ToTable("Brands", (string)null);
                 });
 
+            modelBuilder.Entity("GodrejWMS.Domain.Entities.BrandPickerAssignment", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("varchar(450)");
+
+                    b.Property<int>("BrandId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("AssignedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("AssignedByUserName")
+                        .HasMaxLength(256)
+                        .HasColumnType("varchar(256)");
+
+                    b.HasKey("UserId", "BrandId");
+
+                    b.HasIndex("BrandId");
+
+                    b.ToTable("BrandPickerAssignments", (string)null);
+                });
+
             modelBuilder.Entity("GodrejWMS.Domain.Entities.City", b =>
                 {
                     b.Property<int>("Id")
@@ -3079,6 +3102,23 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                     b.Navigation("FromPalletPosition");
 
                     b.Navigation("ToPalletPosition");
+                });
+
+            modelBuilder.Entity("GodrejWMS.Domain.Entities.BrandPickerAssignment", b =>
+                {
+                    b.HasOne("GodrejWMS.Domain.Entities.Brand", "Brand")
+                        .WithMany()
+                        .HasForeignKey("BrandId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("GodrejWMS.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Brand");
                 });
 
             modelBuilder.Entity("GodrejWMS.Domain.Entities.City", b =>

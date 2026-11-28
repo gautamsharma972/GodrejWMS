@@ -8424,3 +8424,43 @@ button.cpl-card:hover, .cpl-card.cpl-clickable:hover { border-color: #2563eb; }
 .cc-rack-card:hover:not(:disabled), .cc-rack-card:focus-visible { border-color: #2563eb; background: #f8fbff; }
 .cc-rack-card:disabled { opacity: 0.5; cursor: default; }
 .cc-rack-code { font-size: 1.75rem; font-weight: 800; line-height: 1.2; color: #4f46e5; }
+
+/* Consolidated Pick-list, grouped by material: the location table inside a card */
+.cpl-locations { width: 100%; border-collapse: collapse; margin-top: 0.35rem; }
+.cpl-locations th { font-size: 0.7rem; font-weight: 600; color: #64748b; text-transform: uppercase; padding: 0.25rem 0.25rem 0.25rem 0; border-bottom: 1px solid var(--wms-border); }
+.cpl-locations td { padding: 0.45rem 0.25rem 0.45rem 0; border-bottom: 1px solid #eef2f7; vertical-align: top; }
+.cpl-locations th:last-child, .cpl-locations td:last-child { padding-right: 0; }
+.cpl-destination { overflow-wrap: anywhere; }
+.cpl-destination small { color: #64748b; }
+
+/* Location labels, 4 x 3 inch landscape: the same markup for the on-screen preview and the label printer */
+/* The top 0.52in is left free for the Godrej trade mark pre-printed in the top right corner. */
+.loc-label { position: relative; box-sizing: border-box; width: 4in; height: 3in; padding: 0.52in 0.1in 0.14in; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1in; background: #fff; color: #000; overflow: hidden; font-family: Arial, Helvetica, sans-serif; }
+.loc-label-logo { position: absolute; top: 0.06in; right: 0.32in; width: 1.05in; height: 0.42in; display: flex; align-items: center; justify-content: center; border: 1px dashed #cbd5e1; border-radius: 4px; color: #94a3b8; font-size: 7pt; line-height: 1.15; text-align: center; }
+.loc-label-qr { flex: 0 0 1.5in; width: 1.5in; height: 1.5in; }
+.loc-label-qr svg { display: block; width: 100%; height: 100%; shape-rendering: crispEdges; }
+.loc-label-code { max-width: 100%; font-weight: 800; line-height: 1; white-space: nowrap; }
+.loc-selector { overflow: visible; }
+.loc-preview { display: flex; flex-wrap: wrap; gap: 0.75rem; overflow-x: auto; }
+.loc-preview .loc-label { border: 1px dashed #94a3b8; border-radius: 6px; flex: 0 0 auto; }
+.loc-selector .searchable-location-select { width: 100%; min-width: 0; }
+.loc-selector .searchable-location-select > .form-control { min-width: 0; }
+.page-shell > .panel:has(.loc-preview) { min-width: 0; max-width: 100%; }
+@media (max-width: 575px) { .loc-preview .loc-label { zoom: 0.72; } }
+
+/* Consolidated Pick-list progress: a light fill grows from the left as picks are submitted */
+.cpl-progress { position: relative; overflow: hidden; }
+.cpl-progress::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: var(--p, 0%); background: #d9f4e3; transition: width 0.8s ease; pointer-events: none; }
+.cpl-progress > * { position: relative; }
+.cpl-percent { font-size: 0.85rem; font-weight: 700; color: #1f7a43; }
+.cpl-percent small { font-weight: 500; color: #5b7f69; }
+.cpl-row-done td { background: #eefaf2; }
+.cpl-tick { color: #3fae6a; margin-right: 0.2rem; }
+
+/* Brand Picker Mapping */
+.bp-brands { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 0.5rem; max-height: 22rem; overflow-y: auto; padding: 0.15rem; }
+.bp-brand { display: flex; align-items: flex-start; gap: 0.6rem; padding: 0.55rem 0.7rem; border: 1px solid var(--wms-border); border-radius: 8px; background: #fff; cursor: pointer; margin: 0; }
+.bp-brand.selected { background: #e9f8ef; border-color: #86d9a6; }
+.bp-brand input { margin-top: 0.2rem; flex: 0 0 auto; }
+.bp-overview { max-height: 22rem; overflow-y: auto; }
+.cpl-scope { display: inline-flex; align-items: center; gap: 0.5rem; margin: 0; }
