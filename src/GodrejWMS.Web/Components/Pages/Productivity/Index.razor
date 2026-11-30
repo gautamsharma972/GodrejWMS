@@ -1,0 +1,550 @@
+@page "/productivity-analysis"
+@attribute [Authorize(Policy = "Permission:" + GodrejWMS.Application.Common.Permissions.PermissionKeys.Reports.Productivity)]
+@using GodrejWMS.Application.Common.Interfaces
+@using GodrejWMS.Application.Features.Productivity
+@inject IMediator Mediator
+@inject IJSRuntime JsRuntime
+@inject IExcelService ExcelService
+@inject ILogger<Index> Logger
+
+<PageTitle>Productivity Analysis - Godrej WMS</PageTitle>
+
+<div class="page-shell prod-page">
+    <div class="page-header">
+        <div>
+            <div class="eyebrow">Management</div>
+            <h1>Productivity Analysis</h1>
+            <p class="page-kicker">Turnaround time from order upload to <strong>@Button</strong>, by the picker or supervisor who did the work.</p>
+        </div>
+        <div class="header-actions">
+            <a class="btn btn-outline-secondary" href="/"><i class="bi bi-arrow-left"></i> Dashboard</a>
+            <button class="btn btn-outline-secondary" @onclick="ToggleSettings" disabled="@(_data is null)"><i class="bi bi-sliders"></i> Shift &amp; targets</button>
+            <button class="btn btn-outline-primary" @onclick="ExportAsync" disabled="@(_busy || _data is null)"><i class="bi bi-download"></i> Export Excel</button>
+        </div>
+    </div>
+
+    @if (_error is not null)
+    {
+        <div class="alert alert-danger" role="alert">@_error</div>
+    }
+    @if (_message is not null)
+    {
+        <div class="alert alert-success" role="status">@_message</div>
+    }
+
+    @if (_showSettings && _settings is not null)
+    {
+        <div class="panel prod-panel">
+            <div class="panel-header"><h2 class="h5 mb-0">Working shift and targets</h2></div>
+            <div class="prod-settings">
+                <label>Shift start<input class="form-control" type="time" @bind="_settings.Start" /></label>
+                <label>Shift end<input class="form-control" type="time" @bind="_settings.End" /></label>
+                <label>Time zone
+                    <select class="form-select" @bind="_settings.TimeZoneId">
+                        @foreach (var zone in TimeZones)
+                        {
+                            <option value="@zone">@zone</option>
+                        }
+                    </select>
+                </label>
+                <label>Inward target (working hours)<input class="form-control" type="number" min="0.1" step="0.5" @bind="_settings.InwardHours" /></label>
+                <label>Outward target (working hours)<input class="form-control" type="number" min="0.1" step="0.5" @bind="_settings.OutwardHours" /></label>
+                <fieldset>
+                    <legend>Weekly off</legend>
+                    @for (var d = 0; d < 7; d++)
+                    {
+                        var day = d;
+                        <label class="prod-day">
+                            <input type="checkbox" class="form-check-input" checked="@((_settings.OffMask & (1 << day)) != 0)" @onchange="e => _settings.OffMask = e.Value is true ? _settings.OffMask | (1 << day) : _settings.OffMask & ~(1 << day)" />
+                            @(((DayOfWeek)day).ToString()[..3])
+                        </label>
+                    }
+                </fieldset>
+                <div class="prod-settings-actions">
+                    <button class="btn btn-primary" @onclick="SaveSettingsAsync" disabled="@_busy">Save settings</button>
+                    <button class="btn btn-outline-secondary" @onclick="() => _showSettings = false">Cancel</button>
+                    @if (_data?.Settings.UpdatedByUserName is { } by)
+                    {
+                        <span class="small text-muted">Last changed by @by</span>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+
+    <div class="panel prod-panel">
+        <div class="prod-filters">
+            <div class="btn-group" role="group" aria-label="Direction">
+                <button type="button" class="btn @(_direction == ProductivityDirection.Inward ? "btn-primary" : "btn-outline-primary")" disabled="@_busy" @onclick="() => SetDirectionAsync(ProductivityDirection.Inward)">Inward</button>
+                <button type="button" class="btn @(_direction == ProductivityDirection.Outward ? "btn-primary" : "btn-outline-primary")" disabled="@_busy" @onclick="() => SetDirectionAsync(ProductivityDirection.Outward)">Outward</button>
+            </div>
+            <label>From date<input class="form-control" type="date" @bind="_from" /></label>
+            <label>To date<input class="form-control" type="date" @bind="_to" /></label>
+            <label>Warehouse
+                <select class="form-select" @bind="_warehouse">
+                    <option value="">All assigned warehouses</option>
+                    @foreach (var w in _data?.Warehouses ?? [])
+                    {
+                        <option value="@w.Id">@w.Code</option>
+                    }
+                </select>
+            </label>
+            <label>User
+                <select class="form-select" @bind="_user">
+                    <option value="">All users</option>
+                    @foreach (var u in _data?.Users ?? [])
+                    {
+                        <option value="@u.UserName">@u.FullName</option>
+                    }
+                </select>
+            </label>
+            <button class="btn btn-primary" disabled="@_busy" @onclick="ApplyAsync">Apply</button>
+            <button class="btn btn-outline-secondary" disabled="@_busy" @onclick="LastThirtyDaysAsync">Last 30 days</button>
+            <div class="btn-group" role="group" aria-label="Time measure">
+                <button type="button" class="btn btn-sm @(_working ? "btn-secondary" : "btn-outline-secondary")" @onclick="() => _working = true">Working hours</button>
+                <button type="button" class="btn btn-sm @(!_working ? "btn-secondary" : "btn-outline-secondary")" @onclick="() => _working = false">Elapsed (24x7)</button>
+            </div>
+        </div>
+    </div>
+
+    @if (_data is null)
+    {
+        if (_error is null)
+        {
+            <div class="loading-panel"><div class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></div> Loading analysis...</div>
+        }
+    }
+    else
+    {
+        var k = _data.Kpis;
+        <p class="text-muted small prod-period">
+            Orders uploaded @_data.From.ToString("dd MMM yyyy") to @_data.To.ToString("dd MMM yyyy") &middot; shift @Clock(_data.Settings.ShiftStartMinutes)-@Clock(_data.Settings.ShiftEndMinutes) @_data.Settings.TimeZoneId &middot; target @ProductivityText.Duration(_data.TargetMinutes) working time
+            @if (_busy) { <span class="ms-2"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Updating...</span> }
+        </p>
+
+        <div class="prod-kpis">
+            <div class="prod-kpi"><small>Orders uploaded</small><strong>@k.Uploaded.ToString("N0")</strong><span>@k.Boxes.ToString("N0") boxes (not rejected)</span></div>
+            <div class="prod-kpi"><small>@Button</small><strong>@k.Completed.ToString("N0")</strong><span>@k.CompletedBoxes.ToString("N0") boxes</span></div>
+            <div class="prod-kpi"><small>Open</small><strong>@k.Open.ToString("N0")</strong><span>@k.Rejected.ToString("N0") rejected@(k.NotRequired > 0 ? $" · {k.NotRequired} with nothing to complete" : "")</span></div>
+            <div class="prod-kpi"><small>Average TAT</small><strong>@D(k.Average)</strong><span>Median @D(k.Median)</span></div>
+            <div class="prod-kpi"><small>9 of 10 finish within</small><strong>@D(k.Percentile90)</strong><span>@k.Timed.ToString("N0") order(s) measured</span></div>
+            <div class="prod-kpi"><small>Within target</small><strong>@(k.WithinTargetPercent is { } pct ? $"{pct}%" : "-")</strong><span>@k.WithinTarget of @k.Timed (working time)</span></div>
+        </div>
+
+        <div class="prod-charts">
+            <div class="panel prod-panel">
+                <div class="panel-header"><h2 class="h5 mb-0">Where the time goes</h2><span class="small text-muted">@(_working ? "Working" : "Elapsed") time of completed orders</span></div>
+                <div class="prod-body">
+                    <PieChart AriaLabel="Share of turnaround time by stage" Format="@(v => ProductivityText.Duration(v))"
+                              Slices="@(_data.Stages.Select(s => new PieChart.Slice(s.Name, _working ? s.TotalWorkingMinutes : s.TotalElapsedMinutes)).ToList())" />
+                    <table class="table table-sm mb-0 mt-2">
+                        <thead><tr><th>Stage</th><th class="text-end">Average per order</th></tr></thead>
+                        <tbody>@foreach (var s in _data.Stages) { <tr><td>@s.Name</td><td class="text-end">@D(s.Average)</td></tr> }</tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="panel prod-panel">
+                <div class="panel-header"><h2 class="h5 mb-0">Boxes by picker</h2><span class="small text-muted">Own submissions only</span></div>
+                <div class="prod-body">
+                    <PieChart AriaLabel="Share of boxes submitted by picker"
+                              Slices="@(ProductivityPie.Top(_data.Pickers.Select(p => (p.FullName, p.Boxes))).Select(s => new PieChart.Slice(s.Name, (double)s.Value)).ToList())" />
+                </div>
+            </div>
+            <div class="panel prod-panel prod-wide">
+                <div class="panel-header"><h2 class="h5 mb-0">Orders per day</h2><span class="small text-muted">By upload date</span></div>
+                <div class="prod-body">
+                    <ColumnChart AriaLabel="Orders uploaded and completed per day" LabelEvery="DayLabelStep"
+                                 Labels="@(_data.Days.Select(d => d.Date.ToString("dd MMM")).ToList())"
+                                 Series="@([new ColumnChart.Column("Uploaded", _data.Days.Select(d => (double)d.Uploaded).ToList()), new ColumnChart.Column("Completed", _data.Days.Select(d => (double)d.Completed).ToList())])" />
+                </div>
+            </div>
+            <div class="panel prod-panel prod-wide">
+                <div class="panel-header"><h2 class="h5 mb-0">Average TAT per day</h2><span class="small text-muted">@(_working ? "Working" : "Elapsed") hours, by upload date</span></div>
+                <div class="prod-body">
+                    <ColumnChart AriaLabel="Average turnaround hours per day" LabelEvery="DayLabelStep" Format="@(v => $"{v:0.#} h")"
+                                 Labels="@(_data.Days.Select(d => d.Date.ToString("dd MMM")).ToList())"
+                                 Series="@([new ColumnChart.Column("Average TAT", _data.Days.Select(d => Minutes(d.Average) / 60).ToList())])" />
+                </div>
+            </div>
+            <div class="panel prod-panel">
+                <div class="panel-header"><h2 class="h5 mb-0">Activity by hour of day</h2></div>
+                <div class="prod-body">
+                    @* Two charts: submissions far outnumber completed orders, and one scale would hide the latter. *@
+                    <div class="small fw-semibold">Lines / picks submitted</div>
+                    <ColumnChart AriaLabel="Submissions by hour" LabelEvery="3" Format="@(v => v.ToString("0"))"
+                                 Labels="@(_data.Hours.Select(h => $"{h.Hour:00}h").ToList())"
+                                 Series="@([new ColumnChart.Column("Submitted", _data.Hours.Select(h => (double)h.Submits).ToList())])" />
+                    <div class="small fw-semibold mt-2">Orders completed</div>
+                    <ColumnChart AriaLabel="Orders completed by hour" LabelEvery="3" Format="@(v => v.ToString("0"))"
+                                 Labels="@(_data.Hours.Select(h => $"{h.Hour:00}h").ToList())"
+                                 Series="@([new ColumnChart.Column("Completed", _data.Hours.Select(h => (double)h.Completions).ToList())])" />
+                </div>
+            </div>
+            <div class="panel prod-panel">
+                <div class="panel-header"><h2 class="h5 mb-0">Age of open orders</h2><span class="small text-muted">Since upload</span></div>
+                <div class="prod-body">
+                    <table class="table table-sm mb-0">
+                        <thead><tr><th>Age</th><th class="text-end">Orders</th><th class="text-end">Boxes</th></tr></thead>
+                        <tbody>@foreach (var a in _data.Aging) { <tr><td>@a.Bucket</td><td class="text-end fw-semibold">@a.Orders</td><td class="text-end">@a.Boxes.ToString("N0")</td></tr> }</tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel prod-panel">
+            <div class="panel-header"><h2 class="h5 mb-0">Picker productivity</h2><span class="small text-muted">Select a name to filter by that user</span></div>
+            @if (_data.Pickers.Count == 0)
+            {
+                <div class="empty-state">No submissions in this period.</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 prod-table">
+                        <thead><tr>
+                            <th>Picker</th><th class="text-end">Orders</th><th class="text-end">Lines / picks</th><th class="text-end">Boxes</th><th class="text-end">Share</th>
+                            <th class="text-end">Locations</th><th class="text-end">Active days</th><th class="text-end">Boxes / day</th>
+                            <th class="text-end" title="Average time from upload to this picker's first submission on the order">Avg to submit</th>
+                            <th class="text-end">Median to submit</th>
+                            <th class="text-end" title="Estimate: median time between this picker's consecutive submissions on one order">Gap between submits*</th>
+                            <th class="text-end">Short</th><th class="text-end">Skipped</th><th class="text-end">Orders in target</th>
+                        </tr></thead>
+                        <tbody>
+                            @foreach (var p in _data.Pickers)
+                            {
+                                <tr @key="p.UserName">
+                                    <td><button type="button" class="btn btn-link p-0 text-start" @onclick="() => FilterUserAsync(p.UserName)">@p.FullName</button></td>
+                                    <td class="text-end">@p.Orders</td><td class="text-end">@p.Items</td><td class="text-end fw-semibold">@p.Boxes.ToString("N0")</td><td class="text-end">@p.SharePercent.ToString("0.#")%</td>
+                                    <td class="text-end">@p.Locations</td><td class="text-end">@p.ActiveDays</td><td class="text-end">@p.BoxesPerActiveDay.ToString("N0")</td>
+                                    <td class="text-end">@D(p.AverageResponse)</td><td class="text-end">@D(p.MedianResponse)</td>
+                                    <td class="text-end">@ProductivityText.Duration(p.TypicalGapMinutes)</td>
+                                    <td class="text-end">@p.ShortPicks</td><td class="text-end">@p.SkippedPicks</td><td class="text-end">@Pct(p.WithinTargetPercent)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <p class="small text-muted px-3 py-2 mb-0">*An estimate from submission times, not a stopwatch. Short and skipped apply to Outward picks.</p>
+            }
+        </div>
+
+        <div class="prod-charts">
+            <div class="panel prod-panel prod-wide">
+                <div class="panel-header"><h2 class="h5 mb-0">Completed by</h2><span class="small text-muted">Who pressed @Button</span></div>
+                @if (_data.Completers.Count == 0)
+                {
+                    <div class="empty-state">Nothing completed or rejected in this period.</div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 prod-table">
+                            <thead><tr><th>User</th><th>Role</th><th class="text-end">Orders</th><th class="text-end">Boxes</th><th class="text-end">Avg TAT</th><th class="text-end">Median TAT</th><th class="text-end">In target</th><th class="text-end" title="Average time from the last submission until the button was pressed">Avg wait to close</th><th class="text-end">Rejections</th></tr></thead>
+                            <tbody>
+                                @foreach (var c in _data.Completers)
+                                {
+                                    <tr @key="c.UserName">
+                                        <td><button type="button" class="btn btn-link p-0 text-start" @onclick="() => FilterUserAsync(c.UserName)">@c.FullName</button></td>
+                                        <td>@c.Role</td><td class="text-end fw-semibold">@c.Orders</td><td class="text-end">@c.Boxes.ToString("N0")</td>
+                                        <td class="text-end">@D(c.AverageTat)</td><td class="text-end">@D(c.MedianTat)</td><td class="text-end">@Pct(c.WithinTargetPercent)</td>
+                                        <td class="text-end">@D(c.AverageWait)</td><td class="text-end">@c.Rejections</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+            <div class="panel prod-panel prod-wide">
+                <div class="panel-header"><h2 class="h5 mb-0">Uploaded by</h2></div>
+                @if (_data.Uploaders.Count == 0)
+                {
+                    <div class="empty-state">No uploads in this period.</div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead><tr><th>User</th><th class="text-end">Orders uploaded</th><th class="text-end">Rejected</th><th class="text-end">Rejected %</th></tr></thead>
+                            <tbody>
+                                @foreach (var u in _data.Uploaders)
+                                {
+                                    <tr @key="u.UserName">
+                                        <td><button type="button" class="btn btn-link p-0 text-start" @onclick="() => FilterUserAsync(u.UserName)">@u.FullName</button></td>
+                                        <td class="text-end">@u.Uploaded</td><td class="text-end">@u.Rejected</td><td class="text-end">@u.RejectedPercent%</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="panel prod-panel">
+            <div class="panel-header">
+                <h2 class="h5 mb-0">Orders</h2>
+                <div class="btn-group" role="group" aria-label="Orders shown">
+                    @foreach (var option in OrderFilters)
+                    {
+                        <button type="button" class="btn btn-sm @(_orderFilter == option.Value ? "btn-secondary" : "btn-outline-secondary")" disabled="@_busy" @onclick="() => ShowOrdersAsync(option.Value, 1)">@option.Label</button>
+                    }
+                </div>
+            </div>
+            @if (_orders is null)
+            {
+                <div class="loading-panel"><div class="spinner-border spinner-border-sm" aria-hidden="true"></div> Loading orders...</div>
+            }
+            else if (_orders.TotalCount == 0)
+            {
+                <div class="empty-state">@(_orderFilter == ProductivityOrderFilter.Late ? "No order is over target in this period." : "No orders in this period.")</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 prod-table">
+                        <thead><tr><th>Reference</th><th>Uploaded</th><th>Status</th><th>Submitted by</th><th>Completed by</th><th class="text-end">Boxes</th><th class="text-end">Done</th><th class="text-end">TAT / age</th><th class="text-end">To start</th><th class="text-end">Execution</th><th class="text-end">To close</th></tr></thead>
+                        <tbody>
+                            @foreach (var o in _orders.Items)
+                            {
+                                <tr @key="o.Id">
+                                    <td><a href="@($"/{(_data.Direction == ProductivityDirection.Inward ? "inward" : "pullout")}/{o.Id}")">@o.ReferenceNumber</a>@if (o.VehicleNumber is not null) { <div class="small text-muted">@o.VehicleNumber</div> }</td>
+                                    <td>@o.UploadedLocal<div class="small text-muted">@o.UploadedBy</div></td>
+                                    <td>@o.Status @if (o.WithinTarget == false) { <span class="status-pill danger ms-1">Late</span> }</td>
+                                    <td>@(o.Pickers.Count == 0 ? "-" : string.Join(", ", o.Pickers))</td>
+                                    <td>@(o.CompletedBy ?? "-")@if (o.CompletedLocal is not null) { <div class="small text-muted">@o.CompletedLocal</div> }</td>
+                                    <td class="text-end">@o.Boxes.ToString("N0")</td><td class="text-end">@o.SubmittedItems/@o.Items</td>
+                                    <td class="text-end fw-semibold">@D(o.Tat)</td><td class="text-end">@D(o.WaitingToStart)</td><td class="text-end">@D(o.Execution)</td><td class="text-end">@D(o.WaitingToClose)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="prod-pager">
+                    <button class="btn btn-sm btn-outline-secondary" disabled="@(_busy || _orders.PageNumber <= 1)" @onclick="() => ShowOrdersAsync(_orderFilter, _orders.PageNumber - 1)">Previous</button>
+                    <span class="small text-muted">Page @_orders.PageNumber of @Pages &middot; @_orders.TotalCount order(s)</span>
+                    <button class="btn btn-sm btn-outline-secondary" disabled="@(_busy || _orders.PageNumber >= Pages)" @onclick="() => ShowOrdersAsync(_orderFilter, _orders.PageNumber + 1)">Next</button>
+                </div>
+            }
+        </div>
+
+        <div class="section-header">
+            <h2>Destination and AOP Code</h2>
+            <span class="small text-muted">Selected period and warehouse; rejected orders left out. The user filter does not apply here.</span>
+        </div>
+        @if (_materials is null)
+        {
+            <div class="loading-panel"><div class="spinner-border spinner-border-sm" aria-hidden="true"></div> Loading destinations and AOP codes...</div>
+        }
+        else
+        {
+            <BreakdownPanel Title="Destination-wise pullout" Label="Destination" Data="_materials.Destinations" />
+            <BreakdownPanel Title="AOP Code-wise inward" Label="AOP Code" Data="_materials.AopInward"
+                            Note="@(_materials.UnsavedInwardBoxes > 0 ? $"{_materials.UnsavedInwardBoxes:N0} uploaded box(es) have no saved material, so no AOP Code, and are not in this chart." : null)" />
+            <BreakdownPanel Title="AOP Code-wise outward" Label="AOP Code" Data="_materials.AopOutward" />
+        }
+
+        <details class="prod-notes">
+            <summary>How these figures are measured</summary>
+            <ul>
+                <li>Turnaround starts when the order is uploaded and ends when a picker or supervisor presses <strong>@Button</strong>. An order is open until then.</li>
+                <li>Times come from actions in the app, not from physical work: a picker who submits everything at the end looks slow to start and quick to finish.</li>
+                <li>Only the latest submission of a location or pick is kept, so an edited or re-chosen one counts at the later time.</li>
+                <li>Working time counts only the shift, with no shift on a weekly off. Holidays are not considered. Work done outside the shift counts as 0 working time; the elapsed view shows it.</li>
+                <li>User-wise figures are only as good as the logins: a shared login is one person here.</li>
+            </ul>
+        </details>
+    }
+</div>
+
+@code {
+    private const int PageSize = 20;
+
+    private static readonly (ProductivityOrderFilter Value, string Label)[] OrderFilters =
+    [
+        (ProductivityOrderFilter.Late, "Late"), (ProductivityOrderFilter.Open, "Open"),
+        (ProductivityOrderFilter.Completed, "Completed"), (ProductivityOrderFilter.All, "All")
+    ];
+
+    private ProductivityDirection _direction = ProductivityDirection.Inward;
+    private DateOnly? _from;
+    private DateOnly? _to;
+    private string _warehouse = string.Empty;
+    private string _user = string.Empty;
+    private bool _working = true;
+    private bool _busy;
+    private string? _error;
+    private string? _message;
+    private ProductivityAnalysisDto? _data;
+    private ProductivityOrdersDto? _orders;
+    private ProductivityMaterialsDto? _materials;
+    private ProductivityOrderFilter _orderFilter = ProductivityOrderFilter.Late;
+    private bool _showSettings;
+    private SettingsForm? _settings;
+
+    private sealed class SettingsForm
+    {
+        public TimeOnly Start { get; set; }
+        public TimeOnly End { get; set; }
+        public int OffMask { get; set; }
+        public string TimeZoneId { get; set; } = string.Empty;
+        public decimal InwardHours { get; set; }
+        public decimal OutwardHours { get; set; }
+    }
+
+    private string Button => _direction == ProductivityDirection.Inward ? "Unloading Completed" : "Loading Completed";
+
+    private int Pages => _orders is null ? 1 : Math.Max(1, (int)Math.Ceiling(_orders.TotalCount / (double)_orders.PageSize));
+
+    private int DayLabelStep => Math.Max(1, (int)Math.Ceiling((_data?.Days.Count ?? 1) / 10d));
+
+    private IEnumerable<string> TimeZones =>
+        new[] { _settings?.TimeZoneId ?? "Asia/Kolkata", "Asia/Kolkata", "Asia/Dubai", "Asia/Dhaka", "Asia/Colombo", "Asia/Kathmandu", "UTC" }.Distinct();
+
+    private double Minutes(DurationDto? d) => d is null ? 0 : _working ? d.WorkingMinutes : d.ElapsedMinutes;
+
+    private string D(DurationDto? d) => d is null ? "-" : ProductivityText.Duration(Minutes(d));
+
+    private static string Pct(int? value) => value is null ? "-" : $"{value}%";
+
+    private static string Clock(int minutes) => $"{minutes / 60:00}:{minutes % 60:00}";
+
+    // Loaded after the first render so the page opens at once; each part appears as it arrives.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private int? WarehouseId => int.TryParse(_warehouse, out var id) ? id : null;
+
+    private string? UserFilter => string.IsNullOrWhiteSpace(_user) ? null : _user;
+
+    /// <summary>One database operation at a time (the circuit shares one DbContext).</summary>
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (_busy) return;
+        _busy = true;
+        _error = null;
+        _message = null;
+        try
+        {
+            await action();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException or FluentValidation.ValidationException or GodrejWMS.Application.Common.Exceptions.ForbiddenAccessException)
+        {
+            _error = ex is FluentValidation.ValidationException invalid ? string.Join(" ", invalid.Errors.Select(e => e.ErrorMessage)) : ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Productivity analysis failed");
+            _error = "The analysis could not be loaded. Please try again.";
+        }
+        finally
+        {
+            _busy = false;
+            StateHasChanged();
+        }
+    }
+
+    private Task LoadAsync() => RunAsync(LoadAllAsync);
+
+    private async Task LoadAllAsync()
+    {
+        _orders = null;
+        _materials = null;
+        StateHasChanged();
+        _data = await Mediator.Send(new GetProductivityAnalysisQuery(_direction, _from, _to, WarehouseId, UserFilter));
+        _from = _data.From;
+        _to = _data.To;
+        StateHasChanged();
+        _orders = await Mediator.Send(new GetProductivityOrdersQuery(_direction, _data.From, _data.To, WarehouseId, UserFilter, _orderFilter, 1, PageSize));
+        StateHasChanged();
+        _materials = await Mediator.Send(new GetProductivityMaterialsQuery(_data.From, _data.To, WarehouseId));
+    }
+
+    private Task ApplyAsync()
+    {
+        if (_from is { } from && _to is { } to && from > to)
+        {
+            _error = "From date cannot be after To date.";
+            return Task.CompletedTask;
+        }
+
+        return LoadAsync();
+    }
+
+    private Task LastThirtyDaysAsync()
+    {
+        _from = null;
+        _to = null;
+        return LoadAsync();
+    }
+
+    private Task SetDirectionAsync(ProductivityDirection direction)
+    {
+        if (_busy || _direction == direction) return Task.CompletedTask;
+        _direction = direction;
+        _user = string.Empty;
+        return LoadAsync();
+    }
+
+    private Task FilterUserAsync(string userName)
+    {
+        if (_busy) return Task.CompletedTask;
+        _user = userName;
+        return LoadAsync();
+    }
+
+    private Task ShowOrdersAsync(ProductivityOrderFilter filter, int page) => RunAsync(async () =>
+    {
+        _orderFilter = filter;
+        _orders = await Mediator.Send(new GetProductivityOrdersQuery(
+            _data!.Direction, _data.From, _data.To, WarehouseId, UserFilter, filter, page, PageSize));
+    });
+
+    private Task ExportAsync() => RunAsync(async () =>
+    {
+        var data = _data!;
+        var orders = await Mediator.Send(new GetProductivityOrdersQuery(
+            data.Direction, data.From, data.To, WarehouseId, UserFilter, ProductivityOrderFilter.All, 1, int.MaxValue));
+        var materials = await Mediator.Send(new GetProductivityMaterialsQuery(data.From, data.To, WarehouseId));
+        var warehouseText = data.Warehouses.FirstOrDefault(w => w.Id == WarehouseId)?.Code ?? "All assigned warehouses";
+        var userText = data.Users.FirstOrDefault(u => u.UserName == UserFilter)?.FullName ?? "All users";
+        var bytes = ExcelService.WriteSheets(ProductivityExport.Build(data, orders.Items, materials, warehouseText, userText));
+        await JsRuntime.InvokeVoidAsync("godrejWms.downloadFile",
+            $"Productivity-{data.Direction}-{data.From:yyyyMMdd}-{data.To:yyyyMMdd}.xlsx", Convert.ToBase64String(bytes),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    });
+
+    private void ToggleSettings()
+    {
+        _showSettings = !_showSettings;
+        if (_showSettings && _data is not null)
+        {
+            var s = _data.Settings;
+            _settings = new SettingsForm
+            {
+                Start = new TimeOnly(s.ShiftStartMinutes / 60, s.ShiftStartMinutes % 60),
+                End = new TimeOnly(s.ShiftEndMinutes / 60, s.ShiftEndMinutes % 60),
+                OffMask = s.WeeklyOffMask,
+                TimeZoneId = s.TimeZoneId,
+                InwardHours = Math.Round(s.InwardTargetMinutes / 60m, 2),
+                OutwardHours = Math.Round(s.OutwardTargetMinutes / 60m, 2)
+            };
+        }
+    }
+
+    private Task SaveSettingsAsync() => RunAsync(async () =>
+    {
+        var f = _settings!;
+        await Mediator.Send(new SaveProductivitySettingsCommand(
+            f.Start.Hour * 60 + f.Start.Minute, f.End.Hour * 60 + f.End.Minute, f.OffMask, f.TimeZoneId,
+            (int)Math.Round(f.InwardHours * 60), (int)Math.Round(f.OutwardHours * 60)));
+        _showSettings = false;
+        await LoadAllAsync();
+        _message = "Settings saved. All figures now use them.";
+    });
+}

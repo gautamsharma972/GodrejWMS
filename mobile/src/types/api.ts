@@ -710,3 +710,108 @@ export interface ConsolidatedPickCardsDto {
   percentDone: number;
   cards: ConsolidatedPickCardDto[];
 }
+
+export type ProductivityDirection = "Inward" | "Outward";
+export type ProductivityOrderFilter = "All" | "Late" | "Open" | "Completed";
+
+/** Minutes, round the clock and inside the working shift. */
+export interface DurationDto {
+  elapsedMinutes: number;
+  workingMinutes: number;
+}
+
+export interface ProductivityAnalysisDto {
+  /** Dates are "yyyy-MM-dd". */
+  from: string;
+  to: string;
+  settings: { shiftStartMinutes: number; shiftEndMinutes: number; timeZoneId: string };
+  targetMinutes: number;
+  kpis: {
+    uploaded: number;
+    completed: number;
+    open: number;
+    rejected: number;
+    notRequired: number;
+    boxes: number;
+    completedBoxes: number;
+    timed: number;
+    average: DurationDto | null;
+    median: DurationDto | null;
+    percentile90: DurationDto | null;
+    withinTarget: number;
+    withinTargetPercent: number | null;
+  };
+  stages: { name: string; totalElapsedMinutes: number; totalWorkingMinutes: number; average: DurationDto | null }[];
+  aging: { bucket: string; orders: number; boxes: number }[];
+  pickers: {
+    userName: string;
+    fullName: string;
+    orders: number;
+    items: number;
+    boxes: number;
+    activeDays: number;
+    boxesPerActiveDay: number;
+    averageResponse: DurationDto | null;
+    typicalGapMinutes: number | null;
+    shortPicks: number;
+    skippedPicks: number;
+    sharePercent: number;
+    withinTargetPercent: number | null;
+  }[];
+  completers: {
+    userName: string;
+    fullName: string;
+    role: string;
+    orders: number;
+    boxes: number;
+    averageTat: DurationDto | null;
+    withinTargetPercent: number | null;
+    averageWait: DurationDto | null;
+    rejections: number;
+  }[];
+  uploaders: { userName: string; fullName: string; uploaded: number; rejected: number; rejectedPercent: number }[];
+  users: { userName: string; fullName: string }[];
+  warehouses: { id: number; code: string }[];
+}
+
+export interface ProductivityOrderDto {
+  id: number;
+  referenceNumber: string;
+  status: string;
+  boxes: number;
+  items: number;
+  submittedItems: number;
+  uploadedBy: string;
+  pickers: string[];
+  completedBy: string | null;
+  tat: DurationDto | null;
+  withinTarget: boolean | null;
+  uploadedLocal: string;
+  completedLocal: string | null;
+}
+
+export interface ProductivityOrdersDto {
+  items: ProductivityOrderDto[];
+  totalCount: number;
+  pageNumber: number;
+  pageSize: number;
+}
+
+export interface ProductivityBreakdownDto {
+  totalBoxes: number;
+  slices: {
+    name: string;
+    boxes: number;
+    percent: number;
+    orders: number;
+    pendingBoxes: number;
+    topMaterials: { materialNumber: number; description: string; boxes: number }[];
+  }[];
+}
+
+export interface ProductivityMaterialsDto {
+  destinations: ProductivityBreakdownDto;
+  aopInward: ProductivityBreakdownDto;
+  aopOutward: ProductivityBreakdownDto;
+  unsavedInwardBoxes: number;
+}

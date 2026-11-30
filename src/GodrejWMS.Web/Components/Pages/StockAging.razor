@@ -1,0 +1,124 @@
+@using GodrejWMS.Application.Common
+@using GodrejWMS.Application.Features.StockMaster.Queries
+
+@* Dashboard: stock on hand by age group, filtered by Brand Code, AOP Code and Material code. *@
+<div class="section-header">
+    <h2>Stock Ageing</h2>
+    <span class="sync-chip"><span class="live-dot"></span> Live snapshot</span>
+</div>
+
+@if (Rows.Count == 0)
+{
+    <div class="empty-state">No stock recorded yet.</div>
+}
+else
+{
+    <div class="panel stock-aging">
+        <div class="stock-aging-filters">
+            <label>Brand Code
+                <select class="form-select" value="@_brand" @onchange="e => SetBrand(e.Value?.ToString())">
+                    <option value="">All brands</option>
+                    @foreach (var brand in Options(Rows, r => r.BrandCode))
+                    {
+                        <option value="@brand">@brand</option>
+                    }
+                </select>
+            </label>
+            <label>AOP Code
+                <select class="form-select" value="@_aop" @onchange="e => _aop = e.Value?.ToString() ?? string.Empty">
+                    <option value="">All AOP codes</option>
+                    @foreach (var aop in Options(OfBrand, r => r.AopCode))
+                    {
+                        <option value="@aop">@aop</option>
+                    }
+                </select>
+            </label>
+            <label>Material code
+                <input class="form-control" list="stock-aging-materials" inputmode="numeric" placeholder="All materials" autocomplete="off"
+                       value="@_material" @oninput="e => _material = e.Value?.ToString()?.Trim() ?? string.Empty" />
+                <datalist id="stock-aging-materials">
+                    @foreach (var m in OfAop.DistinctBy(r => r.MaterialNumber))
+                    {
+                        <option value="@m.MaterialNumber">@m.MaterialDescription</option>
+                    }
+                </datalist>
+            </label>
+            <button type="button" class="btn btn-outline-secondary" disabled="@(!Filtered)" @onclick="Clear">Clear filters</button>
+        </div>
+
+        @{
+            var shown = Shown.ToList();
+            var total = shown.Sum(r => r.Boxes);
+            // Every age group is listed, also at zero, so each keeps its colour whatever is filtered.
+            var buckets = InventoryAgeBuckets.All.Select(b => (Name: b, Boxes: shown.Where(r => r.AgeBucket == b).Sum(r => r.Boxes))).ToList();
+        }
+        @if (OneMaterial(shown) is { } only)
+        {
+            <p class="stock-aging-material">@only.MaterialNumber &middot; @only.MaterialDescription</p>
+        }
+        @if (shown.Count == 0)
+        {
+            <div class="empty-state">No stock matches these filters.</div>
+        }
+        else
+        {
+            <div class="stock-aging-body">
+                <PieChart AriaLabel="Share of boxes by age group"
+                          Slices="@(buckets.Select((b, i) => new PieChart.Slice(b.Name, (double)b.Boxes, Colors[i])).ToList())" />
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead><tr><th>Age Bucket</th><th class="text-end">Total Boxes</th></tr></thead>
+                        <tbody>
+                            @for (var i = 0; i < buckets.Count; i++)
+                            {
+                                <tr>
+                                    <td><span class="pie-swatch me-2" style="@($"background: {Colors[i]}")" aria-hidden="true"></span>@buckets[i].Name</td>
+                                    <td class="text-end fw-semibold">@buckets[i].Boxes.ToString("N0")</td>
+                                </tr>
+                            }
+                        </tbody>
+                        <tfoot><tr><th>Total</th><th class="text-end">@total.ToString("N0")</th></tr></tfoot>
+                    </table>
+                    <p class="small text-muted mt-2 mb-0">Age is counted from the manufacturing month (PKM).</p>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    // Soft but clear, from fresh (green) to old (coral).
+    private static readonly string[] Colors = ["#3cc99c", "#5b9df5", "#ffc533", "#ff7070"];
+
+    // Loaded by the dashboard with its other figures (the page shares one database connection).
+    [Parameter, EditorRequired] public IReadOnlyList<StockAgingRowDto> Rows { get; set; } = [];
+
+    private string _brand = string.Empty;
+    private string _aop = string.Empty;
+    private string _material = string.Empty;
+
+    private IEnumerable<StockAgingRowDto> OfBrand => Rows.Where(r => _brand.Length == 0 || r.BrandCode == _brand);
+
+    private IEnumerable<StockAgingRowDto> OfAop => OfBrand.Where(r => _aop.Length == 0 || r.AopCode == _aop);
+
+    /// <summary>A full material code shows that material; while it is being typed, every code starting with it.</summary>
+    private IEnumerable<StockAgingRowDto> Shown =>
+        OfAop.Where(r => _material.Length == 0 || r.MaterialNumber.ToString().StartsWith(_material, StringComparison.Ordinal));
+
+    private bool Filtered => _brand.Length > 0 || _aop.Length > 0 || _material.Length > 0;
+
+    private StockAgingRowDto? OneMaterial(IReadOnlyList<StockAgingRowDto> shown) =>
+        _material.Length > 0 && shown.Select(r => r.MaterialNumber).Distinct().Count() == 1 ? shown[0] : null;
+
+    private static IEnumerable<string> Options(IEnumerable<StockAgingRowDto> rows, Func<StockAgingRowDto, string> value) =>
+        rows.Select(value).Distinct().OrderBy(v => v, StringComparer.OrdinalIgnoreCase);
+
+    private void SetBrand(string? brand)
+    {
+        _brand = brand ?? string.Empty;
+        // An AOP code the new brand does not have would show nothing.
+        if (_aop.Length > 0 && !OfBrand.Any(r => r.AopCode == _aop)) _aop = string.Empty;
+    }
+
+    private void Clear() => _brand = _aop = _material = string.Empty;
+}

@@ -58,7 +58,6 @@ public sealed record StockSummaryDto(
     int FullLocationCount,
     decimal FreeCapacityBoxes,
     int LowStockLocationCount,
-    IReadOnlyList<SeasonBreakdownDto> BySeason,
     int EmptyLocationCount = 0,
     int EmptyCapacityBoxes = 0,
     int DefaultPalletCapacityBoxes = 0,
@@ -86,5 +85,3 @@ public sealed record LowStockMovementImportRow(
     decimal QuantityBoxes,
     string ReasonCode,
     int RowNumber);
-
-public sealed record SeasonBreakdownDto(int SeasonId, string SeasonCode, string SeasonName, decimal TotalQuantityBoxes, int MaterialCount);

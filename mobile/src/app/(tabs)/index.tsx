@@ -66,6 +66,7 @@ export default function HomeScreen() {
   // the supervisor's is "Pullout Queue" (/pullout/history) - same route on mobile, different label.
   const isPickerPulloutRole = permissions.includes("Pullout.Pick");
   const canCycleCount = permissions.includes("CycleCount.Perform");
+  const canViewProductivity = permissions.includes("Reports.Productivity");
 
   const [counts, setCounts] = useState<Record<string, number | null>>({});
 
@@ -140,6 +141,15 @@ export default function HomeScreen() {
       title: "Consolidated Pick-list",
       subtitle: "Boxes to pick, by AOP code",
       route: "/consolidated-picklist",
+    },
+    canViewProductivity && {
+      key: "productivity",
+      icon: "stats-chart-outline",
+      color: "#6d28d9",
+      softColor: "#ede9fe",
+      title: "Productivity analysis",
+      subtitle: "Turnaround time, user by user",
+      route: "/productivity",
     },
     canCycleCount && {
       key: "cycle-count",

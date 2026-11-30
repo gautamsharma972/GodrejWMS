@@ -81,6 +81,8 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("WarehouseId");
 
+                    b.HasIndex("EntityName", "Action", "OccurredAt");
+
                     b.ToTable("ActivityLogs", (string)null);
                 });
 
@@ -1850,6 +1852,43 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("PlantTypes", (string)null);
+                });
+
+            modelBuilder.Entity("GodrejWMS.Domain.Entities.ProductivitySettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<int>("InwardTargetMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OutwardTargetMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ShiftEndMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ShiftStartMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TimeZoneId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("UpdatedByUserName")
+                        .HasMaxLength(256)
+                        .HasColumnType("varchar(256)");
+
+                    b.Property<int>("WeeklyOffMask")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ProductivitySettings", (string)null);
                 });
 
             modelBuilder.Entity("GodrejWMS.Domain.Entities.PulloutPick", b =>

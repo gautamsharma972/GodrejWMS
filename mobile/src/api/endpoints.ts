@@ -8,6 +8,11 @@ import type {
   ConfirmPickResult,
   ConsolidatedPickCardsDto,
   ConsolidatedPickListDto,
+  ProductivityAnalysisDto,
+  ProductivityDirection,
+  ProductivityMaterialsDto,
+  ProductivityOrderFilter,
+  ProductivityOrdersDto,
   CycleCountBatchDto,
   CycleCountCardDto,
   CycleCountCardsDto,
@@ -357,4 +362,25 @@ export function getCycleCountFreeze(token: string, warehouseId: number): Promise
 
 export function enableCycleCountDamage(token: string, batchId: number, rackCode: string): Promise<number> {
   return apiRequest<number>(`${rackPath(batchId, rackCode)}/damage`, { token, method: "POST" });
+}
+
+export interface ProductivityFilter {
+  /** "yyyy-MM-dd"; both left out for the last 30 days. */
+  from?: string;
+  to?: string;
+  warehouseId?: number;
+}
+
+export function getProductivityAnalysis(token: string, direction: ProductivityDirection, filter: ProductivityFilter, user?: string): Promise<ProductivityAnalysisDto> {
+  return apiRequest<ProductivityAnalysisDto>("/api/productivity/analysis", { token, query: { direction, ...filter, user } });
+}
+
+export function getProductivityOrders(
+  token: string, direction: ProductivityDirection, filter: ProductivityFilter, user: string | undefined, orders: ProductivityOrderFilter, pageNumber: number,
+): Promise<ProductivityOrdersDto> {
+  return apiRequest<ProductivityOrdersDto>("/api/productivity/orders", { token, query: { direction, ...filter, user, filter: orders, pageNumber } });
+}
+
+export function getProductivityMaterials(token: string, filter: ProductivityFilter): Promise<ProductivityMaterialsDto> {
+  return apiRequest<ProductivityMaterialsDto>("/api/productivity/materials", { token, query: { ...filter } });
 }

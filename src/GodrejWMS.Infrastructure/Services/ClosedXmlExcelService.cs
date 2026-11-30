@@ -136,6 +136,47 @@ public class ClosedXmlExcelService : IExcelService
         workbook.SaveAs(stream);
         return stream.ToArray();
     }
+    public byte[] WriteSheets(IReadOnlyList<ExcelSheet> sheets)
+    {
+        using var workbook = new XLWorkbook();
+        foreach (var data in sheets)
+        {
+            var sheet = workbook.Worksheets.Add(data.Name.Length > 31 ? data.Name[..31] : data.Name);
+            for (var column = 0; column < data.Headers.Count; column++)
+            {
+                var cell = sheet.Cell(1, column + 1);
+                cell.Value = data.Headers[column];
+                cell.Style.Font.Bold = true;
+                cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#EAF2FF");
+            }
+
+            for (var row = 0; row < data.Rows.Count; row++)
+            {
+                for (var column = 0; column < data.Headers.Count && column < data.Rows[row].Count; column++)
+                {
+                    var cell = sheet.Cell(row + 2, column + 1);
+                    switch (data.Rows[row][column])
+                    {
+                        case null: break;
+                        case int number: cell.Value = number; break;
+                        case long number: cell.Value = number; break;
+                        case decimal number: cell.Value = number; break;
+                        case double number: cell.Value = number; break;
+                        case var other: cell.Value = other.ToString(); break;
+                    }
+                }
+            }
+
+            sheet.SheetView.FreezeRows(1);
+            sheet.RangeUsed()?.SetAutoFilter();
+            sheet.Columns().AdjustToContents(8, 55);
+        }
+
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        return stream.ToArray();
+    }
+
     public byte[] WriteTable(string title, IReadOnlyList<string> headers, IReadOnlyList<IReadOnlyList<string>> rows)
     {
         using var workbook = new XLWorkbook();

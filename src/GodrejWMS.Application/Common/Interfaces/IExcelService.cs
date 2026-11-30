@@ -16,8 +16,14 @@ namespace GodrejWMS.Application.Common.Interfaces;
 /// "logic_rackproject.xlsx" workbook (sheets: "Format inventory master", "Format inventory
 /// pullout-upload", "Format invent pullout-download", "inward", "MaterialMaster").
 /// </summary>
+/// <summary>One sheet of <see cref="IExcelService.WriteSheets"/>.</summary>
+public sealed record ExcelSheet(string Name, IReadOnlyList<string> Headers, IReadOnlyList<IReadOnlyList<object?>> Rows);
+
 public interface IExcelService
 {
+    /// <summary>A workbook with one sheet per entry: bold header row, frozen, filterable; numbers stay numbers.</summary>
+    byte[] WriteSheets(IReadOnlyList<ExcelSheet> sheets);
+
     /// <summary>Parses a "MaterialMaster" style upload (Material Number.. Season columns).</summary>
     IReadOnlyList<MaterialImportRow> ReadMaterialMaster(Stream fileStream);
 

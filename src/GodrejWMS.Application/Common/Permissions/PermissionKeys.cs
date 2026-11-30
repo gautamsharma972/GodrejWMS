@@ -93,6 +93,8 @@ public static class PermissionKeys
     {
         public const string View = "Reports.View";
         public const string Export = "Reports.Export";
+        /// <summary>The Productivity Analysis dashboard (turnaround times user by user) and its settings.</summary>
+        public const string Productivity = "Reports.Productivity";
     }
 
     public static class AuditTrail
@@ -121,7 +123,7 @@ public static class PermissionKeys
         Inventory.View, Inventory.Import, Inventory.Adjust, Inventory.ApproveAdjustment, Inventory.ConvertMaterial, Inventory.ApproveMaterialConversion, Inventory.Move, Inventory.ManageLocations, Inventory.ManageRacks,
         Masters.View, Masters.Create, Masters.Edit, Masters.Deactivate, Masters.Delete,
         CycleCount.Schedule, CycleCount.ManageSchedule, CycleCount.Perform, CycleCount.Submit, CycleCount.Review, CycleCount.Reports,
-        Reports.View, Reports.Export,
+        Reports.View, Reports.Export, Reports.Productivity,
         AuditTrail.View,
         Users.View, Users.ManageAccounts, Users.Edit, Users.Delete, Users.AssignRoleAndScope, Users.ConfigurePermissions, Users.ResetPassword
     ];

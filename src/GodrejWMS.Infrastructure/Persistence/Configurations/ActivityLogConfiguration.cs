@@ -24,5 +24,7 @@ public class ActivityLogConfiguration : IEntityTypeConfiguration<ActivityLog>
         builder.HasIndex(a => a.EntityName);
         builder.HasIndex(a => a.UserName);
         builder.HasIndex(a => a.WarehouseId);
+        // The Productivity Analysis reads one entity's changes over a period (e.g. when each GRN was "Unloading Completed").
+        builder.HasIndex(a => new { a.EntityName, a.Action, a.OccurredAt });
     }
 }

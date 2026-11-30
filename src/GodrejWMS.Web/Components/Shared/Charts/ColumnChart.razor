@@ -1,0 +1,62 @@
+@using System.Globalization
+@* Columns for one or two series over categories (one axis only). Hover a group for the exact figures. *@
+@if (Series.Count > 1)
+{
+    <div class="col-legend">
+        @for (var s = 0; s < Series.Count; s++)
+        {
+            <span><span class="pie-swatch" style="@($"background: {Palette[s]}")" aria-hidden="true"></span> @Series[s].Name</span>
+        }
+    </div>
+}
+<div class="col-chart" role="img" aria-label="@AriaLabel">
+    <div class="col-axis" aria-hidden="true"><span>@Format(Max)</span><span>@Format(Max / 2)</span><span>0</span></div>
+    <div class="col-scroll">
+        <div class="col-plot">
+            @for (var i = 0; i < Labels.Count; i++)
+            {
+                var index = i;
+                <div class="col-group" title="@Tip(index)">
+                    <div class="col-bars">
+                        @for (var s = 0; s < Series.Count; s++)
+                        {
+                            var value = index < Series[s].Values.Count ? Series[s].Values[index] : 0;
+                            <span class="col-bar" style="@Style(value, s)"></span>
+                        }
+                    </div>
+                    <span class="col-label">@(index % LabelEvery == 0 ? Labels[index] : "")</span>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    public sealed record Column(string Name, IReadOnlyList<double> Values);
+
+    private static readonly string[] Palette = ["#257de0", "#f47230"];
+
+    [Parameter, EditorRequired] public IReadOnlyList<string> Labels { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<Column> Series { get; set; } = [];
+    [Parameter] public Func<double, string> Format { get; set; } = v => v.ToString("0.#");
+    [Parameter] public int LabelEvery { get; set; } = 1;
+    [Parameter] public string AriaLabel { get; set; } = "Column chart";
+
+    private double Max
+    {
+        get
+        {
+            var max = Series.SelectMany(s => s.Values).DefaultIfEmpty(0).Max();
+            return max <= 0 ? 1 : max;
+        }
+    }
+
+    private string Style(double value, int series)
+    {
+        var height = (value / Max * 100).ToString("0.##", CultureInfo.InvariantCulture);
+        return $"height: {height}%; background: {Palette[series]}; {(value > 0 ? "min-height: 2px;" : string.Empty)}";
+    }
+
+    private string Tip(int index) =>
+        $"{Labels[index]} - " + string.Join(", ", Series.Select(s => $"{s.Name}: {Format(index < s.Values.Count ? s.Values[index] : 0)}"));
+}

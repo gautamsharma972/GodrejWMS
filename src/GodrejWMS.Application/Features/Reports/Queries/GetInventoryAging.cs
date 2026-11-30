@@ -31,27 +31,11 @@ public sealed class GetInventoryAgingHandler(IApplicationDbContext db, IDateTime
                 b.MovementTypeName,
                 b.QuantityBoxes
             })
-            .Select(b => new { Bucket = BucketFor(b.AgeDays), b.MovementTypeName, b.QuantityBoxes })
+            .Select(b => new { Bucket = InventoryAgeBuckets.For(b.AgeDays), b.MovementTypeName, b.QuantityBoxes })
             .GroupBy(b => new { b.Bucket, b.MovementTypeName })
             .Select(g => new InventoryAgingRowDto(g.Key.Bucket, g.Key.MovementTypeName, g.Count(), g.Sum(x => x.QuantityBoxes)))
-            .OrderBy(r => BucketSortOrder(r.AgeBucket))
+            .OrderBy(r => InventoryAgeBuckets.SortOrder(r.AgeBucket))
             .ThenByDescending(r => r.TotalBoxes)
             .ToList();
     }
-
-    private static string BucketFor(int ageDays) => ageDays switch
-    {
-        <= 30 => "0-30 days",
-        <= 60 => "31-60 days",
-        <= 90 => "61-90 days",
-        _ => "90+ days"
-    };
-
-    private static int BucketSortOrder(string bucket) => bucket switch
-    {
-        "0-30 days" => 0,
-        "31-60 days" => 1,
-        "61-90 days" => 2,
-        _ => 3
-    };
 }

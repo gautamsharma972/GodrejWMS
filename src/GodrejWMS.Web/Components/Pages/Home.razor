@@ -4,8 +4,6 @@
 @using GodrejWMS.Application.Features.Inward.Queries
 @using GodrejWMS.Application.Features.StockMaster.Dtos
 @using GodrejWMS.Application.Features.StockMaster.Queries
-@using GodrejWMS.Application.Features.Seasons.Dtos
-@using GodrejWMS.Application.Features.Seasons.Queries
 @inject IMediator Mediator
 @inject IPermissionService PermissionService
 @inject NavigationManager NavManager
@@ -281,49 +279,21 @@ else
             <div class="audit-summary-meta" title="@CapacityBreakdown()">@FreeCapacityPercent().ToString("0.#")% of total capacity available</div>
             <div class="audit-progress" aria-hidden="true"><span style="@($"width: {FreeCapacityPercent():0.##}%")"></span></div>
         </div>
+        <PermissionAuthorize Permission="@PermissionKeys.Reports.Productivity">
+            @* A plain link: the analysis loads only when this is opened, so the dashboard stays quick. *@
+            <a class="audit-summary-card accent-indigo dashboard-card-link" href="/productivity-analysis">
+                <div class="audit-summary-top">
+                    <span class="audit-summary-icon"><i class="bi bi-graph-up-arrow" aria-hidden="true"></i></span>
+                    <span class="audit-summary-status">Productivity analysis</span>
+                </div>
+                <div class="audit-summary-value"><i class="bi bi-arrow-right-circle" aria-hidden="true"></i></div>
+                <div class="audit-summary-label">Turnaround time, user by user</div>
+                <div class="audit-summary-meta">Inward and outward, destinations and AOP codes</div>
+            </a>
+        </PermissionAuthorize>
     </div>
 
-    <div class="section-header">
-        <h2>Stock by Season</h2>
-        <div class="toolbar-group">
-            <select class="form-select filter-control" @bind="_seasonFilter">
-                <option value="">All seasons</option>
-                @foreach (var season in SeasonOptions())
-                {
-                    <option value="@season.Id">@season.DisplayName</option>
-                }
-            </select>
-            <span class="sync-chip"><span class="live-dot"></span> Live snapshot</span>
-        </div>
-    </div>
-    @if (DisplaySeasons.Count() == 0)
-    {
-        <div class="empty-state">No stock recorded yet.</div>
-    }
-    else
-    {
-        <div class="table-responsive data-panel">
-            <table class="table table-hover align-middle mb-0">
-                <thead>
-                    <tr>
-                        <th><button class="sort-button" @onclick='@(() => SortBy("season"))'>Season <i class='bi @SortIcon("season")'></i></button></th>
-                        <th class="text-end"><button class="sort-button" @onclick='@(() => SortBy("boxes"))'>Boxes in Stock <i class='bi @SortIcon("boxes")'></i></button></th>
-                        <th class="text-end"><button class="sort-button" @onclick='@(() => SortBy("materials"))'>Materials <i class='bi @SortIcon("materials")'></i></button></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var s in DisplaySeasons)
-                    {
-                        <tr>
-                            <td><span class="status-pill @SeasonClass(s.SeasonCode)">@s.SeasonName</span></td>
-                            <td class="text-end fw-semibold">@s.TotalQuantityBoxes.ToString("N0")</td>
-                            <td class="text-end">@s.MaterialCount</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    }
+    <StockAging Rows="_aging" />
 
     <div class="quick-actions">
         <a class="btn btn-outline-primary" href="inventory-master"><i class="bi bi-database-check"></i> View Current Inventory</a>
@@ -341,11 +311,7 @@ else
 @code {
     private bool _hasDashboardAccess;
     private StockSummaryDto? _summary;
-    private IReadOnlyList<SeasonDto> _seasons = [];
-    private int? _seasonFilter;
-    private string _sortBy = "season";
-    private bool _sortDescending;
-
+    private IReadOnlyList<StockAgingRowDto> _aging = [];
     private PickerPendingCountsDto _pickerCounts = new(0, 0);
 
     protected override async Task OnInitializedAsync()
@@ -369,54 +335,9 @@ else
             return;
         }
 
-        _seasons = await Mediator.Send(new GetSeasonsQuery());
+        _aging = await Mediator.Send(new GetDashboardStockAgingQuery());
         _summary = await Mediator.Send(new GetStockSummaryQuery());
     }
-
-    private IEnumerable<SeasonDto> SeasonOptions() =>
-        _seasons
-            .Where(s => s.IsActive)
-            .OrderBy(s => s.SortOrder)
-            .ThenBy(s => s.DisplayName);
-
-    private IEnumerable<SeasonBreakdownDto> DisplaySeasons
-    {
-        get
-        {
-            var query = (_summary?.BySeason ?? Array.Empty<SeasonBreakdownDto>()).AsEnumerable();
-
-            if (_seasonFilter.HasValue)
-            {
-                query = query.Where(s => s.SeasonId == _seasonFilter.Value);
-            }
-
-            return (_sortBy, _sortDescending) switch
-            {
-                ("boxes", false) => query.OrderBy(s => s.TotalQuantityBoxes),
-                ("boxes", true) => query.OrderByDescending(s => s.TotalQuantityBoxes),
-                ("materials", false) => query.OrderBy(s => s.MaterialCount),
-                ("materials", true) => query.OrderByDescending(s => s.MaterialCount),
-                (_, true) => query.OrderByDescending(s => s.SeasonId),
-                _ => query.OrderBy(s => s.SeasonId)
-            };
-        }
-    }
-
-    private void SortBy(string column)
-    {
-        if (_sortBy == column)
-        {
-            _sortDescending = !_sortDescending;
-        }
-        else
-        {
-            _sortBy = column;
-            _sortDescending = false;
-        }
-    }
-
-    private string SortIcon(string column) =>
-        _sortBy == column ? (_sortDescending ? "bi-sort-down-alt" : "bi-sort-up") : "bi-arrow-down-up";
 
     private int PendingConfirmationCount() =>
         _summary is null ? 0 : _summary.PendingPutawayTransactions + _summary.PendingPulloutTransactions;
@@ -438,7 +359,4 @@ else
 
     private string PutawayAccentClass() =>
         _summary?.PendingPutawayTransactions > 0 ? "accent-pending" : "accent-green";
-
-    private static string SeasonClass(string code) =>
-        code.ToLowerInvariant();
 }

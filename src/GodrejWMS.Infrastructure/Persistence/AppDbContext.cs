@@ -24,6 +24,7 @@ public class AppDbContext(
     public DbSet<Warehouse> Warehouses => Set<Warehouse>();
     public DbSet<UserWarehouse> UserWarehouses => Set<UserWarehouse>();
     public DbSet<BrandPickerAssignment> BrandPickerAssignments => Set<BrandPickerAssignment>();
+    public DbSet<ProductivitySettings> ProductivitySettings => Set<ProductivitySettings>();
     public DbSet<UserRegion> UserRegions => Set<UserRegion>();
 
     /// <summary>Superadmin and Platform Admin have organization-wide scope. Every other role

@@ -1,0 +1,71 @@
+@using System.Globalization
+@* A small inline-SVG pie (the content-security policy allows no chart library). Every slice is named with its value and share
+   in the legend, so nothing depends on colour or hovering alone. "Others" is always grey. *@
+@if (Total <= 0)
+{
+    <div class="empty-state pie-empty">@EmptyText</div>
+}
+else
+{
+    <div class="pie-chart">
+        <svg viewBox="0 0 100 100" role="img" aria-label="@AriaLabel">
+            @for (var i = 0; i < Slices.Count; i++)
+            {
+                var slice = Slices[i];
+                if (slice.Value <= 0) { continue; }
+                var tip = $"{slice.Name}: {Format(slice.Value)} ({Share(slice.Value)})";
+                if (slice.Value >= Total)
+                {
+                    <circle cx="50" cy="50" r="48" fill="@Color(slice, i)"><title>@tip</title></circle>
+                }
+                else
+                {
+                    <path d="@Path(i)" fill="@Color(slice, i)" stroke="#ffffff" stroke-width="0.9" stroke-linejoin="round"><title>@tip</title></path>
+                }
+            }
+        </svg>
+        <ul class="pie-legend">
+            @for (var i = 0; i < Slices.Count; i++)
+            {
+                var slice = Slices[i];
+                <li>
+                    <span class="pie-swatch" style="@($"background: {Color(slice, i)}")" aria-hidden="true"></span>
+                    <span class="pie-name" title="@slice.Name">@slice.Name</span>
+                    <span class="pie-value">@Format(slice.Value)</span>
+                    <span class="pie-share">@Share(slice.Value)</span>
+                </li>
+            }
+        </ul>
+    </div>
+}
+
+@code {
+    public sealed record Slice(string Name, double Value, string? Colour = null);
+
+    // Soft but clear colours in a fixed order (very pale ones looked washed out); a ninth category folds into "Others".
+    private static readonly string[] Palette = ["#5b9df5", "#ff9a5c", "#3cc99c", "#ffc533", "#f478ae", "#86cc5c", "#9d83ee", "#ff7070"];
+    private const string OthersColor = "#bfc4cf";
+
+    [Parameter, EditorRequired] public IReadOnlyList<Slice> Slices { get; set; } = [];
+    [Parameter] public Func<double, string> Format { get; set; } = v => v.ToString("N0");
+    [Parameter] public string EmptyText { get; set; } = "Nothing to show for this period.";
+    [Parameter] public string AriaLabel { get; set; } = "Pie chart";
+
+    private double Total => Slices.Where(s => s.Value > 0).Sum(s => s.Value);
+
+    private static string Color(Slice slice, int index) =>
+        slice.Colour ?? (slice.Name == GodrejWMS.Application.Features.Productivity.ProductivityPie.Others ? OthersColor : Palette[index % Palette.Length]);
+
+    private string Share(double value) => Total <= 0 ? "0%" : $"{value * 100 / Total:0.#}%";
+
+    private string Path(int index)
+    {
+        var before = Slices.Take(index).Where(s => s.Value > 0).Sum(s => s.Value);
+        var start = before / Total * 2 * Math.PI - Math.PI / 2;
+        var sweep = Slices[index].Value / Total * 2 * Math.PI;
+        var end = start + sweep;
+        string N(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+        return $"M50,50 L{N(50 + 48 * Math.Cos(start))},{N(50 + 48 * Math.Sin(start))} "
+            + $"A48,48 0 {(sweep > Math.PI ? 1 : 0)} 1 {N(50 + 48 * Math.Cos(end))},{N(50 + 48 * Math.Sin(end))} Z";
+    }
+}

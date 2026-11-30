@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 
 namespace GodrejWMS.Application.Features.StockMaster.Queries;
 
-/// <summary>Dashboard KPIs: capacity utilization, active materials, stock breakdown, and live operation signals.</summary>
+/// <summary>Dashboard KPIs: capacity utilization, active materials, and live operation signals.</summary>
 public sealed record GetStockSummaryQuery : IRequest<StockSummaryDto>;
 
 /// <summary>Bound from the "Capacity" config section.</summary>
@@ -126,17 +126,6 @@ public sealed class GetStockSummaryHandler(IApplicationDbContext db, IOptions<St
             .Distinct()
             .CountAsync(cancellationToken);
 
-        var bySeason = await db.StockBatches
-            .Where(b => b.QuantityBoxes > 0)
-            .GroupBy(b => new { b.Material.SeasonId, Code = b.Material.Season.Code, Name = b.Material.Season.DisplayName })
-            .Select(g => new SeasonBreakdownDto(
-                g.Key.SeasonId,
-                g.Key.Code,
-                g.Key.Name,
-                g.Sum(x => x.QuantityBoxes),
-                g.Select(x => x.MaterialId).Distinct().Count()))
-            .ToListAsync(cancellationToken);
-
         return new StockSummaryDto(
             totalRacks,
             totalPositions,
@@ -159,7 +148,6 @@ public sealed class GetStockSummaryHandler(IApplicationDbContext db, IOptions<St
             fullLocationCount,
             freeCapacityBoxes,
             lowStockLocationCount,
-            bySeason,
             emptyLocations.Count,
             emptyCapacityBoxes,
             defaultPalletCapacity,

@@ -1,0 +1,79 @@
+@using GodrejWMS.Application.Features.Productivity
+@* One destination / AOP Code pie with the full searchable table beside it; a row opens its materials. *@
+<div class="panel prod-panel">
+    <div class="panel-header">
+        <h2 class="h5 mb-0">@Title</h2>
+        <span class="text-muted small">@Data.TotalBoxes.ToString("N0") boxes</span>
+    </div>
+    <div class="prod-breakdown">
+        <PieChart Slices="PieSlices" AriaLabel="@Title" />
+        @if (Data.Slices.Count > 0)
+        {
+            <div>
+                <input class="form-control form-control-sm mb-2" placeholder="@($"Search {Label.ToLowerInvariant()}")" aria-label="@($"Search {Label}")"
+                       value="@_search" @oninput="e => _search = e.Value?.ToString() ?? string.Empty" />
+                <div class="table-responsive prod-scroll">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead><tr><th>@Label</th><th class="text-end">Boxes</th><th class="text-end">Share</th><th class="text-end">Orders</th><th class="text-end">Not completed</th></tr></thead>
+                        <tbody>
+                            @foreach (var s in Matching)
+                            {
+                                var open = _open == s.Name;
+                                <tr @key="s.Name">
+                                    <td>
+                                        <button type="button" class="btn btn-link p-0 text-start" aria-expanded="@open" @onclick="() => _open = open ? null : s.Name">
+                                            <i class="bi @(open ? "bi-chevron-down" : "bi-chevron-right")" aria-hidden="true"></i> @s.Name
+                                        </button>
+                                    </td>
+                                    <td class="text-end fw-semibold">@s.Boxes.ToString("N0")</td>
+                                    <td class="text-end">@s.Percent.ToString("0.#")%</td>
+                                    <td class="text-end">@s.Orders</td>
+                                    <td class="text-end">@s.PendingBoxes.ToString("N0")</td>
+                                </tr>
+                                @if (open)
+                                {
+                                    <tr class="prod-materials">
+                                        <td colspan="5">
+                                            <table class="table table-sm mb-0">
+                                                @foreach (var m in s.TopMaterials.Take(ShownMaterials))
+                                                {
+                                                    <tr><td>@m.MaterialNumber</td><td>@m.Description</td><td class="text-end">@m.Boxes.ToString("N0")</td></tr>
+                                                }
+                                            </table>
+                                            @if (s.TopMaterials.Count > ShownMaterials)
+                                            {
+                                                <div class="small text-muted">@(s.TopMaterials.Count - ShownMaterials) more material(s) - see the Excel export.</div>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+    </div>
+    @if (Note is not null)
+    {
+        <p class="small text-muted px-3 pb-2 mb-0">@Note</p>
+    }
+</div>
+
+@code {
+    private const int ShownMaterials = 25;
+
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public ProductivityBreakdownDto Data { get; set; } = null!;
+    [Parameter] public string? Note { get; set; }
+
+    private string _search = string.Empty;
+    private string? _open;
+
+    private IReadOnlyList<PieChart.Slice> PieSlices =>
+        ProductivityPie.Top(Data.Slices.Select(s => (s.Name, s.Boxes))).Select(s => new PieChart.Slice(s.Name, (double)s.Value)).ToList();
+
+    private IEnumerable<ProductivitySliceDto> Matching =>
+        Data.Slices.Where(s => _search.Length == 0 || s.Name.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase));
+}
