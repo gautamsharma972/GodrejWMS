@@ -7,23 +7,27 @@
 
 <PageTitle>Stock Reconciliation - Godrej WMS</PageTitle>
 
-<div class="page-shell report-page">
-    <div class="page-header">
-        <div>
-            <div class="eyebrow">Reports / Exceptions</div>
+<div class="page-shell report-page reconciliation-page">
+    <header class="reconciliation-header">
+        <div class="eyebrow">Reports / Exceptions</div>
+        <div class="reconciliation-title">
             <h1>Stock Reconciliation</h1>
-            <p class="page-kicker">Compares Current Inventory with the stock ledger and with what posted GRNs say should be on the shelf. Read-only: it lists every disagreement and what to do about it, and never changes stock.</p>
+            <span class="reconciliation-read-only"><i class="bi bi-lock" aria-hidden="true"></i> Read-only</span>
         </div>
-    </div>
+        <p class="page-kicker">Compare Current Inventory with the stock ledger and posted GRNs to find discrepancies.</p>
+    </header>
 
-    <section class="filter-bar" aria-label="Filters">
-        <div class="filter-grid">
-            <label class="filter-field filter-field-wide">
-                <span>Search</span>
-                <input type="search" class="form-control" placeholder="Material code, location, GRN or PICK number" autocomplete="off"
-                       @bind="_search" @bind:event="oninput" aria-label="Search by material code, location, GRN or PICK reference" />
-            </label>
-            <label class="filter-field">
+    <section class="reconciliation-panel" aria-label="Reconciliation report">
+        <div class="reconciliation-controls" role="group" aria-label="Reconciliation filters">
+            <div class="reconciliation-field">
+                <label for="reconciliation-search">Search</label>
+                <div class="reconciliation-search">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input id="reconciliation-search" type="search" class="form-control" placeholder="Material, location, GRN or PICK" autocomplete="off"
+                           @bind="_search" @bind:event="oninput" />
+                </div>
+            </div>
+            <label class="reconciliation-field">
                 <span>Warehouse</span>
                 <select class="form-select" @bind="_warehouseText">
                     <option value="">All assigned warehouses</option>
@@ -33,7 +37,7 @@
                     }
                 </select>
             </label>
-            <label class="filter-field">
+            <label class="reconciliation-field">
                 <span>Check</span>
                 <select class="form-select" @bind="_checkFilter">
                     <option value="">All checks</option>
@@ -43,54 +47,69 @@
                     }
                 </select>
             </label>
-            <label class="filter-field">
-                <span>Show</span>
+            <label class="reconciliation-field">
+                <span>Severity</span>
                 <select class="form-select" @bind="_severityFilter">
                     <option value="">All, including information</option>
-                    <option value="issues">Problems only (High and Medium)</option>
+                    <option value="issues">High and medium only</option>
                 </select>
             </label>
-            <button type="button" class="btn btn-primary filter-apply" @onclick="LoadAsync" disabled="@_loading">
+            <button type="button" class="btn btn-primary reconciliation-run" @onclick="LoadAsync" disabled="@_loading">
                 <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
                 <span>Run check</span>
             </button>
         </div>
-    </section>
+        @if (_error is not null)
+        {
+            <div class="alert alert-danger reconciliation-error" role="alert">@_error</div>
+        }
 
-    @if (_error is not null)
-    {
-        <div class="alert alert-danger" role="alert">@_error</div>
-    }
-
-    <div class="panel">
         @if (_loading)
         {
-            <div class="loading-panel"><div class="spinner-border spinner-border-sm" aria-hidden="true"></div> Checking...</div>
+            <div class="reconciliation-state" role="status"><div class="spinner-border spinner-border-sm" aria-hidden="true"></div> Checking stock...</div>
         }
         else if (_report is not null)
         {
             var rows = Filtered();
-            <p class="mb-3">
-                Checked <strong>@_report.BatchesChecked.ToString("N0")</strong> stock rows and <strong>@_report.GrnLinesChecked.ToString("N0")</strong> posted GRN lines
-                · <strong class="@(_report.Issues.Any(i => i.Severity != "Info") ? "text-danger" : "text-success")">@_report.Issues.Count(i => i.Severity != "Info")</strong> problem(s)
-                · @_report.Issues.Count(i => i.Severity == "Info") information
-            </p>
+            var problems = _report.Issues.Count(i => i.Severity != "Info");
+            <div class="reconciliation-summary">
+                <dl class="reconciliation-metrics" aria-label="Report totals">
+                    <div><dt>Stock rows checked</dt><dd class="status-pill neutral">@_report.BatchesChecked.ToString("N0")</dd></div>
+                    <div><dt>Posted GRN lines checked</dt><dd class="status-pill neutral">@_report.GrnLinesChecked.ToString("N0")</dd></div>
+                    <div><dt>Problems</dt><dd class="status-pill @(problems > 0 ? "warning" : "success")">@problems.ToString("N0")</dd></div>
+                    <div><dt>Informational findings</dt><dd class="status-pill info">@((_report.Issues.Count - problems).ToString("N0"))</dd></div>
+                </dl>
+                <span class="reconciliation-visible" role="status"><strong>@rows.Count.ToString("N0")</strong> shown</span>
+            </div>
             @if (rows.Count == 0)
             {
-                <div class="empty-state">
+                <div class="reconciliation-state reconciliation-empty">
                     <i class="bi bi-check2-circle" aria-hidden="true"></i>
-                    <strong>Everything reconciles</strong>
-                    <span>No difference found for the selected checks.</span>
+                    <div>
+                        <strong>@(_report.Issues.Count == 0 ? "Everything reconciles" : "No matching findings")</strong>
+                        @if (_report.Issues.Count > 0)
+                        {
+                            <span>Try a different search or filter.</span>
+                        }
+                    </div>
                 </div>
             }
             else
             {
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
+                <div class="table-responsive reconciliation-results" tabindex="0" role="region" aria-label="Reconciliation findings">
+                    <table class="table table-hover mb-0 reconciliation-table">
                         <thead>
                             <tr>
-                                <th>Severity</th><th>Check</th><th>Reference</th><th>Location</th><th>Material</th><th>PKM</th>
-                                <th class="text-end">Expected</th><th class="text-end">Actual</th><th class="text-end">Difference</th><th>What to do</th>
+                                <th scope="col">Severity</th>
+                                <th scope="col" class="reconciliation-check">Check</th>
+                                <th scope="col">Reference</th>
+                                <th scope="col">Location</th>
+                                <th scope="col">Material</th>
+                                <th scope="col">PKM</th>
+                                <th scope="col" class="text-end">Expected</th>
+                                <th scope="col" class="text-end">Actual</th>
+                                <th scope="col" class="text-end reconciliation-difference">Difference</th>
+                                <th scope="col" class="reconciliation-action">What to do</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -98,15 +117,15 @@
                             {
                                 <tr>
                                     <td><span class="status-pill @(issue.Severity == "High" ? "danger" : issue.Severity == "Medium" ? "warning" : "neutral")">@issue.Severity</span></td>
-                                    <td>@issue.Check</td>
+                                    <td class="reconciliation-check">@issue.Check</td>
                                     <td>@issue.Reference</td>
-                                    <td>@issue.Location</td>
+                                    <td class="reconciliation-location">@issue.Location</td>
                                     <td>@(issue.MaterialNumber?.ToString() ?? "-")</td>
                                     <td>@(issue.Pkm ?? "-")</td>
                                     <td class="text-end">@issue.Expected.ToString("N0")</td>
                                     <td class="text-end">@issue.Actual.ToString("N0")</td>
-                                    <td class="text-end"><strong>@issue.Difference.ToString("+#,##0;-#,##0;0")</strong></td>
-                                    <td>@issue.Detail</td>
+                                    <td class="text-end reconciliation-difference"><strong>@issue.Difference.ToString("+#,##0;-#,##0;0")</strong></td>
+                                    <td class="reconciliation-action">@issue.Detail</td>
                                 </tr>
                             }
                         </tbody>
@@ -114,7 +133,7 @@
                 </div>
             }
         }
-    </div>
+    </section>
 </div>
 
 @code {

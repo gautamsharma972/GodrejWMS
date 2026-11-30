@@ -5,6 +5,7 @@ import { useCallback, useState } from "react";
 import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { getInwardHistory, getPickerPulloutQueue, getPickerPutawayQueue, getPulloutQueue } from "../../api/endpoints";
 import { useAuth } from "../../auth/AuthContext";
+import { AdminHome } from "../../components/AdminHome";
 import { AppIcon } from "../../components/ui/AppIcon";
 import { FadeInUp } from "../../components/ui/FadeInUp";
 import { Pulse } from "../../components/ui/Skeleton";
@@ -50,7 +51,13 @@ const statTones: Record<StatTone, { background: string; border: string; accent: 
   danger: { background: "#fff1f2", border: "#fecdd3", accent: "#dc2626" },
 };
 
+/** Admins and head supervisors (Menu.ViewDashboard) land on the dashboard; everyone else keeps the task-based home below. */
 export default function HomeScreen() {
+  const { permissions } = useAuth();
+  return permissions.includes("Menu.ViewDashboard") ? <AdminHome /> : <WorkerHome />;
+}
+
+function WorkerHome() {
   const router = useRouter();
   const { user, permissions } = useAuth();
 
@@ -67,6 +74,8 @@ export default function HomeScreen() {
   const isPickerPulloutRole = permissions.includes("Pullout.Pick");
   const canCycleCount = permissions.includes("CycleCount.Perform");
   const canViewProductivity = permissions.includes("Reports.Productivity");
+  // Someone with reports access but no dashboard still gets a Reports shortcut.
+  const canReports = permissions.includes("Menu.ViewReports");
 
   const [counts, setCounts] = useState<Record<string, number | null>>({});
 
@@ -97,6 +106,15 @@ export default function HomeScreen() {
   ].filter(Boolean) as StatTile[];
 
   const actionTiles: ActionTile[] = [
+    canReports && {
+      key: "reports",
+      icon: "bar-chart-outline",
+      color: "#0d9488",
+      softColor: "#ccfbf1",
+      title: "Reports",
+      subtitle: "Inward, pullout, movement and stock reports",
+      route: "/reports",
+    },
     canPick && {
       key: "record-inward",
       icon: "download-outline",

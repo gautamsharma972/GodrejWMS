@@ -27,11 +27,11 @@ export const colors = {
   // Text
   textPrimary: "#0f172a",
   textSecondary: "#475569",
-  textMuted: "#94a3b8",
+  textMuted: "#64748b", // 4.8:1 on white (was #94a3b8, 2.6:1) - it carries real information such as hints and field labels
   textOnPrimary: "#ffffff",
   textOnDarkPrimary: "#f8fafc",
   textOnDarkSecondary: "#cbd5e1",
-  textOnDarkMuted: "#64748b",
+  textOnDarkMuted: "#94a3b8",
 
   // Semantic - soft tints (subtle contexts) ...
   success: "#16a34a",
@@ -50,10 +50,10 @@ export const colors = {
   neutralText: "#475569",
 
   // ... and bold/filled versions, white text on top - the new default for status chips.
-  successSolid: "#10b981",
-  warningSolid: "#f59e0b",
-  dangerSolid: "#ef4444",
-  infoSolid: "#0ea5e9",
+  successSolid: "#047857", // white text on the solid tones must reach 4.5:1 (AA)
+  warningSolid: "#b45309",
+  dangerSolid: "#dc2626",
+  infoSolid: "#0369a1",
   neutralSolid: "#64748b",
   onSolid: "#ffffff",
 } as const;

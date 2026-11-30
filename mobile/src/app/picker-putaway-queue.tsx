@@ -6,6 +6,7 @@ import { useAuth } from "../auth/AuthContext";
 import { Card } from "../components/ui/Card";
 import { AppIcon } from "../components/ui/AppIcon";
 import { EmptyState } from "../components/ui/EmptyState";
+import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { RefreshButton } from "../components/ui/RefreshButton";
 import { SkeletonList } from "../components/ui/Skeleton";
 import { Screen } from "../components/ui/Screen";
@@ -55,6 +56,7 @@ export default function PickerPutawayQueueScreen() {
   const [hasNextPage, setHasNextPage] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const pageRef = useRef(1);
 
@@ -65,10 +67,13 @@ export default function PickerPutawayQueueScreen() {
       if (refreshing) setIsRefreshing(true);
       else setIsLoading(true);
       try {
+        setError(null);
         const page = await getPickerPutawayQueue(token, { search: search.trim() || undefined, pageNumber: 1, pageSize: PAGE_SIZE });
         setItems(page.items);
         setTotalCount(page.totalCount);
         setHasNextPage(page.hasNextPage);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Could not load. Check your connection and try again.");
       } finally {
         if (refreshing) setIsRefreshing(false);
         else setIsLoading(false);
@@ -81,11 +86,14 @@ export default function PickerPutawayQueueScreen() {
     if (!token || isLoadingMore || !hasNextPage) return;
     setIsLoadingMore(true);
     try {
+      setError(null);
       const nextPage = pageRef.current + 1;
       const page = await getPickerPutawayQueue(token, { search: search.trim() || undefined, pageNumber: nextPage, pageSize: PAGE_SIZE });
       pageRef.current = nextPage;
       setItems((prev) => [...prev, ...page.items]);
       setHasNextPage(page.hasNextPage);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load. Check your connection and try again.");
     } finally {
       setIsLoadingMore(false);
     }
@@ -98,8 +106,14 @@ export default function PickerPutawayQueueScreen() {
   }, [search, token]);
 
   // Re-pull when returning from a GRN's detail screen, since a put-away placed there changes this list's counts.
+  // The search effect above already loads on first open; only reload when returning to the list (e.g. from a detail screen).
+  const firstFocus = useRef(true);
   useFocusEffect(
     useCallback(() => {
+      if (firstFocus.current) {
+        firstFocus.current = false;
+        return;
+      }
       load(true);
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [token]),
@@ -119,6 +133,7 @@ export default function PickerPutawayQueueScreen() {
       </View>
       <SearchField placeholder="Search reference, vehicle, LR, material" value={search} onChangeText={setSearch} />
 
+      {error ? <ErrorBanner message={error} onRetry={() => load(true)} /> : null}
       {isLoading ? (
         <SkeletonList />
       ) : (
@@ -148,7 +163,7 @@ export default function PickerPutawayQueueScreen() {
               <Text style={styles.meta}>{formatDateTime(item.createdAt)} · {item.lineCount} lines</Text>
             </Card>
           )}
-          ListEmptyComponent={<EmptyState icon="checkmark-circle-outline" title="Nothing waiting" subtitle="No GRN is waiting for put-away." />}
+          ListEmptyComponent={error ? null : <EmptyState icon="checkmark-circle-outline" title="Nothing waiting" subtitle="No GRN is waiting for put-away." />}
         />
       )}
     </Screen>

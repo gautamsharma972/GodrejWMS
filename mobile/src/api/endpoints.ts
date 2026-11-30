@@ -1,5 +1,6 @@
 import { apiDownload, apiRequest, apiUpload } from "./client";
 import type {
+  StockSummaryDto,
   AopLocationOptionDto,
   AssignInwardPutawayPkmRequest,
   ChangeInwardPutawayLocationRequest,
@@ -383,4 +384,27 @@ export function getProductivityOrders(
 
 export function getProductivityMaterials(token: string, filter: ProductivityFilter): Promise<ProductivityMaterialsDto> {
   return apiRequest<ProductivityMaterialsDto>("/api/productivity/materials", { token, query: { ...filter } });
+}
+
+// --- Admin / head supervisor: dashboard and reports (read-only) ---
+
+export function getDashboardSummary(token: string): Promise<StockSummaryDto> {
+  return apiRequest<StockSummaryDto>("/api/dashboard/summary", { token });
+}
+
+export function getReportWarehouses(token: string): Promise<WarehouseOption[]> {
+  return apiRequest<WarehouseOption[]>("/api/reports/warehouses", { token });
+}
+
+export type ReportQuery = Record<string, string | number | boolean | undefined>;
+
+/** One typed-loosely entry point for every report: the screen's report definition (reports/definitions.ts) knows the path
+ * and how to read the response, so each report does not need its own wrapper. */
+export function getReport<T>(token: string, path: string, query: ReportQuery): Promise<T> {
+  return apiRequest<T>(`/api/reports/${path}`, { token, query });
+}
+
+/** The same report as an Excel file (needs the Reports.Export permission on the server). */
+export function downloadReport(token: string, path: string, query: ReportQuery) {
+  return apiDownload(`/api/reports/${path}`, token, { ...query, export: true });
 }

@@ -1,10 +1,11 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import { FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { getInwardHistory } from "../api/endpoints";
 import { useAuth } from "../auth/AuthContext";
 import { Card } from "../components/ui/Card";
 import { EmptyState } from "../components/ui/EmptyState";
+import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { RefreshButton } from "../components/ui/RefreshButton";
 import { Screen } from "../components/ui/Screen";
 import { SkeletonList } from "../components/ui/Skeleton";
@@ -21,6 +22,7 @@ export default function InwardPutawayQueueScreen() {
   const [items, setItems] = useState<InwardHistoryDto[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(
     async (refreshing = false) => {
@@ -31,8 +33,11 @@ export default function InwardPutawayQueueScreen() {
         setIsLoading(true);
       }
       try {
+        setError(null);
         const page = await getInwardHistory(token, { search: search.trim() || undefined, pageSize: 50 });
         setItems(page.items);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Could not load. Check your connection and try again.");
       } finally {
         if (refreshing) {
           setIsRefreshing(false);
@@ -50,8 +55,14 @@ export default function InwardPutawayQueueScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, token]);
 
+  // The search effect above already loads on first open; only reload when returning to the list (e.g. from a detail screen).
+  const firstFocus = useRef(true);
   useFocusEffect(
     useCallback(() => {
+      if (firstFocus.current) {
+        firstFocus.current = false;
+        return;
+      }
       load(true);
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [token]),
@@ -69,6 +80,7 @@ export default function InwardPutawayQueueScreen() {
         <RefreshButton onPress={() => load(true)} refreshing={isRefreshing} />
       </View>
 
+      {error ? <ErrorBanner message={error} onRetry={() => load(true)} /> : null}
       {isLoading ? (
         <SkeletonList />
       ) : (
@@ -90,7 +102,7 @@ export default function InwardPutawayQueueScreen() {
               </Text>
             </Card>
           )}
-          ListEmptyComponent={<EmptyState icon="checkmark-circle-outline" title="No pending GRNs" subtitle="Every GRN's put-away is confirmed." />}
+          ListEmptyComponent={error ? null : <EmptyState icon="checkmark-circle-outline" title="No pending GRNs" subtitle="Every GRN's put-away is confirmed." />}
         />
       )}
     </Screen>

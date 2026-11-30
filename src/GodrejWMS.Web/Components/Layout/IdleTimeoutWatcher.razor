@@ -4,6 +4,7 @@
    user (MainLayout wraps it in an AuthorizeView), so there is nothing to sign out otherwise. *@
 @implements IAsyncDisposable
 @inject IJSRuntime JsRuntime
+@inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthStateProvider
 @inject Microsoft.Extensions.Options.IOptions<GodrejWMS.Web.Services.IdleSessionOptions> SessionOptions
 
 <form id="idle-logout-form" action="Account/Logout?idle=1" method="post" style="display:none" aria-hidden="true">
@@ -24,7 +25,12 @@
 
         _started = true;
         _selfReference = DotNetObjectReference.Create(this);
-        var timeoutMs = Math.Max(1, SessionOptions.Value.IdleTimeoutMinutes) * 60_000;
+        // A device the user chose to remember gets the longer window; the browser caps timers at about 24 days.
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var remembered = authState.User.HasClaim(c => c.Type == GodrejWMS.Web.Services.IdleSessionOptions.RememberedDeviceClaim);
+        var timeoutMs = remembered
+            ? (int)Math.Min(Math.Max(1, SessionOptions.Value.RememberDeviceDays) * 86_400_000L, int.MaxValue)
+            : Math.Max(1, SessionOptions.Value.IdleTimeoutMinutes) * 60_000;
         await JsRuntime.InvokeVoidAsync("godrejWms.startIdleTimer", timeoutMs, _selfReference);
     }
 

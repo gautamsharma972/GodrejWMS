@@ -37,6 +37,8 @@ function RootNavigator() {
         headerTintColor: colors.textPrimary,
         headerTitleStyle: { fontWeight: "800", fontSize: 17 },
         headerShadowVisible: false,
+        // iOS labels the back button with the previous route's name, which for Home is the group folder "(tabs)". Show just the arrow.
+        headerBackButtonDisplayMode: "minimal",
         contentStyle: { backgroundColor: colors.background },
         headerRight: () => <HeaderAccountButton />,
       }}
@@ -58,6 +60,8 @@ function RootNavigator() {
       <Stack.Screen name="consolidated-picklist/[key]" options={{ title: "Consolidated Pick-list" }} />
       <Stack.Screen name="cycle-count-queue" options={{ title: "Cycle Count" }} />
       <Stack.Screen name="cycle-count/[id]" options={{ title: "Cycle Count" }} />
+      <Stack.Screen name="reports/index" options={{ title: "Reports" }} />
+      <Stack.Screen name="reports/[key]" options={{ title: "Report" }} />
     </Stack>
   );
 }

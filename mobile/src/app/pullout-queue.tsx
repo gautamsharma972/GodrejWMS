@@ -1,11 +1,12 @@
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState, useRef } from "react";
 import { FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { getPickerPulloutQueue, getPulloutQueue } from "../api/endpoints";
 import { useAuth } from "../auth/AuthContext";
 import { IdTiles } from "../components/IdTiles";
 import { Card } from "../components/ui/Card";
 import { EmptyState } from "../components/ui/EmptyState";
+import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { RefreshButton } from "../components/ui/RefreshButton";
 import { SkeletonList } from "../components/ui/Skeleton";
 import { Screen } from "../components/ui/Screen";
@@ -42,6 +43,7 @@ export default function PulloutQueueScreen() {
   const [items, setItems] = useState<PulloutQueueItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(
     async (refreshing = false) => {
@@ -52,6 +54,7 @@ export default function PulloutQueueScreen() {
         setIsLoading(true);
       }
       try {
+        setError(null);
         const query = { search: search.trim() || undefined, pageSize: 50 };
         if (isPicker) {
           const page = await getPickerPulloutQueue(token, query);
@@ -74,6 +77,8 @@ export default function PulloutQueueScreen() {
             badge: { label: allocationStatusLabel(p.status), tone: allocationStatusTone(p.status) },
           })));
         }
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Could not load. Check your connection and try again.");
       } finally {
         if (refreshing) {
           setIsRefreshing(false);
@@ -91,8 +96,14 @@ export default function PulloutQueueScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, token]);
 
+  // The search effect above already loads on first open; only reload when returning to the list (e.g. from a detail screen).
+  const firstFocus = useRef(true);
   useFocusEffect(
     useCallback(() => {
+      if (firstFocus.current) {
+        firstFocus.current = false;
+        return;
+      }
       load(true);
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [token]),
@@ -110,6 +121,7 @@ export default function PulloutQueueScreen() {
         <RefreshButton onPress={() => load(true)} refreshing={isRefreshing} />
       </View>
 
+      {error ? <ErrorBanner message={error} onRetry={() => load(true)} /> : null}
       {isLoading ? (
         <SkeletonList />
       ) : (
@@ -129,7 +141,7 @@ export default function PulloutQueueScreen() {
               <Text style={styles.meta}>{item.summary}</Text>
             </Card>
           )}
-          ListEmptyComponent={<EmptyState icon="car-outline" title={isPicker ? "No pick-lists to confirm" : "No pending pullouts"} subtitle="New outward dispatches will show up here." />}
+          ListEmptyComponent={error ? null : <EmptyState icon="car-outline" title={isPicker ? "No pick-lists to confirm" : "No pending pullouts"} subtitle="New outward dispatches will show up here." />}
         />
       )}
     </Screen>

@@ -1,5 +1,6 @@
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
 import { useEffect, useRef, useState } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { AppIcon } from "./ui/AppIcon";
 import { Button } from "./ui/Button";
@@ -25,6 +26,7 @@ export function BarcodeScannerModal({ visible, title = "Scan location", onClose,
   const [permission, requestPermission] = useCameraPermissions();
   const [notRecognized, setNotRecognized] = useState<string | null>(null);
   const lockedRef = useRef(false);
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     if (visible) {
@@ -69,7 +71,7 @@ export function BarcodeScannerModal({ visible, title = "Scan location", onClose,
               onBarcodeScanned={handleScanned}
             />
             <View style={styles.overlay} pointerEvents="box-none">
-              <View style={styles.topBar}>
+              <View style={[styles.topBar, { paddingTop: Math.max(insets.top, 24) + spacing.md }]}>
                 <TouchableOpacity onPress={onClose} hitSlop={10} style={styles.closeButton}>
                   <AppIcon name="close" size={22} color={colors.textOnPrimary} />
                 </TouchableOpacity>
@@ -113,7 +115,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingTop: 56,
     paddingHorizontal: spacing.lg,
   },
   closeButton: {

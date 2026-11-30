@@ -1,0 +1,495 @@
+.cycle-batches {
+    container-type: inline-size;
+    min-width: 0;
+    border: 1px solid var(--wms-border);
+    border-radius: 8px;
+    background: var(--wms-surface);
+}
+
+.cycle-batches-toolbar,
+.cycle-batches-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.55rem 0.85rem;
+    padding: 0.65rem 0.85rem;
+}
+
+.cycle-batches-filters,
+.cycle-batches-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.cycle-batches-filters {
+    flex: 0 1 35rem;
+}
+
+.cycle-batches-search {
+    position: relative;
+    flex: 1 1 12rem;
+    min-width: 0;
+}
+
+.cycle-batches-search .bi {
+    position: absolute;
+    top: 50%;
+    inset-inline-start: 0.65rem;
+    translate: 0 -50%;
+    color: var(--wms-muted);
+    pointer-events: none;
+}
+
+.cycle-batches-search .form-control {
+    padding-inline-start: 2rem;
+}
+
+.cycle-batches-filters ::deep :is(.form-control, .input-group-text),
+.cycle-batches-filters .form-select {
+    min-height: 34px;
+    border-color: var(--wms-border);
+    background-color: var(--wms-surface-muted);
+    font-size: 0.875rem;
+}
+
+.cycle-batches-filters .form-select {
+    flex: 1 1 9rem;
+    width: auto;
+}
+
+.cycle-batches-filters ::deep .warehouse-select {
+    flex: 1 1 11rem;
+    min-width: 0;
+}
+
+.cycle-batches-filters ::deep .status-pill {
+    gap: 0.3rem;
+}
+
+.cycle-batches-scroll {
+    border-block: 1px solid var(--wms-border);
+}
+
+.cycle-batches-scroll:focus-visible {
+    outline: 2px solid var(--wms-primary);
+    outline-offset: -2px;
+}
+
+.cycle-batches-table {
+    min-width: 60rem;
+    font-size: 0.875rem;
+}
+
+.cycle-batches-table > :is(thead, tbody) > tr > :is(th, td) {
+    padding: 0.65rem 0.8rem;
+}
+
+.cycle-batches-table > thead > tr > th {
+    white-space: nowrap;
+}
+
+.cycle-batches-table > tbody > tr:last-child > td {
+    border-bottom: 0;
+}
+
+.cycle-batches-row:hover > td,
+.cycle-batches-row.is-expanded > td {
+    background: #f8fafc;
+}
+
+.cycle-batches-identity,
+.cycle-batches-warehouse-name {
+    overflow-wrap: anywhere;
+}
+
+.cycle-batches-meta {
+    color: #475569;
+    font-size: 0.8125rem;
+}
+
+.cycle-batches-identity .cycle-batches-meta {
+    margin-top: 0.2rem;
+}
+
+.cycle-batches-window,
+.cycle-batches-racks,
+.cycle-batches-progress-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.2rem 0.4rem;
+}
+
+.cycle-batches-window span,
+.cycle-batches-row > td > .status-pill {
+    white-space: nowrap;
+}
+
+.cycle-batches-racks {
+    margin-bottom: 0.2rem;
+}
+
+.cycle-batches-racks .status-pill,
+.cycle-batches-progress-heading .status-pill {
+    min-height: 0;
+    padding: 0.1rem 0.4rem;
+}
+
+.cycle-batches-progress {
+    min-width: 13rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.cycle-batches-progress-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    font-size: 0.8125rem;
+}
+
+.cycle-batches-progress .progress {
+    height: 0.35rem;
+    margin: 0.3rem 0;
+    background: #e2e8f0;
+}
+
+.cycle-batches-progress-meta {
+    font-size: 0.75rem;
+}
+
+.cycle-batches-progress-meta > span + span {
+    padding-inline-start: 0.4rem;
+    border-inline-start: 1px solid var(--wms-border);
+}
+
+.cycle-batches-expand-cell {
+    width: 1%;
+    text-align: end;
+}
+
+.cycle-batches-expand {
+    width: 32px;
+    min-height: 32px;
+    padding: 0;
+}
+
+.cycle-batches-expand[aria-expanded="true"] {
+    background: #dbeafe;
+}
+
+.cycle-batches-table > tbody > tr > .cycle-batches-detail {
+    background: var(--wms-surface-muted);
+}
+
+.cycle-batches-pagination {
+    margin-inline-start: auto;
+    color: #475569;
+    font-size: 0.8125rem;
+}
+
+.cycle-batches-pagination .btn {
+    min-height: 30px;
+}
+
+.cycle-batches-state {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.9rem 0.85rem;
+    border-top: 1px solid var(--wms-border);
+    color: #475569;
+}
+
+@container (max-width: 34rem) {
+    .cycle-batches-filters {
+        flex: 1 1 100%;
+    }
+}
+
+.cycle-batches-row {
+    cursor: pointer;
+}
+
+.cycle-batches-row:focus-within > td {
+    background: #eff6ff;
+}
+
+.batch-detail-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    grid-template-areas: "racks history" "actions history";
+    gap: 0.65rem;
+    align-items: start;
+}
+
+.batch-detail-panel {
+    min-width: 0;
+    border: 1px solid var(--wms-border);
+    border-radius: 8px;
+    background: var(--wms-surface);
+}
+
+.batch-detail-racks {
+    --batch-rack-columns: minmax(3.2rem, 0.85fr) minmax(4.4rem, 1fr) repeat(3, minmax(3.65rem, 0.75fr)) minmax(6rem, 2fr) 1rem;
+    grid-area: racks;
+}
+
+.batch-detail-history { grid-area: history; }
+.batch-detail-actions { grid-area: actions; padding: 0.75rem; }
+
+.batch-detail-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.3rem 0.6rem;
+    padding: 0.6rem 0.75rem;
+}
+
+.batch-detail-heading h3 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 750;
+}
+
+.batch-rack-columns,
+.batch-rack-row {
+    display: grid;
+    grid-template-columns: var(--batch-rack-columns);
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.45rem 0.75rem;
+    border-top: 1px solid var(--wms-border);
+}
+
+.batch-rack-columns {
+    background: var(--wms-surface-muted);
+    color: #475569;
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+.batch-rack-list,
+.batch-history-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.batch-rack-row {
+    width: 100%;
+    min-height: 44px;
+    border-inline: 0;
+    border-bottom: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--wms-ink);
+    text-align: start;
+    font: inherit;
+}
+
+.batch-rack-row:hover,
+.batch-rack-row[aria-pressed="true"] {
+    background: #eff6ff;
+}
+
+.batch-rack-row[aria-pressed="true"] {
+    box-shadow: inset 3px 0 0 var(--wms-primary);
+}
+
+.batch-rack-row:focus-visible,
+.batch-history-scroll:focus-visible {
+    outline: 2px solid var(--wms-primary);
+    outline-offset: -2px;
+}
+
+.batch-rack-code {
+    gap: 0.3rem;
+    justify-self: start;
+}
+
+.batch-rack-metric {
+    font-variant-numeric: tabular-nums;
+}
+
+.batch-rack-metric > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.batch-rack-submission {
+    display: grid;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 0.8125rem;
+}
+
+.batch-rack-chevron {
+    color: var(--wms-primary);
+}
+
+.batch-history-scroll {
+    max-height: 20rem;
+    overflow: auto;
+    border-top: 1px solid var(--wms-border);
+}
+
+.batch-history-list li,
+.batch-history-empty {
+    padding: 0.6rem 0.75rem;
+    overflow-wrap: anywhere;
+}
+
+.batch-history-empty {
+    margin: 0;
+    border-top: 1px solid var(--wms-border);
+    color: #475569;
+}
+
+.batch-history-list li + li {
+    border-top: 1px solid var(--wms-border);
+}
+
+.batch-history-event {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem;
+    margin-bottom: 0.2rem;
+}
+
+.batch-history-event .status-pill {
+    min-height: 0;
+    padding-block: 0.15rem;
+}
+
+@container (max-width: 72rem) {
+    .batch-detail-layout {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: "racks" "history" "actions";
+    }
+}
+
+@container (max-width: 62rem) {
+    .cycle-batches-scroll {
+        overflow: visible;
+    }
+
+    .cycle-batches-table,
+    .cycle-batches-table > tbody {
+        display: block;
+        min-width: 0;
+    }
+
+    .cycle-batches-table > thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        clip-path: inset(50%);
+        overflow: hidden;
+    }
+
+    .cycle-batches-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto;
+        grid-template-areas:
+            "identity status expand"
+            "warehouse warehouse warehouse"
+            "window window window"
+            "racks racks racks"
+            "progress progress progress";
+        align-items: center;
+        gap: 0.45rem 0.55rem;
+        padding: 0.75rem;
+        border-bottom: 1px solid var(--wms-border);
+    }
+
+    .cycle-batches-row.is-expanded,
+    .cycle-batches-row:hover {
+        background: var(--wms-surface-muted);
+    }
+
+    .cycle-batches-table > tbody > .cycle-batches-row > td {
+        min-width: 0;
+        padding: 0;
+        border: 0;
+        background: transparent;
+    }
+
+    .cycle-batches-identity { grid-area: identity; }
+    .cycle-batches-warehouse { grid-area: warehouse; }
+    .cycle-batches-window-cell { grid-area: window; }
+    .cycle-batches-racks-cell { grid-area: racks; }
+    .cycle-batches-progress { grid-area: progress; }
+    .cycle-batches-status-cell { grid-area: status; }
+    .cycle-batches-expand-cell { grid-area: expand; width: auto; }
+
+    .cycle-batches-expand {
+        width: 44px;
+        min-height: 44px;
+    }
+
+    .cycle-batches-row > td > .status-pill {
+        white-space: normal;
+    }
+
+    .cycle-batches-detail-row,
+    .cycle-batches-detail-row > td {
+        display: block;
+    }
+}
+
+@container (max-width: 42rem) {
+    .batch-rack-columns {
+        display: none;
+    }
+
+    .batch-rack-row {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+        grid-template-areas:
+            "rack status status chevron"
+            "cards complete pending pending";
+        gap: 0.35rem 0.55rem;
+        padding-block: 0.55rem;
+    }
+
+    .batch-rack-code { grid-area: rack; }
+    .batch-rack-status { grid-area: status; }
+    .batch-rack-chevron { grid-area: chevron; }
+    .batch-rack-total { grid-area: cards; }
+    .batch-rack-completed { grid-area: complete; }
+    .batch-rack-pending { grid-area: pending; }
+
+    .batch-rack-metric > span {
+        position: static;
+        display: block;
+        width: auto;
+        height: auto;
+        clip-path: none;
+        overflow: visible;
+        color: #475569;
+        font-size: 0.75rem;
+        white-space: normal;
+    }
+
+    .batch-rack-submission {
+        grid-column: 1 / -1;
+    }
+
+    .batch-rack-unsubmitted {
+        display: none;
+    }
+
+    .batch-detail-panel .btn {
+        min-height: 44px;
+    }
+}

@@ -1,6 +1,6 @@
 import Constants from "expo-constants";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useAuth } from "../../auth/AuthContext";
 import { AppIcon } from "../../components/ui/AppIcon";
 import { Button } from "../../components/ui/Button";
@@ -35,7 +35,9 @@ export default function AccountScreen() {
             hitSlop={8}
             onPress={() => {
               lightTap();
-              router.push(back as never);
+              // Pop back to where the user came from; pushing it would stack a second copy and break Android/iOS back.
+              if (router.canGoBack()) router.back();
+              else router.replace(back as never);
             }}
           >
             <AppIcon name="arrow-back" size={20} color={colors.textPrimary} />
@@ -70,10 +72,12 @@ export default function AccountScreen() {
       <Button
         title="Sign out"
         variant="danger"
-        onPress={() => {
-          lightTap();
-          logout();
-        }}
+        onPress={() =>
+          Alert.alert("Sign out?", "You will need to sign in again to continue.", [
+            { text: "Cancel", style: "cancel" },
+            { text: "Sign out", style: "destructive", onPress: () => logout() },
+          ])
+        }
         style={styles.signOut}
       />
     </Screen>

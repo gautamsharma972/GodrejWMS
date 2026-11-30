@@ -58,6 +58,23 @@ builder.Services.ConfigureApplicationCookie(options =>
 {
     options.ExpireTimeSpan = idleTimeout;
     options.SlidingExpiration = true;
+    // "Remember this device" logins get their own, longer sliding window (the cookie renews inside the same
+    // window it was issued with) and a claim the idle watcher uses to skip the short inactivity logout.
+    var rememberDeviceFor = TimeSpan.FromDays(Math.Max(1, idleSessionOptions.RememberDeviceDays));
+    options.Events.OnSigningIn = context =>
+    {
+        if (context.Properties.IsPersistent)
+        {
+            context.Properties.ExpiresUtc = DateTimeOffset.UtcNow.Add(rememberDeviceFor);
+            if (context.Principal?.Identity is System.Security.Claims.ClaimsIdentity identity
+                && !identity.HasClaim(c => c.Type == IdleSessionOptions.RememberedDeviceClaim))
+            {
+                identity.AddClaim(new System.Security.Claims.Claim(IdleSessionOptions.RememberedDeviceClaim, "1"));
+            }
+        }
+
+        return Task.CompletedTask;
+    };
     options.Cookie.HttpOnly = true;
     options.Cookie.SameSite = SameSiteMode.Lax;
     // Behind the TLS-terminating proxy the forwarded-proto header makes requests HTTPS, so Always is safe there;

@@ -26,10 +26,10 @@ export function FullScreenModal({ visible, title, onClose, children }: Props) {
       {/* "padding" on both platforms: Android's "height" mode left the sheet squeezed after the keyboard closed (footer floating
           mid-screen and jumping between two positions while a field was focused). */}
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
-        <View style={[styles.container, { paddingBottom: spacing.lg + insets.bottom }]}>
+        <View style={[styles.container, { paddingTop: Math.max(insets.top, 24) + spacing.md, paddingBottom: spacing.lg + insets.bottom }]}>
           <View style={styles.header}>
             <Text style={styles.title}>{title}</Text>
-            <TouchableOpacity onPress={onClose} hitSlop={10}>
+            <TouchableOpacity onPress={onClose} hitSlop={14} accessibilityRole="button" accessibilityLabel={`Close ${title}`}>
               <Text style={styles.close}>Close</Text>
             </TouchableOpacity>
           </View>
@@ -42,7 +42,7 @@ export function FullScreenModal({ visible, title, onClose, children }: Props) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  container: { flex: 1, backgroundColor: colors.surface, paddingTop: 56, paddingHorizontal: spacing.lg },
+  container: { flex: 1, backgroundColor: colors.surface, paddingHorizontal: spacing.lg },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: spacing.md },
   title: { ...typography.title, color: colors.textPrimary },
   close: { color: colors.primary, fontWeight: "700" },

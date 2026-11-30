@@ -1,4 +1,5 @@
 import { Tabs } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppIcon } from "../../components/ui/AppIcon";
 import { colors } from "../../theme";
 
@@ -6,6 +7,7 @@ import { colors } from "../../theme";
  * screens, entry forms) is pushed on top of this as a plain stack screen from the root layout, so
  * the tab bar naturally disappears once the user drills in. */
 export default function TabsLayout() {
+  const insets = useSafeAreaInsets();
   return (
     <Tabs
       screenOptions={{
@@ -16,11 +18,13 @@ export default function TabsLayout() {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
           borderTopWidth: 1,
-          height: 64,
-          paddingBottom: 9,
+          // Grows with the bottom inset (iPhone home indicator, Android 3-button nav) instead of a fixed 64 that sat on top of it.
+          height: 56 + Math.max(insets.bottom, 8),
+          paddingBottom: Math.max(insets.bottom, 8),
           paddingTop: 7,
         },
-        tabBarLabelStyle: { fontSize: 11, fontWeight: "700" },
+        tabBarLabelStyle: { fontSize: 12, fontWeight: "700" },
+        tabBarAllowFontScaling: false,
       }}
     >
       <Tabs.Screen

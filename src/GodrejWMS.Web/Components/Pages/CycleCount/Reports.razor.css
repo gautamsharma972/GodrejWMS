@@ -1,0 +1,336 @@
+.cycle-report-page {
+    container: cycle-report / inline-size;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.8rem;
+}
+
+.cycle-report-page .page-header {
+    margin-bottom: 0.25rem;
+}
+
+.cycle-report-actions,
+.cycle-report-types {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.cycle-report-types,
+.cycle-report-filters,
+.cycle-report-results {
+    border: 1px solid var(--wms-border);
+    border-radius: 8px;
+    background: var(--wms-surface);
+}
+
+.cycle-report-types {
+    padding: 0.4rem;
+}
+
+.cycle-report-type {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.5rem 0.7rem;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: #475569;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 700;
+    text-align: start;
+}
+
+.cycle-report-type:hover {
+    background: var(--wms-surface-muted);
+}
+
+.cycle-report-type[aria-pressed="true"] {
+    border-color: #bfdbfe;
+    background: #eff6ff;
+    color: #1e40af;
+}
+
+.cycle-report-type:focus-visible {
+    outline: 2px solid var(--wms-primary);
+    outline-offset: 2px;
+}
+
+.cycle-report-filters {
+    padding: 0.7rem 0.85rem;
+}
+
+.cycle-report-filters h2,
+.cycle-report-results-heading h2 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 750;
+}
+
+.cycle-report-filter-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    align-items: end;
+    gap: 0.55rem;
+    margin-top: 0.55rem;
+}
+
+.cycle-report-filter-grid .filter-field {
+    display: grid;
+    gap: 0.2rem;
+    min-width: 0;
+    color: #475569;
+    font-size: 0.8125rem;
+    font-weight: 650;
+}
+
+.cycle-report-reference ::deep .input-group {
+    flex-wrap: nowrap;
+    min-width: 0;
+    max-width: none;
+}
+
+.cycle-report-filter-grid ::deep .form-control,
+.cycle-report-filter-grid :is(.form-select, .btn) {
+    min-width: 0;
+    min-height: 40px;
+}
+
+.cycle-report-reference ::deep .input-group-text {
+    padding-inline: 0.6rem;
+}
+
+.cycle-report-apply {
+    grid-column: -2 / -1;
+    justify-self: end;
+    white-space: nowrap;
+}
+
+.cycle-report-results-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.7rem 0.85rem;
+}
+
+.cycle-report-state,
+.cycle-report-footnote {
+    margin: 0;
+    padding: 0.75rem 0.85rem;
+    border-top: 1px solid var(--wms-border);
+    color: #475569;
+    font-size: 0.875rem;
+}
+
+.cycle-report-state .bi,
+.cycle-report-state .spinner-border {
+    margin-inline-end: 0.25rem;
+}
+
+.cycle-report-table {
+    width: 100%;
+    font-size: 0.875rem;
+}
+
+.cycle-report-table :is(th, td) {
+    padding: 0.65rem 0.7rem;
+    border-top: 1px solid var(--wms-border);
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+
+.cycle-report-table th {
+    background: var(--wms-surface-muted);
+    color: #475569;
+    font-size: 0.8125rem;
+    font-weight: 750;
+}
+
+.cycle-report-table tbody tr:where(:nth-child(even)) {
+    background: var(--wms-surface-muted);
+}
+
+.cycle-report-fields {
+    display: grid;
+    gap: 0.24rem;
+    margin: 0;
+}
+
+.cycle-report-field {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.08rem 0.4rem;
+}
+
+.cycle-report-field dt {
+    color: #475569;
+    font-size: 0.75rem;
+    font-weight: 650;
+}
+
+.cycle-report-field dd {
+    min-width: 0;
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.cycle-report-missing {
+    color: #475569;
+}
+
+.cycle-report-mobile-caption {
+    display: none;
+}
+
+.cycle-report-rack-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem;
+}
+
+.cycle-report-rack-list .status-pill {
+    min-height: 0;
+    padding: 0.1rem 0.35rem;
+}
+
+.cycle-report-count {
+    justify-content: center;
+    min-width: 2.2em;
+    min-height: 0;
+    padding: 0.1rem 0.45rem;
+}
+
+.cycle-report-submitted-at {
+    margin-top: 0.2rem;
+    color: #475569;
+    font-size: 0.8125rem;
+}
+
+.cycle-report-progress {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.cycle-report-progress progress {
+    width: clamp(2.5rem, 5vw, 5.5rem);
+    height: 0.55rem;
+    accent-color: #2563eb;
+}
+
+@media screen {
+    @container cycle-report (max-width: 55rem) {
+        .cycle-report-table,
+        .cycle-report-table tbody {
+            display: block;
+        }
+
+        .cycle-report-table thead {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            clip-path: inset(50%);
+            overflow: hidden;
+        }
+
+        .cycle-report-table tbody {
+            display: grid;
+            gap: 0.55rem;
+            padding: 0 0.65rem 0.65rem;
+        }
+
+        .cycle-report-table tbody tr {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            border: 1px solid var(--wms-border);
+            border-radius: 7px;
+            background: var(--wms-surface);
+        }
+
+        .cycle-report-table td {
+            min-width: 0;
+            padding: 0.55rem 0.65rem;
+            border: 0;
+        }
+
+        .cycle-report-table td:first-child {
+            grid-column: 1 / -1;
+            border-radius: 6px 6px 0 0;
+            background: var(--wms-surface-muted);
+        }
+
+        .cycle-report-mobile-caption {
+            display: block;
+            margin-bottom: 0.2rem;
+            color: #475569;
+            font-size: 0.75rem;
+            font-weight: 750;
+        }
+    }
+
+    @container cycle-report (max-width: 34rem) {
+        .cycle-report-types {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .cycle-report-filter-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .cycle-report-filter-grid :is(.cycle-report-reference, .filter-field:has(select)) {
+            grid-column: 1 / -1;
+        }
+
+        .cycle-report-page .btn,
+        .cycle-report-type,
+        .cycle-report-filter-grid ::deep .form-control,
+        .cycle-report-filter-grid .form-select {
+            min-height: 44px;
+        }
+
+        .cycle-report-filter-grid ::deep .form-control,
+        .cycle-report-filter-grid .form-select {
+            font-size: 1rem;
+        }
+    }
+
+    @container cycle-report (max-width: 26rem) {
+        .cycle-report-table tbody tr {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .cycle-report-table td + td {
+            border-top: 1px solid var(--wms-border);
+        }
+    }
+}
+
+@media print {
+    .cycle-report-actions,
+    .cycle-report-types,
+    .cycle-report-filters,
+    .cycle-report-progress progress {
+        display: none;
+    }
+
+    .cycle-report-results {
+        border: 0;
+    }
+
+    .cycle-report-table {
+        font-size: 8pt;
+    }
+
+    .cycle-report-table :is(th, td) {
+        padding: 0.25rem;
+    }
+
+    .cycle-report-table tr {
+        break-inside: avoid;
+    }
+}

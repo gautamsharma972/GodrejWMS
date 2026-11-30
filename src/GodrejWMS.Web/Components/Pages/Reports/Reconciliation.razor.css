@@ -1,0 +1,231 @@
+.reconciliation-page {
+    min-width: 0;
+    gap: 0.9rem;
+}
+
+.reconciliation-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.75rem;
+}
+
+.reconciliation-read-only {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.2rem 0.55rem;
+    border: 1px solid var(--wms-border);
+    border-radius: 999px;
+    background: var(--wms-surface);
+    color: #475569;
+    font-size: 0.75rem;
+    font-weight: 650;
+}
+
+.reconciliation-panel {
+    container-type: inline-size;
+    min-width: 0;
+    border: 1px solid var(--wms-border);
+    border-radius: 8px;
+    background: var(--wms-surface);
+}
+
+.reconciliation-controls {
+    display: grid;
+    grid-template-columns: minmax(13rem, 1.25fr) minmax(12rem, 1fr) minmax(11rem, 1fr) minmax(11rem, 1fr) auto;
+    align-items: end;
+    gap: 0.65rem;
+    padding: 0.75rem 0.85rem;
+}
+
+.reconciliation-field {
+    display: grid;
+    gap: 0.25rem;
+    min-width: 0;
+    color: #475569;
+    font-size: 0.8125rem;
+    font-weight: 650;
+}
+
+.reconciliation-field :is(.form-control, .form-select) {
+    min-height: 2.25rem;
+    border-color: var(--wms-border);
+    background-color: var(--wms-surface-muted);
+    font-size: 0.875rem;
+    font-weight: 400;
+    text-overflow: ellipsis;
+}
+
+.reconciliation-field :is(.form-control, .form-select):focus {
+    border-color: var(--wms-primary);
+    box-shadow: 0 0 0 2px rgb(37 99 235 / 16%);
+}
+
+.reconciliation-search {
+    position: relative;
+}
+
+.reconciliation-search .bi {
+    position: absolute;
+    inset-inline-start: 0.65rem;
+    top: 50%;
+    translate: 0 -50%;
+    color: var(--wms-muted);
+    pointer-events: none;
+}
+
+.reconciliation-search .form-control {
+    padding-inline-start: 2rem;
+}
+
+.reconciliation-run {
+    min-height: 2.25rem;
+    white-space: nowrap;
+}
+
+.reconciliation-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.45rem 1rem;
+    padding: 0.65rem 0.85rem;
+    border-top: 1px solid var(--wms-border);
+    font-size: 0.8125rem;
+}
+
+.reconciliation-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem 1.15rem;
+    margin: 0;
+}
+
+.reconciliation-metrics > div {
+    display: flex;
+    align-items: baseline;
+    gap: 0.35rem;
+}
+
+.reconciliation-metrics dt {
+    color: #475569;
+    font-weight: 500;
+}
+
+.reconciliation-metrics dd {
+    margin: 0;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+}
+
+.reconciliation-metrics .status-pill {
+    min-height: 0;
+    padding: 0.05rem 0.45rem;
+}
+
+.reconciliation-visible {
+    color: #475569;
+    white-space: nowrap;
+}
+
+.reconciliation-visible strong {
+    color: var(--wms-ink);
+    font-variant-numeric: tabular-nums;
+}
+
+.reconciliation-results {
+    border-radius: 0 0 8px 8px;
+}
+
+.reconciliation-results:focus-visible {
+    outline: 2px solid var(--wms-primary);
+    outline-offset: -2px;
+}
+
+.reconciliation-panel .reconciliation-table {
+    min-width: 57rem;
+    font-size: 0.875rem;
+}
+
+.reconciliation-table :is(th, td) {
+    padding: 0.62rem 0.7rem;
+}
+
+.reconciliation-table tbody td {
+    min-width: 0;
+}
+
+.reconciliation-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.reconciliation-table .reconciliation-check {
+    min-width: 10rem;
+    font-weight: 650;
+}
+
+.reconciliation-location {
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.reconciliation-table .reconciliation-difference {
+    background: #f1f5f9;
+}
+
+.reconciliation-table .reconciliation-action {
+    min-width: 14rem;
+    max-width: none;
+}
+
+.reconciliation-table td.reconciliation-action {
+    color: #334155;
+}
+
+.reconciliation-state {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 1rem 0.85rem;
+    border-top: 1px solid var(--wms-border);
+    color: var(--wms-muted);
+}
+
+.reconciliation-empty .bi {
+    color: var(--wms-primary);
+    font-size: 1.2rem;
+}
+
+.reconciliation-empty strong,
+.reconciliation-empty span {
+    display: block;
+}
+
+.reconciliation-empty strong {
+    color: var(--wms-ink);
+}
+
+.reconciliation-error {
+    margin: 0 0.85rem 0.75rem;
+}
+
+@container (max-width: 60rem) {
+    .reconciliation-controls {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .reconciliation-run {
+        justify-self: start;
+    }
+}
+
+@container (max-width: 24rem) {
+    .reconciliation-controls {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .reconciliation-run {
+        justify-self: stretch;
+    }
+}

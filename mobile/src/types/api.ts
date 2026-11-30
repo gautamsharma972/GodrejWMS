@@ -815,3 +815,42 @@ export interface ProductivityMaterialsDto {
   aopOutward: ProductivityBreakdownDto;
   unsavedInwardBoxes: number;
 }
+
+// --- Admin / head supervisor: dashboard and reports ---
+
+export interface SeasonBreakdownDto {
+  seasonId: number;
+  seasonCode: string;
+  seasonName: string;
+  totalQuantityBoxes: number;
+  materialCount: number;
+}
+
+/** GET /api/dashboard/summary - the web Warehouse Dashboard's stock summary. */
+export interface StockSummaryDto {
+  totalRacks: number;
+  totalPalletPositions: number;
+  occupiedPalletPositions: number;
+  occupancyPercent: number;
+  totalCapacityBoxes: number;
+  freeCapacityBoxes: number;
+  fullLocationCount: number;
+  lowStockLocationCount: number;
+  emptyLocationCount: number;
+  totalStockBoxes: number;
+  totalActiveMaterials: number;
+  pendingPutawayTransactions: number;
+  pendingPulloutTransactions: number;
+  pendingPutawayBoxes: number;
+  reservedLocationCount: number;
+  exceptionLineCount: number;
+  todayInwardTransactions: number;
+  todayInwardBoxes: number;
+  todayConfirmedBoxes: number;
+  todayPulloutTransactions: number;
+  todayPickedBoxes: number;
+  todayPulloutBoxes: number;
+  virtualLocationsInUse: number;
+  virtualStockBoxes: number;
+  bySeason: SeasonBreakdownDto[];
+}

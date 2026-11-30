@@ -1,7 +1,7 @@
 import * as DocumentPicker from "expo-document-picker";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, KeyboardAvoidingView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { ApiError } from "../api/client";
 import { getCycleCountFreeze, getSampleTemplate, importInwardWorkbook, submitInwardWithoutPkm } from "../api/endpoints";
 import { useAuth } from "../auth/AuthContext";
@@ -170,7 +170,7 @@ export default function InwardEntryScreen() {
   };
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <KeyboardAvoidingView style={styles.flex} behavior="padding">
       <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.introRow}>
           <View>
@@ -204,7 +204,13 @@ export default function InwardEntryScreen() {
             <View style={styles.lineHeader}>
               <Text style={styles.lineIndex}>LINE {index + 1}</Text>
               {lines.length > 1 && (
-                <TouchableOpacity style={styles.removeButton} onPress={() => removeLine(line.key)}>
+                <TouchableOpacity
+                  style={styles.removeButton}
+                  onPress={() => removeLine(line.key)}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove line ${index + 1}`}
+                >
                   <AppIcon name="trash-outline" size={15} color={colors.danger} />
                 </TouchableOpacity>
               )}
@@ -306,7 +312,7 @@ const styles = StyleSheet.create({
   lineCard: { marginBottom: spacing.sm, padding: spacing.md, shadowOpacity: 0 },
   lineHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: spacing.sm },
   lineIndex: { ...typography.label, color: colors.textMuted },
-  removeButton: { width: 30, height: 30, borderRadius: 10, backgroundColor: colors.dangerSoft, alignItems: "center", justifyContent: "center" },
+  removeButton: { width: 44, height: 44, borderRadius: 10, backgroundColor: colors.dangerSoft, alignItems: "center", justifyContent: "center" },
   materialButton: { borderWidth: 1.5, borderColor: colors.border, borderRadius: radius.sm, padding: spacing.md, marginBottom: spacing.sm, backgroundColor: colors.surfaceAlt },
   materialButtonText: { fontSize: 14, color: colors.textPrimary },
   materialButtonPlaceholder: { fontSize: 14, color: colors.textMuted },

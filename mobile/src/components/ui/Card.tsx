@@ -28,6 +28,7 @@ export function Card({ children, onPress, style, disabled }: Props) {
           onPressOut={pressOut}
           disabled={disabled}
           activeOpacity={0.7}
+          accessibilityRole="button"
         >
           {children}
         </TouchableOpacity>

@@ -27,6 +27,16 @@ public static class ApiExceptionMapping
         {
             return Results.Json(new { message = ex.Message }, statusCode: StatusCodes.Status403Forbidden);
         }
+        catch (UnauthorizedAccessException ex)
+        {
+            // Report handlers throw this when the user lacks the permission or is not assigned to the warehouse asked about.
+            return Results.Json(new { message = ex.Message }, statusCode: StatusCodes.Status403Forbidden);
+        }
+        catch (ArgumentException ex)
+        {
+            // Report handlers reject bad filters / paging with this.
+            return Results.BadRequest(new { message = ex.Message });
+        }
         catch (DbUpdateException)
         {
             // Another user changed the same stock or location at the same moment (concurrency token / unique key).

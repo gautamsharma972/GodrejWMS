@@ -28,18 +28,22 @@
     {
         <div class="alert alert-success" role="status">@_message</div>
     }
-    @if (_error is not null)
+    @if (_error is not null && _action is not "drop")
     {
         <div class="alert alert-danger" role="alert">@_error</div>
     }
 
-    <section class="panel" aria-labelledby="batches-heading">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-            <h2 id="batches-heading" class="panel-title mb-0">Batches</h2>
-            <div class="toolbar-group">
+    <section class="cycle-batches" aria-labelledby="batches-heading">
+        <div class="cycle-batches-toolbar">
+            <h2 id="batches-heading">Batches</h2>
+            <div class="cycle-batches-filters" role="group" aria-label="Batch filters">
                 <WarehouseSelect WarehouseId="_warehouseId" WarehouseIdChanged="OnWarehouseChanged" Placeholder="All warehouses" AllowClear="true" />
-                <input class="form-control" style="min-width:14rem" placeholder="Batch number or rack" @bind="_search" @bind:event="oninput" @onkeyup="OnSearchKeyUp" />
-                <select class="form-select filter-control" @bind="_statusText" @bind:after="ReloadAsync">
+                <div class="cycle-batches-search">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input class="form-control" aria-label="Search by batch number or rack" placeholder="Batch number or rack"
+                           @bind="_search" @bind:event="oninput" @onkeyup="OnSearchKeyUp" />
+                </div>
+                <select class="form-select" aria-label="Batch status" @bind="_statusText" @bind:after="ReloadAsync">
                     <option value="">All statuses</option>
                     @foreach (var status in Enum.GetValues<CycleCountBatchStatus>())
                     {
@@ -51,46 +55,84 @@
 
         @if (_page is null)
         {
-            <div class="loading-panel"><div class="spinner-border spinner-border-sm" aria-hidden="true"></div> Loading...</div>
+            <div class="cycle-batches-state" role="status">
+                <div class="spinner-border spinner-border-sm" aria-hidden="true"></div> Loading batches...
+            </div>
         }
         else if (_page.Items.Count == 0)
         {
-            <div class="empty-state"><i class="bi bi-clipboard2-check" aria-hidden="true"></i><strong>No cycle counts</strong></div>
+            <div class="cycle-batches-state" role="status">
+                <i class="bi bi-clipboard2-check" aria-hidden="true"></i> No cycle counts match the current filters.
+            </div>
         }
         else
         {
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead>
-                        <tr><th>Batch</th><th>Warehouse</th><th>Window</th><th>Racks</th><th style="min-width:14rem">Progress</th><th>Status</th><th></th></tr>
+            <div class="table-responsive cycle-batches-scroll" tabindex="0" role="region" aria-label="Cycle count batch results">
+                <table class="table align-middle mb-0 cycle-batches-table" role="table">
+                    <thead role="rowgroup">
+                        <tr role="row">
+                            <th role="columnheader" scope="col">Batch</th>
+                            <th role="columnheader" scope="col">Warehouse</th>
+                            <th role="columnheader" scope="col">Window</th>
+                            <th role="columnheader" scope="col">Racks</th>
+                            <th role="columnheader" scope="col">Progress</th>
+                            <th role="columnheader" scope="col">Status</th>
+                            <th role="columnheader" scope="col"><span class="visually-hidden">Details</span></th>
+                        </tr>
                     </thead>
-                    <tbody>
+                    <tbody role="rowgroup">
                         @foreach (var item in _page.Items)
                         {
-                            <tr>
-                                <td><span class="record-code">@item.BatchNumber</span><div class="small text-muted">@item.CreatedByUserName, @item.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</div></td>
-                                <td>@item.WarehouseName</td>
-                                <td>@item.ScheduleFrom.ToLocalTime().ToString("dd MMM HH:mm") &ndash; @item.ScheduleTo.ToLocalTime().ToString("dd MMM HH:mm")</td>
-                                <td>@string.Join(", ", item.Racks.Select(r => r.RackCode))<div class="small text-muted">@item.TotalLocations location(s)</div></td>
-                                <td>
-                                    <div class="progress" role="progressbar" aria-label="Completion" aria-valuenow="@item.CompletionPercent" aria-valuemin="0" aria-valuemax="100" style="height:.8rem">
-                                        <div class="progress-bar bg-success" style="width:@(item.CompletionPercent.ToString(System.Globalization.CultureInfo.InvariantCulture))%"></div>
-                                    </div>
-                                    <div class="small text-muted">
-                                        @item.CompletedCards of @item.TotalCards cards (@item.CompletionPercent.ToString("0.#")%) &middot; @item.SubmittedCards submitted &middot; @item.PendingReviewCount pending review
+                            var expanded = _openId == item.Id;
+                            <tr role="row" class="cycle-batches-row @(expanded ? "is-expanded" : "")" @key="item.Id"
+                                @onclick="() => ToggleAsync(item.Id)">
+                                <td role="cell" class="cycle-batches-identity">
+                                    <span class="record-code">@item.BatchNumber</span>
+                                    <div class="cycle-batches-meta">@item.CreatedByUserName <span aria-hidden="true">·</span> @item.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</div>
+                                </td>
+                                <td role="cell" class="cycle-batches-warehouse"><span class="cycle-batches-warehouse-name">@item.WarehouseName</span></td>
+                                <td role="cell" class="cycle-batches-window-cell">
+                                    <div class="cycle-batches-window">
+                                        <span>@item.ScheduleFrom.ToLocalTime().ToString("dd MMM HH:mm")</span>
+                                        <span class="cycle-batches-meta">&ndash;</span>
+                                        <span>@item.ScheduleTo.ToLocalTime().ToString("dd MMM HH:mm")</span>
                                     </div>
                                 </td>
-                                <td><span class="status-pill @StatusClass(item.Status)">@StatusText(item.Status)</span></td>
-                                <td class="table-actions">
-                                    <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => ToggleAsync(item.Id)" aria-label="Open @item.BatchNumber">
-                                        <i class="bi bi-@(_openId == item.Id ? "chevron-up" : "chevron-down")" aria-hidden="true"></i>
+                                <td role="cell" class="cycle-batches-racks-cell">
+                                    <div class="cycle-batches-racks">
+                                        @foreach (var rack in item.Racks)
+                                        {
+                                            <span class="status-pill neutral">@rack.RackCode</span>
+                                        }
+                                    </div>
+                                    <div class="cycle-batches-meta">@item.TotalLocations.ToString("N0") @(item.TotalLocations == 1 ? "location" : "locations")</div>
+                                </td>
+                                <td role="cell" class="cycle-batches-progress">
+                                    <div class="cycle-batches-progress-heading">
+                                        <span><strong>@item.CompletedCards</strong> of @item.TotalCards cards</span>
+                                        <span class="status-pill @(item.CompletionPercent > 0 ? "info" : "neutral")">@item.CompletionPercent.ToString("0.#")%</span>
+                                    </div>
+                                    <div class="progress" role="progressbar" aria-label="Completion for @item.BatchNumber"
+                                         aria-valuenow="@item.CompletionPercent" aria-valuemin="0" aria-valuemax="100">
+                                        <div class="progress-bar bg-success" style="width:@(item.CompletionPercent.ToString(System.Globalization.CultureInfo.InvariantCulture))%"></div>
+                                    </div>
+                                    <div class="cycle-batches-meta cycle-batches-progress-meta">
+                                        <span>@item.SubmittedCards submitted</span>
+                                        <span>@item.PendingReviewCount pending review</span>
+                                    </div>
+                                </td>
+                                <td role="cell" class="cycle-batches-status-cell"><span class="status-pill @StatusClass(item.Status)">@StatusText(item.Status)</span></td>
+                                <td role="cell" class="cycle-batches-expand-cell">
+                                    <button type="button" class="btn btn-sm btn-outline-primary cycle-batches-expand" @onclick="() => ToggleAsync(item.Id)" @onclick:stopPropagation="true"
+                                            aria-label="@($"{(expanded ? "Close" : "Open")} details for {item.BatchNumber}")" aria-expanded="@(expanded ? "true" : "false")">
+                                        <i class="bi @(expanded ? "bi-chevron-up" : "bi-chevron-down")" aria-hidden="true"></i>
                                     </button>
                                 </td>
                             </tr>
-                            @if (_openId == item.Id && _detail is not null)
+                            @if (expanded && _detail is not null)
                             {
-                                <tr>
-                                    <td colspan="7" class="bg-light">
+                                <tr role="row" class="cycle-batches-detail-row">
+                                    <td role="cell" colspan="7" class="cycle-batches-detail">
                                         @RenderDetail(_detail)
                                     </td>
                                 </tr>
@@ -99,40 +141,133 @@
                     </tbody>
                 </table>
             </div>
-            <nav class="pagination-bar" aria-label="Batch pagination">
-                <ul class="pagination mb-0">
-                    <li class="page-item @(_page.HasPreviousPage ? "" : "disabled")"><button class="page-link" @onclick="() => LoadAsync(_pageNumber - 1)">Previous</button></li>
-                    <li class="page-item disabled"><span class="page-link">Page @_page.PageNumber of @Math.Max(1, _page.TotalPages)</span></li>
-                    <li class="page-item @(_page.HasNextPage ? "" : "disabled")"><button class="page-link" @onclick="() => LoadAsync(_pageNumber + 1)">Next</button></li>
-                </ul>
-            </nav>
+            <div class="cycle-batches-footer">
+                <span class="cycle-batches-meta" role="status"><strong>@_page.TotalCount.ToString("N0")</strong> @(_page.TotalCount == 1 ? "batch" : "batches")</span>
+                <nav class="cycle-batches-pagination" aria-label="Batch pagination">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@(!_page.HasPreviousPage)"
+                            @onclick="() => LoadAsync(_pageNumber - 1)"><i class="bi bi-chevron-left" aria-hidden="true"></i> Previous</button>
+                    <span aria-current="page">Page @_page.PageNumber of @Math.Max(1, _page.TotalPages)</span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@(!_page.HasNextPage)"
+                            @onclick="() => LoadAsync(_pageNumber + 1)">Next <i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+                </nav>
+            </div>
         }
     </section>
+
+    @if (_action is "drop" && _detail?.Batch is { } dropBatch && _openId == dropBatch.Id)
+    {
+        <div class="slide-over-backdrop" role="presentation">
+            <section class="slide-over-panel" role="dialog" aria-modal="true" aria-labelledby="cycle-drop-title" aria-describedby="cycle-drop-description">
+                <div class="slide-over-header">
+                    <div>
+                        <h2 id="cycle-drop-title" class="slide-over-title">Drop the cycle count</h2>
+                        <p id="cycle-drop-description" class="slide-over-subtitle">Counts that were not submitted are never applied to stock.</p>
+                    </div>
+                    <button type="button" class="slide-over-close" aria-label="Cancel drop" @onclick="CancelAction" disabled="@_busy">
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </button>
+                </div>
+                <div class="slide-over-body">
+                    <label class="form-label" for="cycle-drop-reason">Reason (required)</label>
+                    <input id="cycle-drop-reason" class="form-control" maxlength="500" aria-required="true" @bind="_reason" @bind:event="oninput" />
+                    @if (_error is not null)
+                    {
+                        <div class="alert alert-danger mt-3 mb-0" role="alert">@_error</div>
+                    }
+                </div>
+                <div class="slide-over-footer">
+                    <button type="button" class="btn btn-outline-secondary" @onclick="CancelAction" disabled="@_busy">Cancel</button>
+                    <button type="button" class="btn btn-danger" @onclick="() => RunActionAsync(dropBatch)" disabled="@_busy">Confirm</button>
+                </div>
+            </section>
+        </div>
+    }
 </div>
 
 @code {
     private RenderFragment RenderDetail(CycleCountBatchDetailDto detail) => __builder =>
     {
         var b = detail.Batch;
-        <div class="row g-3">
-            <div class="col-lg-7">
-                <h3 class="h6">Racks</h3>
-                <table class="table table-sm mb-3">
-                    <thead><tr><th>Rack</th><th>Status</th><th class="text-end">Cards</th><th class="text-end">Completed</th><th class="text-end">Pending</th><th>Submitted</th></tr></thead>
-                    <tbody>
-                        @foreach (var r in b.Racks)
-                        {
-                            <tr>
-                                <td><strong>@r.RackCode</strong></td>
-                                <td>@r.Status</td>
-                                <td class="text-end">@r.TotalCards</td>
-                                <td class="text-end">@r.CompletedCards</td>
-                                <td class="text-end">@r.PendingCards</td>
-                                <td>@(r.SubmittedAt is null ? "-" : $"{r.SubmittedByUserName}, {r.SubmittedAt.Value.ToLocalTime():dd MMM HH:mm}")</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
+        var selectedRack = b.Racks.FirstOrDefault(r => r.RackCode == _historyRack)?.RackCode;
+        var history = selectedRack is null ? detail.History : detail.History.Where(h => h.RackCode == selectedRack).ToList();
+        <div class="batch-detail-layout">
+            <section class="batch-detail-panel batch-detail-racks" aria-labelledby="batch-racks-heading">
+                <header class="batch-detail-heading">
+                    <h3 id="batch-racks-heading">Racks</h3>
+                    <span class="cycle-batches-meta">Select a rack to view its history</span>
+                </header>
+                <div class="batch-rack-columns" aria-hidden="true">
+                    <span>Rack</span><span>Status</span><span>Cards</span><span>Completed</span><span>Pending</span><span>Submission</span><span></span>
+                </div>
+                <ul class="batch-rack-list">
+                    @foreach (var r in b.Racks)
+                    {
+                        var selected = r.RackCode == selectedRack;
+                        <li @key="r.RackCode">
+                            <button type="button" class="batch-rack-row" aria-pressed="@(selected ? "true" : "false")"
+                                    aria-controls="batch-history" @onclick="() => _historyRack = selected ? null : r.RackCode">
+                                <span class="batch-rack-code status-pill info"><i class="bi bi-geo-alt" aria-hidden="true"></i> <span class="visually-hidden">Rack </span>@r.RackCode</span>
+                                <span class="batch-rack-status"><span class="status-pill @(r.Status == CycleCountRackStatus.Submitted ? "success" : r.Status == CycleCountRackStatus.Excluded ? "warning" : "neutral")">@r.Status</span></span>
+                                <span class="batch-rack-metric batch-rack-total"><span>Cards</span><strong>@r.TotalCards.ToString("N0")</strong></span>
+                                <span class="batch-rack-metric batch-rack-completed"><span>Completed</span><strong>@r.CompletedCards.ToString("N0")</strong></span>
+                                <span class="batch-rack-metric batch-rack-pending"><span>Pending</span><strong>@r.PendingCards.ToString("N0")</strong></span>
+                                <span class="batch-rack-submission @(r.SubmittedAt is null ? "batch-rack-unsubmitted" : null)">
+                                    @if (r.SubmittedAt is { } submittedAt)
+                                    {
+                                        <span class="visually-hidden">Submitted by </span>
+                                        <span>@r.SubmittedByUserName</span>
+                                        <time class="cycle-batches-meta" datetime="@submittedAt.ToString("O")">@submittedAt.ToLocalTime().ToString("dd MMM HH:mm")</time>
+                                    }
+                                    else
+                                    {
+                                        <span class="cycle-batches-meta">—</span>
+                                    }
+                                </span>
+                                <i class="bi bi-chevron-right batch-rack-chevron" aria-hidden="true"></i>
+                            </button>
+                        </li>
+                    }
+                </ul>
+            </section>
+            <section class="batch-detail-panel batch-detail-history" id="batch-history" aria-labelledby="batch-history-heading">
+                <header class="batch-detail-heading">
+                    <div>
+                        <h3 id="batch-history-heading">History</h3>
+                        <span class="cycle-batches-meta" role="status">@(selectedRack is null ? "All batch activity" : $"Rack {selectedRack}")</span>
+                    </div>
+                    @if (selectedRack is not null)
+                    {
+                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => _historyRack = null">Show all</button>
+                    }
+                </header>
+                @if (history.Count == 0)
+                {
+                    <p class="batch-history-empty">@(selectedRack is null ? "No batch activity yet." : "No history recorded for this rack yet.")</p>
+                }
+                else
+                {
+                    <div class="batch-history-scroll" tabindex="0" role="region" aria-label="History entries" @key="selectedRack">
+                        <ul class="batch-history-list">
+                            @foreach (var h in history)
+                            {
+                                <li @key="h.Id">
+                                    <div class="batch-history-event">
+                                        <span class="status-pill @HistoryStatusClass(h.Action)">@h.Action.Replace('_', ' ')</span>
+                                        @if (h.RackCode is not null) { <span class="status-pill neutral">Rack @h.RackCode</span> }
+                                    </div>
+                                    <div class="cycle-batches-meta">@h.UserName <span aria-hidden="true">&middot;</span> @h.OccurredAt.ToLocalTime().ToString("dd MMM HH:mm")</div>
+                                    @if (!string.IsNullOrWhiteSpace(h.PreviousValue) || !string.IsNullOrWhiteSpace(h.NewValue))
+                                    {
+                                        <div>@h.PreviousValue @(string.IsNullOrWhiteSpace(h.PreviousValue) ? "" : "→") @h.NewValue</div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(h.Reason)) { <div class="cycle-batches-meta">@h.Reason</div> }
+                                </li>
+                            }
+                        </ul>
+                    </div>
+                }
+            </section>
+            <div class="batch-detail-panel batch-detail-actions">
                 <div class="small text-muted mb-2">
                     Actual start: @(b.ActualStartAt?.ToLocalTime().ToString("dd MMM yyyy HH:mm") ?? "not started") &middot;
                     Actual end: @(b.ActualEndAt?.ToLocalTime().ToString("dd MMM yyyy HH:mm") ?? "-") &middot;
@@ -161,7 +296,7 @@
                     </PermissionAuthorize>
                 }
 
-                @if (_action is not null && _openId == b.Id)
+                @if (_action is not null and not "drop" && _openId == b.Id)
                 {
                     <div class="border rounded bg-white p-3 mt-3">
                         <strong>@ActionTitle</strong>
@@ -175,7 +310,7 @@
                         @if (_action is not "close")
                         {
                             <div class="mt-2">
-                                <label class="form-label">Reason @(_action is "drop" ? "(required)" : "")</label>
+                                <label class="form-label">Reason</label>
                                 <input class="form-control" maxlength="500" @bind="_reason" @bind:event="oninput" />
                             </div>
                         }
@@ -197,29 +332,13 @@
                     </div>
                 }
             </div>
-            <div class="col-lg-5">
-                <h3 class="h6">History</h3>
-                <div class="small" style="max-height:18rem;overflow:auto">
-                    @foreach (var h in detail.History)
-                    {
-                        <div class="border-bottom py-1">
-                            <strong>@h.Action.Replace('_', ' ')</strong> @(h.RackCode is null ? "" : $"[{h.RackCode}]")
-                            <span class="text-muted">&middot; @h.UserName &middot; @h.OccurredAt.ToLocalTime().ToString("dd MMM HH:mm")</span>
-                            @if (!string.IsNullOrWhiteSpace(h.PreviousValue) || !string.IsNullOrWhiteSpace(h.NewValue))
-                            {
-                                <div>@h.PreviousValue @(string.IsNullOrWhiteSpace(h.PreviousValue) ? "" : "→") @h.NewValue</div>
-                            }
-                            @if (!string.IsNullOrWhiteSpace(h.Reason)) { <div class="text-muted">@h.Reason</div> }
-                        </div>
-                    }
-                </div>
-            </div>
         </div>
     };
 
     private PaginatedList<CycleCountBatchDto>? _page;
     private CycleCountBatchDetailDto? _detail;
     private int? _openId;
+    private string? _historyRack;
     private int? _warehouseId;
     private string? _search;
     private string _statusText = string.Empty;
@@ -273,6 +392,7 @@
     private async Task ToggleAsync(int id)
     {
         CancelAction();
+        _historyRack = null;
         if (_openId == id)
         {
             _openId = null;
@@ -363,6 +483,14 @@
         CycleCountBatchStatus.PartiallyClosed => "Partially Closed",
         CycleCountBatchStatus.PendingReview => "Pending Review",
         _ => status.ToString()
+    };
+
+    private static string HistoryStatusClass(string action) => action switch
+    {
+        "VERIFIED" or "SUBMITTED" or "REVIEWED" => "success",
+        "CORRECTED" => "warning",
+        "DROPPED" => "danger",
+        _ => "neutral"
     };
 
     private static string StatusClass(CycleCountBatchStatus status) => status switch

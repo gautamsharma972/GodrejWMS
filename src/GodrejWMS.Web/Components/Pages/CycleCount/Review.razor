@@ -10,11 +10,24 @@
 
 <PageTitle>Cycle Count Review - Godrej WMS</PageTitle>
 
-<div class="page-shell">
+<div class="page-shell cycle-review-page">
     <div class="page-header">
-        <div>
+        <div class="cycle-review-header-content">
             <div class="eyebrow">Cycle Count</div>
-            <h1>Cycle Count Review</h1>
+            <div class="cycle-review-title-row">
+                <h1>Cycle Count Review</h1>
+                @if (_detail?.Header is { } rack)
+                {
+                    var reviewed = rack.ReviewStatus == CycleCountReviewStatus.Reviewed;
+                    <div class="rack-review-badges">
+                        <span class="status-pill info"><i class="bi bi-geo-alt" aria-hidden="true"></i> Rack @rack.RackCode</span>
+                        <span class="status-pill @(reviewed ? "success" : "warning")">
+                            <i class="bi @(reviewed ? "bi-check2-circle" : "bi-clock")" aria-hidden="true"></i>
+                            @(reviewed ? "Reviewed" : "Pending Review")
+                        </span>
+                    </div>
+                }
+            </div>
             <p class="page-kicker">Submitted racks of your warehouses. System stock is corrected when the cycle count closes; reviewing is the supervisor's check and audit step.</p>
         </div>
     </div>
@@ -24,13 +37,17 @@
 
     @if (_detail is null)
     {
-        <section class="panel" aria-labelledby="review-heading">
-            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-                <h2 id="review-heading" class="panel-title mb-0">Submitted racks</h2>
-                <div class="toolbar-group">
-                    <input class="form-control" style="min-width:14rem" placeholder="Batch number or rack" @bind="_search" @bind:event="oninput" @onkeyup="OnSearchKeyUp" />
-                    <select class="form-select filter-control" @bind="_statusText" @bind:after="ReloadAsync">
-                        <option value="">All</option>
+        <section class="cycle-review-list" aria-labelledby="review-heading">
+            <div class="cycle-review-toolbar">
+                <h2 id="review-heading">Submitted racks</h2>
+                <div class="cycle-review-filters" role="group" aria-label="Review filters">
+                    <div class="cycle-review-search">
+                        <i class="bi bi-search" aria-hidden="true"></i>
+                        <input class="form-control" aria-label="Search by batch number or rack" placeholder="Batch number or rack"
+                               @bind="_search" @bind:event="oninput" @onkeyup="OnSearchKeyUp" />
+                    </div>
+                    <select class="form-select" aria-label="Review status" @bind="_statusText" @bind:after="ReloadAsync">
+                        <option value="">All statuses</option>
                         <option value="@CycleCountReviewStatus.PendingReview">Pending Review</option>
                         <option value="@CycleCountReviewStatus.Reviewed">Reviewed</option>
                     </select>
@@ -38,116 +55,250 @@
             </div>
             @if (_page is null)
             {
-                <div class="loading-panel"><div class="spinner-border spinner-border-sm" aria-hidden="true"></div> Loading...</div>
+                <div class="cycle-review-state" role="status"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Loading racks...</div>
             }
             else if (_page.Items.Count == 0)
             {
-                <div class="empty-state"><i class="bi bi-clipboard-check" aria-hidden="true"></i><strong>Nothing to review</strong></div>
+                <div class="cycle-review-state" role="status"><i class="bi bi-clipboard-check" aria-hidden="true"></i> No submitted racks match the current filters.</div>
             }
             else
             {
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead><tr><th>Batch</th><th>Warehouse</th><th>Rack</th><th>Submitted by</th><th class="text-end">Cards</th><th class="text-end">Verified</th><th class="text-end">Corrected</th><th class="text-end">Net diff</th><th>Review</th><th></th></tr></thead>
-                        <tbody>
-                            @foreach (var i in _page.Items)
-                            {
-                                <tr>
-                                    <td><span class="record-code">@i.BatchNumber</span></td>
-                                    <td>@i.WarehouseName</td>
-                                    <td>@i.RackCode</td>
-                                    <td>@i.SubmittedByUserName<div class="small text-muted">@i.SubmittedAt?.ToLocalTime().ToString("dd MMM yyyy HH:mm")</div></td>
-                                    <td class="text-end">@i.TotalCards</td>
-                                    <td class="text-end">@i.VerifiedCards</td>
-                                    <td class="text-end">@i.CorrectedCards</td>
-                                    <td class="text-end">@i.TotalDifferenceBoxes.ToString("+0.###;-0.###;0")</td>
-                                    <td><span class="status-pill @(i.ReviewStatus == CycleCountReviewStatus.Reviewed ? "success" : "warning")">@(i.ReviewStatus == CycleCountReviewStatus.Reviewed ? "Reviewed" : "Pending Review")</span></td>
-                                    <td class="table-actions"><button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => OpenAsync(i)">Open</button></td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+                <div class="cycle-review-columns" aria-hidden="true">
+                    <span>Rack / Batch</span><span>Submitted by</span><span>Count summary</span><span>Net difference</span><span>Review status</span>
                 </div>
-                <nav class="pagination-bar" aria-label="Review pagination">
-                    <ul class="pagination mb-0">
-                        <li class="page-item @(_page.HasPreviousPage ? "" : "disabled")"><button class="page-link" @onclick="() => LoadAsync(_pageNumber - 1)">Previous</button></li>
-                        <li class="page-item disabled"><span class="page-link">Page @_page.PageNumber of @Math.Max(1, _page.TotalPages)</span></li>
-                        <li class="page-item @(_page.HasNextPage ? "" : "disabled")"><button class="page-link" @onclick="() => LoadAsync(_pageNumber + 1)">Next</button></li>
-                    </ul>
-                </nav>
+                <ul class="cycle-review-results">
+                    @foreach (var i in _page.Items)
+                    {
+                        var reviewed = i.ReviewStatus == CycleCountReviewStatus.Reviewed;
+                        <li @key="(i.BatchId, i.RackCode)">
+                            <button type="button" class="cycle-review-row" @onclick="() => OpenAsync(i)">
+                                <span class="cycle-review-identity">
+                                    <span class="visually-hidden">Open review for </span>
+                                    <span class="cycle-review-rack"><span class="status-pill info">Rack @i.RackCode</span><span>@i.WarehouseName</span></span>
+                                    <strong class="record-code">@i.BatchNumber</strong>
+                                </span>
+                                <span class="cycle-review-submitted">
+                                    <span class="visually-hidden">Submitted by </span>
+                                    <span>@i.SubmittedByUserName</span>
+                                    <span class="cycle-review-meta">@i.SubmittedAt?.ToLocalTime().ToString("dd MMM yyyy HH:mm")</span>
+                                </span>
+                                <span class="cycle-review-metrics">
+                                    <span><strong>@i.TotalCards.ToString("N0")</strong> cards</span>
+                                    <span><strong>@i.VerifiedCards.ToString("N0")</strong> verified</span>
+                                    <span><strong>@i.CorrectedCards.ToString("N0")</strong> corrected</span>
+                                </span>
+                                <span class="cycle-review-difference">
+                                    <span class="visually-hidden">Net difference </span>
+                                    <span class="cycle-review-mobile-caption" aria-hidden="true">Net difference</span>
+                                    <strong>@i.TotalDifferenceBoxes.ToString("+0.###;-0.###;0")</strong>
+                                </span>
+                                <span class="cycle-review-status"><span class="status-pill @(reviewed ? "success" : "warning")">@(reviewed ? "Reviewed" : "Pending Review")</span></span>
+                                <span class="cycle-review-open" aria-hidden="true"><i class="bi bi-chevron-right"></i></span>
+                            </button>
+                        </li>
+                    }
+                </ul>
+                <div class="cycle-review-footer">
+                    <span class="cycle-review-meta" role="status"><strong>@_page.TotalCount.ToString("N0")</strong> @(_page.TotalCount == 1 ? "rack" : "racks")</span>
+                    <nav class="cycle-review-pagination" aria-label="Review pagination">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@(!_page.HasPreviousPage)" @onclick="() => LoadAsync(_pageNumber - 1)">
+                            <i class="bi bi-chevron-left" aria-hidden="true"></i> Previous
+                        </button>
+                        <span aria-current="page">Page @_page.PageNumber of @Math.Max(1, _page.TotalPages)</span>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@(!_page.HasNextPage)" @onclick="() => LoadAsync(_pageNumber + 1)">
+                            Next <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                        </button>
+                    </nav>
+                </div>
             }
         </section>
     }
     else
     {
         var h = _detail.Header;
-        <section class="panel">
-            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-                <h2 class="panel-title mb-0">@h.BatchNumber &middot; Rack @h.RackCode</h2>
-                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="Close">Back to list</button>
-            </div>
-            <div class="small text-muted mb-2">
-                Submitted by @h.SubmittedByUserName @h.SubmittedAt?.ToLocalTime().ToString("dd MMM yyyy HH:mm") &middot;
-                @h.TotalCards cards &middot; @h.VerifiedCards verified &middot; @h.CorrectedCards corrected &middot; net @h.TotalDifferenceBoxes.ToString("+0.###;-0.###;0") boxes
-            </div>
-            <div class="d-flex flex-wrap gap-2 mb-2">
-                <div style="min-width:12rem;max-width:16rem"><SearchableReferenceSelect Options="_locationOptions" @bind-Value="_fLocation" Placeholder="Location" AriaLabel="Search location" /></div>
-                <div style="min-width:14rem;max-width:20rem"><SearchableReferenceSelect Options="_materialOptions" @bind-Value="_fMaterial" Placeholder="Material code" AriaLabel="Search material code" /></div>
-                <select class="form-select" style="max-width:12rem" @bind="_fStatus">
-                    <option value="">All counts</option>
-                    <option value="matched">Matched</option>
-                    <option value="discrepancy">Discrepancies</option>
-                </select>
-                <button type="button" class="btn btn-outline-primary" @onclick="ReloadDetailAsync">Filter</button>
-            </div>
-            <div class="table-responsive">
-                <table class="table align-middle mb-0">
-                    <thead><tr><th>Location</th><th>Material</th><th>Stock</th><th>PKM</th><th class="text-end">System</th><th class="text-end">Physical</th><th class="text-end">Difference</th><th>Status</th><th>Counted by</th><th>Counted</th></tr></thead>
-                    <tbody>
-                        @foreach (var r in _detail.Rows)
+        var reviewed = h.ReviewStatus == CycleCountReviewStatus.Reviewed;
+        <div class="rack-review-detail">
+            <section class="rack-review-panel rack-review-overview" aria-labelledby="rack-review-title">
+                <button type="button" class="btn btn-outline-secondary btn-sm rack-review-back" @onclick="Close">
+                    <i class="bi bi-arrow-left" aria-hidden="true"></i> Back to list
+                </button>
+                <div class="rack-review-identity">
+                    <h2 id="rack-review-title" class="record-code">@h.BatchNumber</h2>
+                    <div class="rack-review-meta rack-review-submission">
+                        <span><i class="bi bi-building" aria-hidden="true"></i> @h.WarehouseName</span>
+                        @if (!string.IsNullOrWhiteSpace(h.SubmittedByUserName))
                         {
-                            <tr class="@RowClass(r.Kind)">
-                                <td>@r.LocationCode</td>
-                                <td><strong>@r.MaterialNumber</strong><div class="small text-muted">@r.Description</div>@if (!string.IsNullOrEmpty(r.CountedAs)) { <div class="small">Counted as @r.CountedAs</div> }</td>
-                                <td>@r.StockType</td>
-                                <td>@r.Pkm</td>
-                                <td class="text-end">@r.SystemQuantityBoxes.ToString("0.###")</td>
-                                <td class="text-end">@r.PhysicalQuantityBoxes?.ToString("0.###")</td>
-                                <td class="text-end">@r.DifferenceBoxes?.ToString("+0.###;-0.###;0")</td>
-                                <td>@r.CountStatus</td>
-                                <td>@r.CountedByUserName</td>
-                                <td>@r.CountedAt?.ToLocalTime().ToString("dd MMM HH:mm")</td>
-                            </tr>
+                            <span>Submitted by @h.SubmittedByUserName</span>
                         }
-                    </tbody>
-                </table>
-            </div>
-            <div class="small mt-2"><span class="status-pill success">Matched</span> <span class="status-pill danger">Discrepancy</span> <span class="status-pill warning">New material / PKM or changed</span></div>
+                        @if (h.SubmittedAt is { } submittedAt)
+                        {
+                            <time datetime="@submittedAt.ToString("O")">@submittedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</time>
+                        }
+                    </div>
+                </div>
+                <dl class="rack-review-totals">
+                    <div><dt>Count cards</dt><dd>@h.TotalCards.ToString("N0")</dd></div>
+                    <div class="rack-review-verified"><dt>Verified</dt><dd>@h.VerifiedCards.ToString("N0")</dd></div>
+                    <div class="@(h.CorrectedCards > 0 ? "rack-review-corrected" : null)"><dt>Corrected</dt><dd>@h.CorrectedCards.ToString("N0")</dd></div>
+                    <div class="@(h.TotalDifferenceBoxes != 0 ? "rack-review-corrected" : null)"><dt>Net difference</dt><dd>@h.TotalDifferenceBoxes.ToString("+0.###;-0.###;0") <span>boxes</span></dd></div>
+                </dl>
+            </section>
 
-            <h3 class="h6 mt-4">History</h3>
-            <div class="small" style="max-height:14rem;overflow:auto">
-                @foreach (var x in _detail.History)
+            <section class="rack-review-panel" aria-labelledby="rack-counts-title">
+                <div class="rack-review-table-heading">
+                    <div class="rack-review-heading">
+                        <h3 id="rack-counts-title">Count cards</h3>
+                        <span class="status-pill neutral" role="status">@_detail.Rows.Count.ToString("N0") shown</span>
+                    </div>
+                    <div class="rack-review-filters" role="group" aria-label="Filter count cards">
+                        <div>
+                            <span class="form-label">Location</span>
+                            <SearchableReferenceSelect Options="_locationOptions" @bind-Value="_fLocation" Placeholder="e.g. C-11-01" AriaLabel="Search location" />
+                        </div>
+                        <div>
+                            <span class="form-label">Material</span>
+                            <SearchableReferenceSelect Options="_materialOptions" @bind-Value="_fMaterial" Placeholder="Material code" AriaLabel="Search material code" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="rack-count-status">Count status</label>
+                            <select id="rack-count-status" class="form-select" @bind="_fStatus">
+                                <option value="">All counts</option>
+                                <option value="matched">Matched</option>
+                                <option value="discrepancy">Discrepancies</option>
+                            </select>
+                        </div>
+                        <button type="button" class="btn btn-primary rack-review-apply" @onclick="ReloadDetailAsync">Apply filters</button>
+                    </div>
+                </div>
+                @if (_detail.Rows.Count == 0)
                 {
-                    <div class="border-bottom py-1">
-                        <strong>@x.Action.Replace('_', ' ')</strong> <span class="text-muted">&middot; @x.UserName &middot; @x.OccurredAt.ToLocalTime().ToString("dd MMM HH:mm")</span>
-                        @if (!string.IsNullOrWhiteSpace(x.PreviousValue) || !string.IsNullOrWhiteSpace(x.NewValue)) { <div>@x.PreviousValue @(string.IsNullOrWhiteSpace(x.PreviousValue) ? "" : "→") @x.NewValue</div> }
+                    <div class="cycle-review-state" role="status">No count cards match the current filters.</div>
+                }
+                else
+                {
+                    <table class="rack-counts-table" role="table" aria-labelledby="rack-counts-title">
+                        <thead role="rowgroup">
+                            <tr role="row">
+                                <th role="columnheader" scope="col">Location</th>
+                                <th role="columnheader" scope="col">Material</th>
+                                <th role="columnheader" scope="col">Stock</th>
+                                <th role="columnheader" scope="col">PKM</th>
+                                <th role="columnheader" scope="col" class="rack-count-number">System</th>
+                                <th role="columnheader" scope="col" class="rack-count-number rack-count-physical">Physical</th>
+                                <th role="columnheader" scope="col" class="rack-count-number">Difference</th>
+                                <th role="columnheader" scope="col">Status</th>
+                                <th role="columnheader" scope="col">Counted by</th>
+                            </tr>
+                        </thead>
+                        <tbody role="rowgroup">
+                            @foreach (var r in _detail.Rows)
+                            {
+                                var (statusTone, statusIcon) = CountStatusBadge(r);
+                                <tr role="row" @key="r.CardId">
+                                    <td role="cell" class="rack-count-location">
+                                        <span class="status-pill info"><i class="bi bi-geo-alt" aria-hidden="true"></i> @r.LocationCode</span>
+                                    </td>
+                                    <td role="cell" class="rack-count-material">
+                                        @if (r.MaterialNumber is { } materialNumber)
+                                        {
+                                            <strong>@materialNumber</strong>
+                                            <div class="rack-review-meta">@r.Description</div>
+                                        }
+                                        else
+                                        {
+                                            <span class="rack-review-meta">No material</span>
+                                        }
+                                        @if (!string.IsNullOrEmpty(r.CountedAs))
+                                        {
+                                            <div class="rack-count-counted-as">Counted as <strong>@r.CountedAs</strong></div>
+                                        }
+                                    </td>
+                                    <td role="cell" class="rack-count-stock">
+                                        <span class="rack-count-mobile-label" aria-hidden="true">Stock</span>
+                                        <span class="status-pill @(r.StockType == "Damage" ? "danger" : "neutral")">@r.StockType</span>
+                                    </td>
+                                    <td role="cell" class="rack-count-pkm">
+                                        <span class="rack-count-mobile-label" aria-hidden="true">PKM</span>
+                                        @if (r.Pkm is { Length: > 0 } pkm)
+                                        {
+                                            <span class="status-pill slate">@pkm</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="rack-review-meta">—</span>
+                                        }
+                                    </td>
+                                    <td role="cell" class="rack-count-number rack-count-system">
+                                        <span class="rack-count-mobile-label" aria-hidden="true">System</span>
+                                        @r.SystemQuantityBoxes.ToString("0.###")
+                                    </td>
+                                    <td role="cell" class="rack-count-number rack-count-physical">
+                                        <span class="rack-count-mobile-label" aria-hidden="true">Physical</span>
+                                        <strong>@(r.PhysicalQuantityBoxes?.ToString("0.###") ?? "—")</strong>
+                                    </td>
+                                    <td role="cell" class="rack-count-number rack-count-difference">
+                                        <span class="rack-count-mobile-label" aria-hidden="true">Difference</span>
+                                        @if (r.DifferenceBoxes is { } difference && difference != 0)
+                                        {
+                                            <span class="status-pill @(difference < 0 ? "danger" : "info")">@difference.ToString("+0.###;-0.###;0")</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="rack-review-meta">@(r.DifferenceBoxes.HasValue ? "0" : "—")</span>
+                                        }
+                                    </td>
+                                    <td role="cell" class="rack-count-status">
+                                        <span class="status-pill @statusTone"><i class="bi @statusIcon" aria-hidden="true"></i> @r.CountStatus</span>
+                                    </td>
+                                    <td role="cell" class="rack-count-audit">
+                                        <span class="rack-count-mobile-label" aria-hidden="true">Counted by</span>
+                                        <span>@(r.CountedByUserName ?? "—")</span>
+                                        @if (r.CountedAt is { } countedAt)
+                                        {
+                                            <div class="rack-review-meta">@countedAt.ToLocalTime().ToString("dd MMM HH:mm")</div>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </section>
+
+            <section class="rack-review-panel rack-review-audit" aria-label="Review and history">
+                <details>
+                    <summary>History <span class="rack-review-meta">(@_detail.History.Count.ToString("N0"))</span></summary>
+                    <div class="rack-review-history">
+                        @foreach (var x in _detail.History)
+                        {
+                            <div class="border-bottom py-2">
+                                <strong>@x.Action.Replace('_', ' ')</strong> <span class="rack-review-meta">&middot; @x.UserName &middot; @x.OccurredAt.ToLocalTime().ToString("dd MMM HH:mm")</span>
+                                @if (!string.IsNullOrWhiteSpace(x.PreviousValue) || !string.IsNullOrWhiteSpace(x.NewValue))
+                                {
+                                    <div>@x.PreviousValue @(string.IsNullOrWhiteSpace(x.PreviousValue) ? "" : "→") @x.NewValue</div>
+                                }
+                            </div>
+                        }
+                    </div>
+                </details>
+                @if (reviewed)
+                {
+                    <div class="alert alert-success mb-0">Reviewed by @h.ReviewedByUserName on @h.ReviewedAt?.ToLocalTime().ToString("dd MMM yyyy HH:mm"). @h.ReviewRemarks</div>
+                }
+                else
+                {
+                    <div class="rack-review-signoff">
+                        <div>
+                            <label class="form-label" for="rack-review-remarks">Review remarks</label>
+                            <input id="rack-review-remarks" class="form-control" maxlength="1000" @bind="_remarks" @bind:event="oninput" />
+                        </div>
+                        <button type="button" class="btn btn-success" @onclick="MarkReviewedAsync" disabled="@_busy">
+                            <i class="bi bi-check2-circle" aria-hidden="true"></i> Mark as reviewed
+                        </button>
                     </div>
                 }
-            </div>
-
-            @if (h.ReviewStatus == CycleCountReviewStatus.Reviewed)
-            {
-                <div class="alert alert-success mt-3 mb-0">Reviewed by @h.ReviewedByUserName on @h.ReviewedAt?.ToLocalTime().ToString("dd MMM yyyy HH:mm"). @h.ReviewRemarks</div>
-            }
-            else
-            {
-                <div class="mt-3">
-                    <label class="form-label">Review remarks</label>
-                    <input class="form-control" maxlength="1000" @bind="_remarks" @bind:event="oninput" />
-                    <button type="button" class="btn btn-success mt-2" @onclick="MarkReviewedAsync" disabled="@_busy"><i class="bi bi-check2-circle" aria-hidden="true"></i> Mark as reviewed</button>
-                </div>
-            }
-        </section>
+            </section>
+        </div>
     }
 </div>
 
@@ -238,10 +389,11 @@
         finally { _busy = false; }
     }
 
-    private static string RowClass(CycleCountRowKind kind) => kind switch
+    private static (string Tone, string Icon) CountStatusBadge(CycleCountRowDto row) => row switch
     {
-        CycleCountRowKind.Matched => "table-success",
-        CycleCountRowKind.Discrepancy => "table-danger",
-        _ => "table-warning"
+        { CountStatus: "Pending" } => ("neutral", "bi-clock"),
+        { Kind: CycleCountRowKind.Matched } => ("success", "bi-check2"),
+        { Kind: CycleCountRowKind.Discrepancy } => ("danger", "bi-exclamation-circle"),
+        _ => ("warning", "bi-exclamation-triangle")
     };
 }

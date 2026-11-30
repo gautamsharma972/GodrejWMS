@@ -99,74 +99,104 @@
         </div>
     }
 
-    <div class="toolbar-panel master-list-filter">
-        <div class="toolbar-group">
-            <div class="input-group search-control" data-tour="inv-search">
-                <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
-                <input class="form-control" placeholder="Search material code, description or pallet position"
+    <section class="master-list-filter inventory-filters" aria-label="Inventory controls">
+        <div class="inventory-control-row">
+            <div class="inventory-search" data-tour="inv-search">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input class="form-control" aria-label="Search by material code, description or pallet position"
+                       placeholder="Search material or pallet" title="Search by material code, description or pallet position"
                        @bind="_search" @bind:event="oninput" @onkeyup="OnSearchKeyUp" />
             </div>
-            <select class="form-select filter-control" data-tour="inv-filters" value="@_designTypeFilter" @onchange="OnDesignTypeFilterChanged">
-                <option value="">All design types</option>
+            <select id="inventory-design-type" data-tour="inv-filters" class="form-select" aria-label="Design type" value="@_designTypeFilter" @onchange="OnDesignTypeFilterChanged">
+                <option value="">Design type</option>
                 @foreach (var designType in ActiveDesignTypes)
                 {
                     <option value="@designType.Code">@designType.Code</option>
                 }
             </select>
-            <select class="form-select filter-control" value="@_movementFilter" @onchange="OnMovementFilterChanged">
-                <option value="">All velocities</option>
+            <select id="inventory-velocity" class="form-select" aria-label="Velocity" value="@_movementFilter" @onchange="OnMovementFilterChanged">
+                <option value="">Velocity</option>
                 @foreach (var movementType in MovementTypeOptions())
                 {
                     <option value="@movementType.Id">@movementType.DisplayName</option>
                 }
             </select>
-            <select class="form-select filter-control" value="@_seasonFilter" @onchange="OnSeasonFilterChanged">
-                <option value="">All seasons</option>
+            <select id="inventory-season" class="form-select" aria-label="Season" value="@_seasonFilter" @onchange="OnSeasonFilterChanged">
+                <option value="">Season</option>
                 @foreach (var season in SeasonOptions())
                 {
                     <option value="@season.Id">@season.DisplayName</option>
                 }
             </select>
-            <select class="form-select filter-control" value="@_stockTypeFilter" @onchange="OnStockTypeFilterChanged" title="Good stock, damaged stock or both">
-                <option value="">All stock types</option>
+            <select id="inventory-stock-type" class="form-select" aria-label="Stock type" value="@_stockTypeFilter" @onchange="OnStockTypeFilterChanged"
+                    title="Good stock, damaged stock or both">
+                <option value="">Stock type</option>
                 <option value="1">Good stock</option>
                 <option value="2">Damage stock</option>
             </select>
-            <select class="form-select filter-control" value="@_flowStatusFilter" @onchange="OnFlowStatusFilterChanged"
+            <select id="inventory-stock-status" class="form-select" aria-label="Stock status" value="@_flowStatusFilter" @onchange="OnFlowStatusFilterChanged"
                     title="IN-STOCK: put-away confirmed. GIT-IN: inward uploaded, put-away not confirmed yet. GIT-OUT: pullout uploaded, pick not confirmed yet (already deducted from the stock).">
-                <option value="">All stock statuses</option>
+                <option value="">Stock status</option>
                 <option value="IN-STOCK">IN-STOCK</option>
                 <option value="GIT-IN">GIT-IN</option>
                 <option value="GIT-OUT">GIT-OUT</option>
             </select>
-            <select class="form-select filter-control" value="@_virtualFilter" @onchange="OnVirtualFilterChanged" title="Stock in physical or virtual (overflow) locations">
-                <option value="">All locations</option>
-                <option value="physical">Physical locations</option>
-                <option value="virtual">Virtual locations</option>
+            <select id="inventory-location" class="form-select" aria-label="Location" value="@_virtualFilter" @onchange="OnVirtualFilterChanged"
+                    title="Stock in physical or virtual (overflow) locations">
+                <option value="">Location</option>
+                <option value="physical">Physical</option>
+                <option value="virtual">Virtual</option>
             </select>
-            <select class="form-select filter-control" value="@_activeFilterText" @onchange="OnActiveFilterChanged">
-                <option value="">All statuses</option>
-                <option value="true">Active</option>
-                <option value="false">Inactive</option>
-            </select>
-            <WarehouseSelect WarehouseId="_warehouseFilter" WarehouseIdChanged="OnWarehouseFilterChangedAsync"
-                              AllowClear="true" Placeholder="Filter by warehouse..." />
+            <fieldset class="inventory-active-filter">
+                <legend class="visually-hidden">Active status</legend>
+                <div class="inventory-status-track">
+                    <input type="radio" class="visually-hidden" name="inventory-active-status" id="inventory-status-all"
+                           checked="@(_activeFilterText.Length == 0)" @onchange='() => SetActiveFilterAsync("")' />
+                    <label for="inventory-status-all">All</label>
+                    <input type="radio" class="visually-hidden" name="inventory-active-status" id="inventory-status-active"
+                           checked="@(_activeFilterText == "true")" @onchange='() => SetActiveFilterAsync("true")' />
+                    <label for="inventory-status-active">Active</label>
+                    <input type="radio" class="visually-hidden" name="inventory-active-status" id="inventory-status-inactive"
+                           checked="@(_activeFilterText == "false")" @onchange='() => SetActiveFilterAsync("false")' />
+                    <label for="inventory-status-inactive">Inactive</label>
+                </div>
+            </fieldset>
+            <div class="inventory-scope">
+                <WarehouseSelect WarehouseId="_warehouseFilter" WarehouseIdChanged="OnWarehouseFilterChangedAsync"
+                                 AllowClear="true" Placeholder="Warehouse" />
+                <div class="inventory-record-count" role="status">
+                    @if (_page is not null)
+                    {
+                        <strong>@_page.TotalCount.ToString("N0")</strong> <span>records</span>
+                    }
+                </div>
+            </div>
         </div>
-        @if (_page is not null)
-        {
-            <span class="sync-chip">@_page.TotalCount.ToString("N0") records</span>
-        }
-    </div>
 
-    @if (_flowTotals is not null)
-    {
-        <div class="d-flex flex-wrap gap-2 align-items-center mb-2" aria-label="Boxes by stock status">
-            <span class="status-pill success" title="Put-away confirmed">IN-STOCK @_flowTotals.InStockBoxes.ToString("N0")</span>
-            <span class="status-pill warning" title="Inward uploaded, put-away not confirmed yet (already in the stock)">GIT-IN @_flowTotals.GitInBoxes.ToString("N0")</span>
-            <span class="status-pill info" title="Pullout uploaded, pick not confirmed yet (already deducted from the stock, still on the rack)">GIT-OUT @_flowTotals.GitOutBoxes.ToString("N0")</span>
-            <span class="small text-muted">Stock = IN-STOCK + GIT-IN. GIT-OUT boxes are already deducted and are not part of the stock.</span>
-        </div>
-    }
+        @if (_flowTotals is not null)
+        {
+            <section class="inventory-stock-summary" aria-label="Boxes by stock status">
+                <dl class="inventory-stock-totals">
+                    <div class="inventory-stock-total" title="Put-away confirmed">
+                        <dt><span class="status-pill success">IN-STOCK</span></dt>
+                        <dd>@_flowTotals.InStockBoxes.ToString("N0")</dd>
+                    </div>
+                    <div class="inventory-stock-total" title="Inward uploaded, put-away not confirmed yet (already in the stock)">
+                        <dt><span class="status-pill warning">GIT-IN</span></dt>
+                        <dd>@_flowTotals.GitInBoxes.ToString("N0")</dd>
+                    </div>
+                    <div class="inventory-stock-total" title="Pullout uploaded, pick not confirmed yet (already deducted from the stock, still on the rack)">
+                        <dt><span class="status-pill info">GIT-OUT</span></dt>
+                        <dd>@_flowTotals.GitOutBoxes.ToString("N0")</dd>
+                    </div>
+                </dl>
+                <p class="inventory-stock-note">
+                    <i class="bi bi-info-circle" aria-hidden="true"></i>
+                    <span>Stock = IN-STOCK + GIT-IN. GIT-OUT already deducted.</span>
+                </p>
+            </section>
+        }
+    </section>
 
     @if (_page is null)
     {
@@ -478,6 +508,7 @@
     private string _virtualFilter = string.Empty;
     private string _stockTypeFilter = string.Empty;
     private string _flowStatusFilter = string.Empty;
+
     private StockFlowTotalsDto? _flowTotals;
 
     private async Task OnFlowStatusFilterChanged(ChangeEventArgs e)
@@ -687,9 +718,9 @@
         await LoadPage(1);
     }
 
-    private async Task OnActiveFilterChanged(ChangeEventArgs e)
+    private async Task SetActiveFilterAsync(string value)
     {
-        _activeFilterText = e.Value?.ToString() ?? string.Empty;
+        _activeFilterText = value;
         await LoadPage(1);
     }
 

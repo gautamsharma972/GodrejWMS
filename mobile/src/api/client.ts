@@ -103,9 +103,13 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 /** For endpoints that return a file (Excel download) rather than JSON. Returns raw bytes rather
  * than a Blob so callers can hand them straight to expo-file-system's `File.write()` (SDK 58's
  * File/Directory API), which takes a Uint8Array/string, not a Blob. */
-export async function apiDownload(path: string, token: string | null): Promise<{ bytes: Uint8Array; fileName: string }> {
+export async function apiDownload(
+  path: string,
+  token: string | null,
+  query?: RequestOptions["query"],
+): Promise<{ bytes: Uint8Array; fileName: string }> {
   assertSecureTransport();
-  const response = await fetch(buildUrl(path), {
+  const response = await fetch(buildUrl(path, query), {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
 

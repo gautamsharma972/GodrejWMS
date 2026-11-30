@@ -12,12 +12,12 @@
 
 <PageTitle>Cycle Count - Godrej WMS</PageTitle>
 
-<div class="page-shell">
+<div class="page-shell cycle-count-page @(_batch is not null && _rack is null ? "cycle-count-choosing-rack" : "")">
     <div class="page-header">
         <div>
             <div class="eyebrow">Cycle Count</div>
             <h1>Count stock</h1>
-            <p class="page-kicker">Pick a batch and a rack, then go location by location: press OK when the physical stock matches the system, otherwise open the card and enter what you found. You can submit a rack in parts. Stock is corrected when the cycle count closes.</p>
+            <p class="page-kicker"><span class="cycle-count-instructions">Choose a batch and rack. Use OK for matching stock or Correct to record what you found. </span>You can submit a rack in parts. Stock is corrected when the cycle count closes.</p>
         </div>
     </div>
 
@@ -26,51 +26,96 @@
 
     @if (_batch is null)
     {
-        <section class="panel" aria-labelledby="cc-batches-heading">
-            <h2 id="cc-batches-heading" class="panel-title">Active cycle counts</h2>
+        <section class="cycle-count-panel" aria-labelledby="cc-batches-heading">
+            <div class="cycle-count-toolbar">
+                <h2 id="cc-batches-heading">Active cycle counts</h2>
+                @if (_batches is { Count: > 0 })
+                {
+                    <span class="status-pill neutral">@_batches.Count @(_batches.Count == 1 ? "batch" : "batches")</span>
+                }
+            </div>
             @if (_batches is null)
             {
-                <div class="loading-panel"><div class="spinner-border spinner-border-sm" aria-hidden="true"></div> Loading...</div>
+                <div class="cycle-count-state" role="status"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Loading batches...</div>
             }
             else if (_batches.Count == 0)
             {
-                <div class="empty-state"><i class="bi bi-clipboard2-check" aria-hidden="true"></i><strong>No active cycle count for your warehouses</strong></div>
+                <div class="cycle-count-state"><i class="bi bi-clipboard2-check" aria-hidden="true"></i><strong>No active cycle count for your warehouses</strong></div>
             }
             else
             {
-                <div class="row g-3">
+                <ul class="cycle-count-batch-list">
                     @foreach (var b in _batches)
                     {
-                        <div class="col-md-6 col-xl-4">
-                            <button type="button" class="card w-100 text-start p-3" @onclick="() => OpenBatchAsync(b)">
-                                <div class="d-flex justify-content-between"><strong>@b.BatchNumber</strong><span class="status-pill info">@b.Status</span></div>
-                                <div class="small text-muted">@b.WarehouseName &middot; @b.ScheduleFrom.ToLocalTime().ToString("dd MMM HH:mm") &ndash; @b.ScheduleTo.ToLocalTime().ToString("dd MMM HH:mm")</div>
-                                <div class="progress my-2" style="height:.7rem" role="progressbar" aria-valuenow="@b.CompletionPercent" aria-valuemin="0" aria-valuemax="100">
-                                    <div class="progress-bar bg-success" style="width:@(b.CompletionPercent.ToString(System.Globalization.CultureInfo.InvariantCulture))%"></div>
-                                </div>
-                                <div class="small">@b.CompletionPercent.ToString("0.#")% &middot; @b.PendingCards pending card(s) &middot; racks: @string.Join(", ", b.Racks.Where(r => r.Status == CycleCountRackStatus.Open).Select(r => r.RackCode))</div>
+                        <li>
+                            <button type="button" class="cycle-count-batch" @onclick="() => OpenBatchAsync(b)">
+                                <span class="cycle-count-batch-identity">
+                                    <span class="cycle-count-batch-title">
+                                        <strong>@b.BatchNumber</strong>
+                                        <span class="status-pill info">@b.Status</span>
+                                    </span>
+                                    <span class="cycle-count-batch-meta">
+                                        <span><i class="bi bi-building" aria-hidden="true"></i> @b.WarehouseName</span>
+                                        <span>@b.ScheduleFrom.ToLocalTime().ToString("dd MMM HH:mm") &ndash; @b.ScheduleTo.ToLocalTime().ToString("dd MMM HH:mm")</span>
+                                    </span>
+                                </span>
+                                <span class="cycle-count-batch-progress">
+                                    <span class="cycle-count-progress-caption">
+                                        <span><strong>@b.PendingCards</strong> pending @(b.PendingCards == 1 ? "card" : "cards")</span>
+                                        <strong><span class="visually-hidden">Completion </span>@b.CompletionPercent.ToString("0.#")%</strong>
+                                    </span>
+                                    <span class="progress" aria-hidden="true">
+                                        <span class="progress-bar bg-success" style="width:@(b.CompletionPercent.ToString(System.Globalization.CultureInfo.InvariantCulture))%"></span>
+                                    </span>
+                                </span>
+                                <span class="cycle-count-batch-racks">
+                                    <span class="cycle-count-meta">Open racks</span>
+                                    <span class="cycle-count-rack-badges">
+                                        @foreach (var rack in b.Racks.Where(r => r.Status == CycleCountRackStatus.Open))
+                                        {
+                                            <span class="status-pill neutral">@rack.RackCode</span>
+                                        }
+                                    </span>
+                                </span>
+                                <span class="cycle-count-open"><span class="visually-hidden">Open batch</span><i class="bi bi-chevron-right" aria-hidden="true"></i></span>
                             </button>
-                        </div>
+                        </li>
                     }
-                </div>
+                </ul>
             }
         </section>
     }
     else if (_rack is null)
     {
-        <section class="panel p-3">
-            <div class="d-flex justify-content-between align-items-center mb-2">
-                <h2 class="panel-title mb-0">@_batch.BatchNumber &middot; choose a rack</h2>
-                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="BackToBatches">Back</button>
+        <section class="cycle-count-panel" aria-labelledby="cc-rack-picker-heading">
+            <div class="cycle-count-rack-toolbar">
+                <button type="button" class="btn btn-outline-secondary btn-sm cycle-count-back" aria-label="Back to batches" @onclick="BackToBatches">
+                    <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                </button>
+                <div class="cycle-count-rack-context">
+                    <h2 id="cc-rack-picker-heading">Choose a rack</h2>
+                    <span class="cycle-count-meta">@_batch.BatchNumber</span>
+                </div>
             </div>
-            <div class="cc-rack-list">
+            <div class="cycle-count-rack-picker cc-rack-list">
                 @foreach (var r in _batch.Racks)
                 {
-                    <button type="button" class="cc-rack-card" disabled="@(r.Status != CycleCountRackStatus.Open)" @onclick="() => OpenRackAsync(r.RackCode)">
-                        <span class="cc-rack-code">@r.RackCode</span>
-                        @if (!string.IsNullOrEmpty(r.FirstLocation)) { <span>@r.FirstLocation - @r.LastLocation</span> }
-                        <span>@r.CompletedCards/@r.TotalCards counted</span>
-                        @if (r.Status != CycleCountRackStatus.Open) { <span>@r.Status</span> }
+                    <button type="button" class="cycle-count-rack-option" disabled="@(r.Status != CycleCountRackStatus.Open)" @onclick="() => OpenRackAsync(r.RackCode)">
+                        <span class="cycle-count-rack-identity">
+                            <strong>Rack @r.RackCode</strong>
+                            @if (!string.IsNullOrEmpty(r.FirstLocation))
+                            {
+                                <span class="cycle-count-meta">@r.FirstLocation &ndash; @r.LastLocation</span>
+                            }
+                        </span>
+                        <span class="cycle-count-rack-summary">
+                            <span class="status-pill @(r.CompletedCards > 0 ? "info" : "neutral")">@r.CompletedCards/@r.TotalCards<span class="visually-hidden"> counted</span></span>
+                            @if (r.Status != CycleCountRackStatus.Open)
+                            {
+                                <span class="cycle-count-meta">@r.Status</span>
+                            }
+                        </span>
+                        <i class="bi bi-chevron-right cycle-count-rack-chevron" aria-hidden="true"></i>
                     </button>
                 }
             </div>
@@ -78,21 +123,21 @@
     }
     else
     {
-        <section class="panel mb-3">
-            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <section class="cycle-count-panel">
+            <div class="cycle-count-toolbar">
                 <h2 class="panel-title mb-0">@_batch.BatchNumber &middot; Rack @_rack</h2>
                 <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="BackToRacks">Change rack</button>
             </div>
-            <div class="row g-2 align-items-end mt-1">
-                <div class="col-md-3">
+            <div class="cycle-count-location-filters">
+                <div class="cycle-count-location-field">
                     <label class="form-label">From Location</label>
                     <SearchableReferenceSelect Options="LocationOptions" @bind-Value="_from" Placeholder="First location" AriaLabel="Search from location" />
                 </div>
-                <div class="col-md-3">
+                <div class="cycle-count-location-field">
                     <label class="form-label">To Location</label>
                     <SearchableReferenceSelect Options="LocationOptions" @bind-Value="_to" Placeholder="Last location" AriaLabel="Search to location" />
                 </div>
-                <div class="col-md-2">
+                <div class="cycle-count-location-field">
                     <label class="form-label">Stock type</label>
                     <select class="form-select" @bind="_stockType" @bind:after="LoadCardsAsync">
                         <option value="0">Both (Good + Damage)</option>
@@ -100,14 +145,14 @@
                         <option value="2">Damage</option>
                     </select>
                 </div>
-                <div class="col-md-2 d-grid"><button type="button" class="btn btn-primary" @onclick="LoadCardsAsync">Show</button></div>
+                <div class="cycle-count-location-field"><button type="button" class="btn btn-primary" @onclick="LoadCardsAsync">Show</button></div>
             </div>
         </section>
 
         @if (_cards is not null)
         {
-            <div class="d-flex align-items-center gap-3 mb-2 flex-wrap">
-                <div class="progress flex-grow-1" style="height:.9rem" role="progressbar" aria-valuenow="@_cards.CompletionPercent" aria-valuemin="0" aria-valuemax="100">
+            <div class="cycle-count-rack-progress">
+                <div class="progress" role="progressbar" aria-label="Rack completion" aria-valuenow="@_cards.CompletionPercent" aria-valuemin="0" aria-valuemax="100">
                     <div class="progress-bar bg-success" style="width:@(_cards.CompletionPercent.ToString(System.Globalization.CultureInfo.InvariantCulture))%"></div>
                 </div>
                 <span class="small">@_cards.CompletedCards of @_cards.TotalCards counted (@_cards.CompletionPercent.ToString("0.#")%)</span>
@@ -116,50 +161,74 @@
                 </PermissionAuthorize>
             </div>
 
-            <div class="row g-3">
+            <div class="cycle-count-card-list">
                 @foreach (var c in _cards.Cards)
                 {
-                    <div class="col-md-6 col-xl-4" @key="c.Id">
-                        <div class="card h-100 @(c.IsCompleted ? "border-success bg-success-subtle" : "")">
-                            <div class="card-body">
-                                <div class="d-flex justify-content-between">
-                                    <strong>@c.LocationCode</strong>
-                                    @if (c.IsCompleted) { <span class="status-pill success">@(c.IsDiscrepancy ? "Corrected" : "OK")</span> }
-                                    @if (c.IsSubmitted) { <span class="status-pill info ms-1">Submitted</span> }
-                                    @if (c.IsExtra) { <span class="status-pill warning ms-1">Found</span> }
-                                    @if (c.StockType == "Damage") { <span class="status-pill danger ms-1">Damage</span> }
-                                </div>
-                                @if (c.SystemMaterialNumber is null)
+                    <article class="card cycle-count-location-card @(c.IsCompleted ? "border-success bg-success-subtle" : "")"
+                             aria-labelledby="count-location-@c.Id" @key="c.Id">
+                        <div class="card-body">
+                            <div class="cycle-count-location-heading">
+                                <span class="status-pill cycle-count-location-code" id="count-location-@c.Id">
+                                    <i class="bi bi-geo-alt" aria-hidden="true"></i>
+                                    <span><span class="visually-hidden">Location </span>@c.LocationCode</span>
+                                </span>
+                                @if (c.IsCompleted || c.IsSubmitted || c.IsExtra || c.StockType == "Damage")
                                 {
-                                    <div class="text-muted">Empty in the system</div>
-                                }
-                                else
-                                {
-                                    <div><strong>@c.SystemMaterialNumber</strong> <span class="small text-muted">@c.SystemDescription</span></div>
-                                    <div class="small">PKM @c.SystemPkm &middot; System qty <strong>@c.SystemQuantityBoxes.ToString("0.###")</strong></div>
-                                }
-                                @if (c.IsDiscrepancy)
-                                {
-                                    <div class="small mt-1">Physical: @(c.PhysicalMaterialNumber?.ToString() ?? "-") @c.PhysicalPkm &times; <strong>@c.PhysicalQuantityBoxes?.ToString("0.###")</strong>
-                                        (<span class="@(c.DifferenceBoxes < 0 ? "text-danger" : "text-success")">@(c.DifferenceBoxes > 0 ? "+" : "")@c.DifferenceBoxes?.ToString("0.###")</span>)</div>
-                                    @if (c.PhysicalMaterialNumber != c.SystemMaterialNumber && !string.IsNullOrWhiteSpace(c.PhysicalDescription))
-                                    {
-                                        <div class="small text-muted">@c.PhysicalDescription</div>
-                                    }
+                                    <div class="cycle-count-location-badges">
+                                        @if (c.IsCompleted) { <span class="status-pill success">@(c.IsDiscrepancy ? "Corrected" : "OK")</span> }
+                                        @if (c.IsSubmitted) { <span class="status-pill info">Submitted</span> }
+                                        @if (c.IsExtra) { <span class="status-pill warning">Found</span> }
+                                        @if (c.StockType == "Damage") { <span class="status-pill danger">Damage</span> }
+                                    </div>
                                 }
                             </div>
-                            <div class="card-footer d-flex gap-2">
-                                @if (!c.IsExtra)
+                            @if (c.SystemMaterialNumber is null)
+                            {
+                                <p class="cycle-count-empty-location">Empty in the system</p>
+                            }
+                            else
+                            {
+                                <dl class="cycle-count-stock-facts">
+                                    <div>
+                                        <dt>Material code</dt>
+                                        <dd>@c.SystemMaterialNumber</dd>
+                                    </div>
+                                    <div>
+                                        <dt>PKM</dt>
+                                        <dd>@c.SystemPkm</dd>
+                                    </div>
+                                    <div class="cycle-count-system-quantity">
+                                        <dt>System qty</dt>
+                                        <dd>@c.SystemQuantityBoxes.ToString("0.###")</dd>
+                                    </div>
+                                </dl>
+                                <p class="cycle-count-description">@c.SystemDescription</p>
+                            }
+                            @if (c.IsDiscrepancy)
+                            {
+                                <div class="small cycle-count-physical">Physical: @(c.PhysicalMaterialNumber?.ToString() ?? "-") @c.PhysicalPkm &times; <strong>@c.PhysicalQuantityBoxes?.ToString("0.###")</strong>
+                                    (<span class="@(c.DifferenceBoxes < 0 ? "text-danger" : "text-success")">@(c.DifferenceBoxes > 0 ? "+" : "")@c.DifferenceBoxes?.ToString("0.###")</span>)</div>
+                                @if (c.PhysicalMaterialNumber != c.SystemMaterialNumber && !string.IsNullOrWhiteSpace(c.PhysicalDescription))
                                 {
-                                    <button type="button" class="btn btn-success flex-grow-1" @onclick="() => OkAsync(c)" disabled="@_busy">OK</button>
+                                    <div class="small text-muted">@c.PhysicalDescription</div>
                                 }
-                                <button type="button" class="btn btn-outline-primary @(c.IsExtra ? "flex-grow-1" : "")" @onclick="() => OpenEdit(c)" disabled="@_busy">@(c.IsCompleted ? "Edit" : "Correct")</button>
-                            </div>
+                            }
                         </div>
-                    </div>
+                        <div class="card-footer cycle-count-card-actions">
+                            @if (!c.IsExtra)
+                            {
+                                <button type="button" class="btn btn-success" aria-describedby="count-location-@c.Id" @onclick="() => OkAsync(c)" disabled="@_busy">
+                                    <i class="bi bi-check-lg" aria-hidden="true"></i> OK
+                                </button>
+                            }
+                            <button type="button" class="btn btn-outline-primary" aria-describedby="count-location-@c.Id" @onclick="() => OpenEdit(c)" disabled="@_busy">
+                                <i class="bi bi-pencil" aria-hidden="true"></i> @(c.IsCompleted ? "Edit" : "Correct")
+                            </button>
+                        </div>
+                    </article>
                 }
             </div>
-            <div class="mt-3">
+            <div class="cycle-count-found-action">
                 <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="OpenFound"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add stock found in a location</button>
             </div>
         }
@@ -167,93 +236,155 @@
 
     @if (_edit is not null)
     {
-        <div class="slide-over-backdrop" role="dialog" aria-modal="true" aria-label="Physical count">
-            <div class="slide-over-panel p-3">
-                <h2 class="panel-title">@(_edit.Id == 0 ? "Stock found" : $"Physical count \u00b7 {_edit.LocationCode}")</h2>
-                @if (_edit.SystemMaterialNumber is not null)
-                {
-                    <div class="small text-muted mb-2">System: @_edit.SystemMaterialNumber @_edit.SystemPkm &times; @_edit.SystemQuantity.ToString("0.###")</div>
-                }
-                <div class="mb-2">
-                    <label class="form-label">Location</label>
-                    @if (_edit.Id == 0)
-                    {
-                        <SearchableReferenceSelect Options="LocationOptions" Value="@_edit.LocationCode" ValueChanged="OnFoundLocationChanged" Placeholder="Search location" AriaLabel="Search the location of the stock found" />
-                    }
-                    else
-                    {
-                        <input class="form-control" value="@_edit.LocationCode" disabled />
-                    }
+        <div class="slide-over-backdrop" role="presentation">
+            <section class="slide-over-panel cycle-count-dialog" role="dialog" aria-modal="true" aria-labelledby="count-edit-title">
+                <div class="slide-over-header">
+                    <div class="cycle-count-dialog-heading">
+                        <h2 id="count-edit-title" class="slide-over-title">@(_edit.Id == 0 ? "Stock found" : "Physical count")</h2>
+                        @if (_edit.Id != 0)
+                        {
+                            <span class="status-pill cycle-count-location-code">
+                                <i class="bi bi-geo-alt" aria-hidden="true"></i>
+                                <span><span class="visually-hidden">Location </span>@_edit.LocationCode</span>
+                            </span>
+                        }
+                    </div>
+                    <button type="button" class="slide-over-close" aria-label="Cancel physical count" @onclick="() => _edit = null" disabled="@_busy">
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </button>
                 </div>
-                <div class="mb-2">
-                    <label class="form-label">Material code</label>
-                    <SearchableMaterialSelect Options="_materials" @bind-Value="_edit.MaterialId" Placeholder="Search material code or description" />
-                    @if (SelectedMaterial is { } sm) { <div class="small text-muted">@sm.Description</div> }
-                </div>
-                <div class="mb-2">
-                    <label class="form-label">Stock type</label>
-                    <select class="form-select" @bind="_edit.StockSubtype">
-                        <option value="1">Good</option>
-                        <option value="2">Damage</option>
-                    </select>
-                </div>
-                <div class="row g-2 mb-2">
-                    <fieldset class="col-6">
-                        <legend class="form-label fs-6">PKM</legend>
-                        <div class="d-flex gap-2">
-                            <select class="form-select" title="PKM year" aria-label="PKM year" @bind="_edit.PkmYear">
-                                <option value="0">Year</option>
-                                @foreach (var year in YearOptions(_edit.PkmYear)) { <option value="@year">@year</option> }
-                            </select>
-                            <select class="form-select" title="PKM month" aria-label="PKM month" @bind="_edit.PkmMonth">
-                                <option value="0">Month</option>
-                                @for (var m = 1; m <= 12; m++) { <option value="@m">@MonthLabels[m - 1]</option> }
+                <div class="slide-over-body">
+                    <div class="cycle-count-edit-fields">
+                        @if (_edit.SystemMaterialNumber is not null)
+                        {
+                            <section class="cycle-count-edit-field" aria-labelledby="count-system-stock-heading">
+                                <h3 id="count-system-stock-heading" class="form-label">System stock</h3>
+                                <dl class="cycle-count-stock-facts">
+                                    <div><dt>Material code</dt><dd>@_edit.SystemMaterialNumber</dd></div>
+                                    <div><dt>PKM</dt><dd>@_edit.SystemPkm</dd></div>
+                                    <div class="cycle-count-system-quantity"><dt>Boxes</dt><dd>@_edit.SystemQuantity.ToString("0.###")</dd></div>
+                                </dl>
+                            </section>
+                        }
+                        @if (_edit.Id == 0)
+                        {
+                            <div class="cycle-count-edit-field">
+                                <span class="form-label">Location</span>
+                                <SearchableReferenceSelect Options="LocationOptions" Value="@_edit.LocationCode" ValueChanged="OnFoundLocationChanged" Placeholder="Search location" AriaLabel="Search the location of the stock found" />
+                            </div>
+                        }
+                        <div class="cycle-count-edit-field">
+                            <span class="form-label">Material code</span>
+                            <SearchableMaterialSelect Options="_materials" @bind-Value="_edit.MaterialId" Placeholder="Search material code or description" />
+                            @if (SelectedMaterial is { } sm)
+                            {
+                                <p class="cycle-count-description">@sm.Description</p>
+                            }
+                        </div>
+                        <div class="cycle-count-edit-field">
+                            <label class="form-label" for="count-edit-stock-type">Stock type</label>
+                            <select id="count-edit-stock-type" class="form-select" @bind="_edit.StockSubtype">
+                                <option value="1">Good</option>
+                                <option value="2">Damage</option>
                             </select>
                         </div>
-                    </fieldset>
-                    <div class="col-6">
-                        <label class="form-label">Physical quantity (boxes)</label>
-                        <input type="number" class="form-control" min="0" step="0.001" inputmode="decimal" @bind="_edit.Quantity" @bind:event="oninput" />
+                        <div class="cycle-count-edit-values">
+                            <fieldset class="cycle-count-edit-field">
+                                <legend class="form-label">PKM</legend>
+                                <div class="cycle-count-edit-pkm">
+                                    <select class="form-select" title="PKM year" aria-label="PKM year" @bind="_edit.PkmYear">
+                                        <option value="0">Year</option>
+                                        @foreach (var year in YearOptions(_edit.PkmYear)) { <option value="@year">@year</option> }
+                                    </select>
+                                    <select class="form-select" title="PKM month" aria-label="PKM month" @bind="_edit.PkmMonth">
+                                        <option value="0">Month</option>
+                                        @for (var m = 1; m <= 12; m++) { <option value="@m">@MonthLabels[m - 1]</option> }
+                                    </select>
+                                </div>
+                            </fieldset>
+                            <div class="cycle-count-edit-field">
+                                <label class="form-label" for="count-edit-quantity">Physical quantity (boxes)</label>
+                                <input id="count-edit-quantity" type="number" inputmode="decimal" class="form-control" min="0" step="0.001" @bind="_edit.Quantity" @bind:event="oninput" />
+                            </div>
+                        </div>
+                        @if (_editError is not null)
+                        {
+                            <div class="alert alert-danger mb-0" role="alert">@_editError</div>
+                        }
                     </div>
                 </div>
-                @if (_editError is not null) { <div class="alert alert-danger">@_editError</div> }
-                <div class="d-flex gap-2">
-                    <button type="button" class="btn btn-primary" @onclick="SaveEditAsync" disabled="@_busy">OK</button>
+                <div class="slide-over-footer">
                     <button type="button" class="btn btn-outline-secondary" @onclick="() => _edit = null" disabled="@_busy">Cancel</button>
+                    <button type="button" class="btn btn-primary" @onclick="SaveEditAsync" disabled="@_busy">Save count</button>
                 </div>
-            </div>
+            </section>
         </div>
     }
 
     @if (_summary is not null)
     {
-        <div class="slide-over-backdrop" role="dialog" aria-modal="true" aria-label="Submit cycle count">
-            <div class="slide-over-panel p-3">
-                <h2 class="panel-title">Submit rack @_summary.RackCode</h2>
-                <table class="table table-sm">
-                    <tbody>
-                        <tr><th>Batch</th><td>@_summary.BatchNumber</td></tr>
-                        <tr><th>Warehouse</th><td>@_summary.WarehouseName</td></tr>
-                        <tr><th>Total count cards</th><td>@_summary.TotalCards</td></tr>
-                        <tr><th>Verified (OK)</th><td>@_summary.VerifiedCards</td></tr>
-                        <tr><th>Corrected</th><td>@_summary.CorrectedCards</td></tr>
-                        <tr><th>Net quantity difference</th><td>@_summary.TotalDifferenceBoxes.ToString("+0.###;-0.###;0") (@_summary.TotalAbsoluteDifferenceBoxes.ToString("0.###") boxes in total)</td></tr>
-                        <tr><th>Pending</th><td>@_summary.PendingCards</td></tr>
-                        <tr><th>Submitting now</th><td>@_summary.ToSubmitCards@(_summary.SubmittedCards > 0 ? $" ({_summary.SubmittedCards} already submitted)" : "")</td></tr>
-                        @if (_summary.UncountedDamageCards > 0)
-                        {
-                            <tr><th>Damage cards not counted</th><td>@_summary.UncountedDamageCards <span class="small text-muted">(damaged stock stays unchanged)</span></td></tr>
-                        }
-                    </tbody>
-                </table>
-                @if (_summary.Blocker is not null) { <div class="alert alert-warning">@_summary.Blocker</div> }
-                else if (_summary.IsPartial) { <div class="alert alert-info">Partial submission: the @_summary.PendingCards pending card(s) stay open for counting, and submitted cards can still be corrected. Stock is corrected when the cycle count closes.</div> }
-                else { <div class="alert alert-info">This completes the rack: its records can no longer be changed. Stock is corrected when the cycle count closes.</div> }
-                <div class="d-flex gap-2">
-                    <button type="button" class="btn btn-success" @onclick="SubmitAsync" disabled="@(_busy || !_summary.CanSubmit)">@(_summary.IsPartial ? "Submit counted cards" : "Confirm and submit")</button>
-                    <button type="button" class="btn btn-outline-secondary" @onclick="() => _summary = null" disabled="@_busy">Cancel</button>
+        <div class="slide-over-backdrop" role="presentation">
+            <section class="slide-over-panel cycle-count-dialog" role="dialog" aria-modal="true" aria-labelledby="count-submit-title">
+                <div class="slide-over-header">
+                    <div class="cycle-count-dialog-heading">
+                        <h2 id="count-submit-title" class="slide-over-title">Submit rack</h2>
+                        <span class="status-pill info">Rack @_summary.RackCode</span>
+                    </div>
+                    <button type="button" class="slide-over-close" aria-label="Cancel rack submission" @onclick="() => _summary = null" disabled="@_busy">
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </button>
                 </div>
-            </div>
+                <div class="slide-over-body">
+                    <div class="cycle-count-submit-summary">
+                        <dl class="cycle-count-submit-context">
+                            <div><dt>Batch</dt><dd>@_summary.BatchNumber</dd></div>
+                            <div><dt>Warehouse</dt><dd>@_summary.WarehouseName</dd></div>
+                        </dl>
+                        @if (_summary.Blocker is not null)
+                        {
+                            <div class="alert alert-warning mb-0" role="alert">@_summary.Blocker</div>
+                        }
+                        else if (_summary.IsPartial)
+                        {
+                            <div class="alert alert-info mb-0">Partial submission: the @_summary.PendingCards pending card(s) stay open for counting, and submitted cards can still be corrected. Stock is corrected when the cycle count closes.</div>
+                        }
+                        else
+                        {
+                            <div class="alert alert-info mb-0">This completes the rack: its records can no longer be changed. Stock is corrected when the cycle count closes.</div>
+                        }
+                        <dl class="cycle-count-submit-totals" aria-label="Count card totals">
+                            <div><dt>Total cards</dt><dd>@_summary.TotalCards.ToString("N0")</dd></div>
+                            <div><dt>Verified (OK)</dt><dd>@_summary.VerifiedCards.ToString("N0")</dd></div>
+                            <div><dt>Corrected</dt><dd>@_summary.CorrectedCards.ToString("N0")</dd></div>
+                            <div class="@(_summary.PendingCards > 0 ? "cycle-count-submit-pending" : "")">
+                                <dt>Pending</dt><dd>@_summary.PendingCards.ToString("N0")</dd>
+                            </div>
+                            <div>
+                                <dt>Submitting now</dt><dd>@_summary.ToSubmitCards.ToString("N0")@(_summary.SubmittedCards > 0 ? $" ({_summary.SubmittedCards} already submitted)" : "")</dd>
+                            </div>
+                        </dl>
+                        <dl class="cycle-count-submit-differences">
+                            <div>
+                                <dt>Quantity difference</dt>
+                                <dd><strong>@_summary.TotalDifferenceBoxes.ToString("+0.###;-0.###;0")</strong> net boxes</dd>
+                                <dd class="cycle-count-meta">@_summary.TotalAbsoluteDifferenceBoxes.ToString("0.###") boxes in total</dd>
+                            </div>
+                            @if (_summary.UncountedDamageCards > 0)
+                            {
+                                <div>
+                                    <dt>Damage cards not counted</dt>
+                                    <dd><strong>@_summary.UncountedDamageCards.ToString("N0")</strong></dd>
+                                    <dd class="cycle-count-meta">Damaged stock stays unchanged.</dd>
+                                </div>
+                            }
+                        </dl>
+                    </div>
+                </div>
+                <div class="slide-over-footer">
+                    <button type="button" class="btn btn-outline-secondary" @onclick="() => _summary = null" disabled="@_busy">Cancel</button>
+                    <button type="button" class="btn btn-success" @onclick="SubmitAsync" disabled="@(_busy || !_summary.CanSubmit)">@(_summary.IsPartial ? "Submit counted cards" : "Confirm and submit")</button>
+                </div>
+            </section>
         </div>
     }
 </div>
@@ -362,12 +493,23 @@
         catch (Exception ex) { _error = ex.Message; }
     }
 
-    private async Task LoadCardsAsync()
+    private Task LoadCardsAsync() => LoadCardsAsync(preserveCardOrder: false);
+
+    private async Task LoadCardsAsync(bool preserveCardOrder)
     {
         _error = null;
+        var previous = preserveCardOrder ? _cards : null;
         try
         {
-            _cards = await Mediator.Send(new GetCycleCountCardsQuery(_batch!.Id, _rack!, string.IsNullOrEmpty(_from) ? null : _from, string.IsNullOrEmpty(_to) ? null : _to, _stockType == 0 ? null : _stockType));
+            var updated = await Mediator.Send(new GetCycleCountCardsQuery(_batch!.Id, _rack!, string.IsNullOrEmpty(_from) ? null : _from, string.IsNullOrEmpty(_to) ? null : _to, _stockType == 0 ? null : _stockType));
+            if (previous is not null && previous.BatchId == updated.BatchId && previous.RackCode == updated.RackCode)
+            {
+                // The query lists pending cards first. Keep existing rows in place during OK
+                // so the focused button does not move down the page when its card is verified.
+                var positions = previous.Cards.Select((card, index) => (card.Id, index)).ToDictionary(entry => entry.Id, entry => entry.index);
+                updated = updated with { Cards = updated.Cards.OrderBy(card => positions.GetValueOrDefault(card.Id, int.MaxValue)).ToArray() };
+            }
+            _cards = updated;
         }
         catch (Exception ex) { _error = ex.Message; }
     }
@@ -377,7 +519,11 @@
         if (_busy) return;
         _busy = true;
         _error = null;
-        try { await Mediator.Send(new VerifyCycleCountCardCommand(card.Id)); await LoadCardsAsync(); }
+        try
+        {
+            await Mediator.Send(new VerifyCycleCountCardCommand(card.Id));
+            await LoadCardsAsync(preserveCardOrder: true);
+        }
         catch (Exception ex) { _error = ex.Message; }
         finally { _busy = false; }
     }

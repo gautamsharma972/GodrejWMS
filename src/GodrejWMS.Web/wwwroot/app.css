@@ -8528,3 +8528,23 @@ button.cpl-card:hover, .cpl-card.cpl-clickable:hover { border-color: #2563eb; }
     .prod-charts, .prod-breakdown { grid-template-columns: minmax(0, 1fr); }
     .prod-filters label, .prod-filters .btn-group { flex: 1 1 140px; }
 }
+
+/* Knowledge Base */
+.kb-layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:1.5rem;align-items:start}
+.kb-toc{position:sticky;top:1rem;display:flex;flex-direction:column;gap:2px}
+.kb-toc a{display:flex;gap:.5rem;align-items:center;padding:.45rem .65rem;border-radius:8px;color:inherit;text-decoration:none;font-size:.9rem}
+.kb-toc a:hover{background:rgba(37,99,235,.08)}
+.kb-section{background:var(--bs-body-bg,#fff);border:1px solid rgba(100,116,139,.25);border-radius:12px;padding:1.25rem 1.5rem;margin-bottom:1rem;scroll-margin-top:1rem}
+.kb-section h2{font-size:1.35rem;margin:.1rem 0 .4rem;display:flex;gap:.5rem;align-items:center}
+.kb-lead{color:#64748b;margin-bottom:.9rem}
+.kb-table{width:100%;border-collapse:collapse;font-size:.9rem;margin:.5rem 0 1rem}
+.kb-table th{text-align:left;padding:.5rem .65rem;border-bottom:2px solid rgba(100,116,139,.3);font-size:.75rem;text-transform:uppercase;letter-spacing:.04em;color:#64748b}
+.kb-table td{padding:.5rem .65rem;border-bottom:1px solid rgba(100,116,139,.18);vertical-align:top}
+.kb-steps{list-style:none;counter-reset:kbs;padding:0;margin:.5rem 0 1rem;display:grid;gap:.5rem}
+.kb-steps li{counter-increment:kbs;display:flex;gap:.75rem;align-items:flex-start;padding:.6rem .75rem;border:1px solid rgba(100,116,139,.25);border-radius:10px}
+.kb-steps li::before{content:counter(kbs);flex:none;width:26px;height:26px;border-radius:50%;background:#2563eb;color:#fff;display:grid;place-items:center;font-weight:700;font-size:.8rem}
+.kb-steps li b{display:block}.kb-steps li span{color:#64748b;font-size:.9rem}
+.kb-note{border-left:4px solid #2563eb;background:rgba(37,99,235,.07);padding:.65rem .9rem;border-radius:6px;margin:.5rem 0 1rem;font-size:.9rem}
+.kb-faq{border:1px solid rgba(100,116,139,.25);border-radius:10px;padding:.6rem .9rem;margin:.5rem 0}
+.kb-faq summary{cursor:pointer;font-weight:600}.kb-faq p{margin:.5rem 0 0;color:#64748b}
+@media (max-width:900px){.kb-layout{grid-template-columns:1fr}.kb-toc{position:static;flex-direction:row;flex-wrap:wrap}}

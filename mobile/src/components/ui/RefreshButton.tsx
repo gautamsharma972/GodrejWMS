@@ -28,8 +28,8 @@ export function RefreshButton({ onPress, refreshing }: Props) {
 
 const styles = StyleSheet.create({
   button: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
     borderRadius: radius.pill,
     backgroundColor: colors.neutralSoft,
     alignItems: "center",

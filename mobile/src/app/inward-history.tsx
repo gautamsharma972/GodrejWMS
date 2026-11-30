@@ -6,6 +6,7 @@ import { useAuth } from "../auth/AuthContext";
 import { Card } from "../components/ui/Card";
 import { AppIcon } from "../components/ui/AppIcon";
 import { EmptyState } from "../components/ui/EmptyState";
+import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { RefreshButton } from "../components/ui/RefreshButton";
 import { SkeletonList } from "../components/ui/Skeleton";
 import { Screen } from "../components/ui/Screen";
@@ -27,6 +28,7 @@ export default function InwardHistoryScreen() {
   const [hasNextPage, setHasNextPage] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const pageRef = useRef(1);
 
@@ -37,10 +39,13 @@ export default function InwardHistoryScreen() {
       if (refreshing) setIsRefreshing(true);
       else setIsLoading(true);
       try {
+        setError(null);
         const page = await getInwardHistory(token, { search: search.trim() || undefined, warehouseId, pageNumber: 1, pageSize: PAGE_SIZE });
         setItems(page.items);
         setTotalCount(page.totalCount);
         setHasNextPage(page.hasNextPage);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Could not load. Check your connection and try again.");
       } finally {
         if (refreshing) setIsRefreshing(false);
         else setIsLoading(false);
@@ -53,11 +58,14 @@ export default function InwardHistoryScreen() {
     if (!token || isLoadingMore || !hasNextPage) return;
     setIsLoadingMore(true);
     try {
+      setError(null);
       const nextPage = pageRef.current + 1;
       const page = await getInwardHistory(token, { search: search.trim() || undefined, warehouseId, pageNumber: nextPage, pageSize: PAGE_SIZE });
       pageRef.current = nextPage;
       setItems((prev) => [...prev, ...page.items]);
       setHasNextPage(page.hasNextPage);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load. Check your connection and try again.");
     } finally {
       setIsLoadingMore(false);
     }
@@ -69,8 +77,14 @@ export default function InwardHistoryScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, warehouseId, token]);
 
+  // The search effect above already loads on first open; only reload when returning to the list (e.g. from a detail screen).
+  const firstFocus = useRef(true);
   useFocusEffect(
     useCallback(() => {
+      if (firstFocus.current) {
+        firstFocus.current = false;
+        return;
+      }
       load(true);
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [token]),
@@ -105,6 +119,7 @@ export default function InwardHistoryScreen() {
         </ScrollView>
       )}
 
+      {error ? <ErrorBanner message={error} onRetry={() => load(true)} /> : null}
       {isLoading ? (
         <SkeletonList />
       ) : (
@@ -133,7 +148,7 @@ export default function InwardHistoryScreen() {
               {item.vehicleNumber ? <Text style={styles.vehicle}>Vehicle {item.vehicleNumber}</Text> : null}
             </Card>
           )}
-          ListEmptyComponent={<EmptyState icon="cube-outline" title="No pending GRNs" subtitle="New inward records will show up here." />}
+          ListEmptyComponent={error ? null : <EmptyState icon="cube-outline" title="No pending GRNs" subtitle="New inward records will show up here." />}
         />
       )}
     </Screen>

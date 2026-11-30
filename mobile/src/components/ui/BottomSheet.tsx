@@ -30,7 +30,7 @@ export function BottomSheet({ visible, title, onClose, children, maxHeightPercen
           >
             <View style={styles.header}>
               <Text style={styles.title}>{title}</Text>
-              <TouchableOpacity onPress={onClose} hitSlop={10}>
+              <TouchableOpacity onPress={onClose} hitSlop={14} accessibilityRole="button" accessibilityLabel={`Close ${title}`}>
                 <Text style={styles.close}>Close</Text>
               </TouchableOpacity>
             </View>

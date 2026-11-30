@@ -1,0 +1,238 @@
+.inventory-filters {
+    container-type: inline-size;
+    min-width: 0;
+    min-height: 0;
+    padding: 0.5rem 0.65rem;
+    border: 1px solid var(--wms-border);
+    border-radius: 8px;
+}
+
+.inventory-control-row {
+    --inventory-control-height: 34px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.45rem;
+}
+
+.inventory-search {
+    position: relative;
+    flex: 1 1 11.5rem;
+    min-width: 0;
+    max-width: 20rem;
+}
+
+.inventory-search .bi-search {
+    position: absolute;
+    top: 50%;
+    left: 0.65rem;
+    translate: 0 -50%;
+    pointer-events: none;
+    color: var(--wms-muted);
+}
+
+.inventory-search .form-control {
+    padding-left: 2rem;
+}
+
+.inventory-control-row ::deep .form-control,
+.inventory-scope ::deep .input-group-text,
+.inventory-control-row .form-select {
+    min-height: var(--inventory-control-height);
+    border-color: var(--wms-border);
+    font-size: 0.875rem;
+}
+
+.inventory-control-row ::deep .form-control:not(:focus):hover,
+.inventory-control-row .form-select:not(:focus):hover {
+    border-color: #94a3b8;
+}
+
+.inventory-control-row ::deep .form-control:focus,
+.inventory-control-row .form-select:focus {
+    border-color: var(--wms-primary);
+    box-shadow: 0 0 0 2px rgb(37 99 235 / 16%);
+}
+
+.inventory-scope {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-width: 0;
+    margin-inline-start: auto;
+}
+
+.inventory-scope ::deep .warehouse-select {
+    flex: 0 1 10rem;
+    min-width: 0;
+}
+
+.inventory-scope ::deep .status-pill {
+    gap: 0.3rem;
+}
+
+.inventory-record-count {
+    color: #475569;
+    font-size: 0.8125rem;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.inventory-record-count strong {
+    color: var(--wms-ink);
+}
+
+.inventory-control-row .form-select {
+    width: auto;
+    max-width: min(9rem, 100%);
+    padding-inline: 0.5rem 1.55rem;
+    background-position: right 0.45rem center;
+    background-size: 0.75rem;
+    field-sizing: content;
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+
+.inventory-control-row .form-select:has(option:checked:not([value=""])) {
+    background-color: #eff6ff;
+    color: #1e40af;
+}
+
+.inventory-control-row .form-select:has(option:checked:not([value=""])):not(:focus, :hover) {
+    border-color: #bfdbfe;
+}
+
+.inventory-active-filter {
+    flex: 0 0 auto;
+    min-width: 0;
+}
+
+.inventory-status-track {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    min-height: var(--inventory-control-height);
+    padding: 2px;
+    border: 1px solid var(--wms-border);
+    border-radius: 8px;
+    background: var(--wms-surface-muted);
+    font-size: 0.8125rem;
+}
+
+.inventory-status-track::before {
+    position: absolute;
+    inset: 2px auto 2px 2px;
+    width: calc((100% - 4px) / 3);
+    border-radius: 5px;
+    background: #dbeafe;
+    content: "";
+    pointer-events: none;
+}
+
+.inventory-status-track:has(#inventory-status-active:checked)::before {
+    translate: 100%;
+}
+
+.inventory-status-track:has(#inventory-status-inactive:checked)::before {
+    translate: 200%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .inventory-status-track::before {
+        transition: translate 150ms ease;
+    }
+}
+
+.inventory-status-track label {
+    position: relative;
+    display: grid;
+    place-items: center;
+    padding-inline: 0.4rem;
+    border-radius: 5px;
+    color: #475569;
+    cursor: pointer;
+}
+
+.inventory-status-track input:not(:checked) + label:hover {
+    background: #eef2f7;
+    color: var(--wms-ink);
+}
+
+.inventory-status-track input:checked + label {
+    color: #1e40af;
+    font-weight: 700;
+}
+
+.inventory-status-track input:focus-visible + label {
+    outline: 2px solid var(--wms-primary);
+}
+
+@container (max-width: 30rem) {
+    .inventory-search {
+        flex-basis: 100%;
+        max-width: none;
+    }
+
+    .inventory-control-row {
+        --inventory-control-height: 38px;
+    }
+
+    .inventory-control-row .form-select {
+        flex: 1 1 7rem;
+        max-width: none;
+    }
+
+    .inventory-scope {
+        flex-wrap: wrap;
+    }
+}
+
+.inventory-stock-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem 0.9rem;
+    margin-top: 0.45rem;
+    padding-top: 0.45rem;
+    border-top: 1px solid var(--wms-border);
+    font-size: 0.8125rem;
+}
+
+.inventory-stock-totals {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 0.65rem;
+    margin: 0;
+}
+
+.inventory-stock-total {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    white-space: nowrap;
+}
+
+.inventory-stock-total .status-pill {
+    min-height: 0;
+    padding: 0.08rem 0.3rem;
+    font-size: 0.7rem;
+}
+
+.inventory-stock-total dd {
+    margin: 0;
+    color: var(--wms-ink);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.inventory-stock-note {
+    display: flex;
+    align-items: baseline;
+    gap: 0.3rem;
+    margin: 0;
+    color: #475569;
+}
+
+.inventory-stock-note .bi {
+    color: var(--wms-muted);
+}

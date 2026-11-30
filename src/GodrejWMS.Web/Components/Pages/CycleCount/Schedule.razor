@@ -8,12 +8,12 @@
 
 <PageTitle>Schedule Cycle Count - Godrej WMS</PageTitle>
 
-<div class="page-shell">
+<div class="page-shell cycle-schedule-page">
     <div class="page-header">
         <div>
             <div class="eyebrow">Cycle Count</div>
             <h1>Schedule Cycle Count</h1>
-            <p class="page-kicker">Choose the warehouse, the counting window and the racks. From the start time until the batch is closed or dropped, new Inward and Pullout requests are blocked for the warehouse.</p>
+            <p class="page-kicker">New Inward and Pullout requests are blocked for the warehouse from the scheduled start until the batch closes or is dropped.</p>
         </div>
         <div class="d-flex gap-2 flex-wrap">
             <a class="btn btn-outline-secondary" href="/cycle-count/batches"><i class="bi bi-list-check" aria-hidden="true"></i> Batches</a>
@@ -28,91 +28,126 @@
         </div>
     }
 
-    <section class="panel" aria-labelledby="schedule-heading">
-        <h2 id="schedule-heading" class="panel-title">New batch</h2>
-        <div class="row g-3">
-            <div class="col-md-3">
-                <label class="form-label">Warehouse</label>
-                <div><WarehouseSelect WarehouseId="_warehouseId" WarehouseIdChanged="OnWarehouseChanged" Placeholder="Select warehouse..." /></div>
-            </div>
-            <div class="col-md-3">
-                <label class="form-label" for="cc-from">Schedule From</label>
-                <input id="cc-from" type="datetime-local" class="form-control" @bind="_from" />
-            </div>
-            <div class="col-md-3">
-                <label class="form-label" for="cc-to">Schedule To</label>
-                <input id="cc-to" type="datetime-local" class="form-control" @bind="_to" />
-            </div>
-            <div class="col-md-3">
-                <label class="form-label">Batch number</label>
-                <input class="form-control" value="Generated when scheduled" disabled />
-            </div>
-            <div class="col-12">
-                <label class="form-label">Racks to count</label>
-                @if (_warehouseId is null)
-                {
-                    <div class="text-muted small">Select a warehouse to see its racks.</div>
-                }
-                else if (_racks.Count == 0)
-                {
-                    <div class="text-muted small">This warehouse has no racks.</div>
-                }
-                else
-                {
-                    <div class="form-check mb-2">
-                        <input id="cc-selectall" class="form-check-input" type="checkbox" checked="@AllSelected" @onchange="ToggleAll" />
-                        <label class="form-check-label" for="cc-selectall">Select all racks (@_racks.Count)</label>
+    <section class="cycle-schedule-panel" aria-labelledby="schedule-heading">
+        <div class="cycle-schedule-details">
+            <h2 id="schedule-heading">New batch</h2>
+            <div class="cycle-schedule-fields">
+                <div class="cycle-schedule-field" role="group" aria-labelledby="cc-warehouse-label">
+                    <span id="cc-warehouse-label" class="form-label">Warehouse</span>
+                    <div class="cycle-schedule-warehouse">
+                        <WarehouseSelect WarehouseId="_warehouseId" WarehouseIdChanged="OnWarehouseChanged" Placeholder="Select warehouse..." />
                     </div>
-                    <div class="d-flex flex-wrap gap-2">
-                        @foreach (var rack in _racks)
-                        {
-                            var selected = _selected.Contains(rack.RackCode);
-                            <button type="button" class="btn btn-sm @(selected ? "btn-primary" : "btn-outline-secondary")" aria-pressed="@(selected ? "true" : "false")"
-                                    @onclick="() => ToggleRack(rack.RackCode)">
-                                @rack.RackCode <span class="small">(@rack.Locations)</span>
-                            </button>
-                        }
-                    </div>
-                    <div class="small text-muted mt-1">@_selected.Count rack(s) selected. Only these racks are shown to the counters.</div>
-                }
-            </div>
-            <div class="col-12">
-                <div class="form-check">
-                    <input id="cc-autorelease" class="form-check-input" type="checkbox" @bind="_autoRelease" />
-                    <label class="form-check-label" for="cc-autorelease">Close this cycle count automatically when Schedule To is over (Inward and Pullout are allowed again)</label>
                 </div>
-                <div class="small text-muted">Off (default): the warehouse stays frozen until the batch is closed or dropped. Either way the batch also closes by itself once every rack is submitted and reviewed.</div>
-            </div>
-            <div class="col-12">
-                <label class="form-label" for="cc-remarks">Remarks (optional)</label>
-                <input id="cc-remarks" class="form-control" maxlength="500" @bind="_remarks" @bind:event="oninput" />
+                <div class="cycle-schedule-field">
+                    <label class="form-label" for="cc-from">Schedule From</label>
+                    <input id="cc-from" type="datetime-local" class="form-control" @bind="_from" />
+                </div>
+                <div class="cycle-schedule-field">
+                    <label class="form-label" for="cc-to">Schedule To</label>
+                    <input id="cc-to" type="datetime-local" class="form-control" @bind="_to" />
+                </div>
+                <div class="cycle-schedule-field">
+                    <label class="form-label" for="cc-batch-number">Batch number</label>
+                    <input id="cc-batch-number" class="form-control" value="Generated when scheduled" disabled />
+                </div>
             </div>
         </div>
 
-        @if (_warnings is { Messages.Count: > 0 })
-        {
-            <div class="alert alert-warning mt-3" role="alert">
-                <strong>Check before scheduling</strong>
-                <ul class="mb-2">
-                    @foreach (var message in _warnings.Messages) { <li>@message</li> }
-                </ul>
-                <div class="form-check">
-                    <input id="cc-ack" class="form-check-input" type="checkbox" @bind="_acknowledge" />
-                    <label class="form-check-label" for="cc-ack">I understand and want to schedule anyway</label>
+        <div class="cycle-schedule-body">
+            <div class="cycle-schedule-setup">
+                <section class="cycle-schedule-racks" aria-labelledby="cc-racks-heading">
+                    <div class="cycle-schedule-rack-header">
+                        <div class="cycle-schedule-rack-title">
+                            <h3 id="cc-racks-heading">Racks to count</h3>
+                            @if (_warehouseId is not null && _racks.Count > 0)
+                            {
+                                <span class="status-pill @(_selected.Count > 0 ? "info" : "neutral")" role="status">@_selected.Count of @_racks.Count selected</span>
+                            }
+                        </div>
+                        @if (_warehouseId is not null && _racks.Count > 0)
+                        {
+                            <div class="form-check cycle-schedule-check">
+                                <input id="cc-selectall" class="form-check-input" type="checkbox" checked="@AllSelected" @onchange="ToggleAll" />
+                                <label class="form-check-label" for="cc-selectall">Select all racks</label>
+                            </div>
+                        }
+                    </div>
+                    @if (_warehouseId is null)
+                    {
+                        <p class="cycle-schedule-hint">Select a warehouse to see its racks.</p>
+                    }
+                    else if (_racks.Count == 0)
+                    {
+                        <p class="cycle-schedule-hint">This warehouse has no racks.</p>
+                    }
+                    else
+                    {
+                        <div class="cycle-schedule-rack-list">
+                            @foreach (var rack in _racks)
+                            {
+                                var selected = _selected.Contains(rack.RackCode);
+                                <button type="button" class="cycle-schedule-rack" aria-pressed="@(selected ? "true" : "false")"
+                                        @onclick="() => ToggleRack(rack.RackCode)">
+                                    <i class="bi @(selected ? "bi-check-square-fill" : "bi-square")" aria-hidden="true"></i>
+                                    <strong>@rack.RackCode</strong>
+                                    <span class="status-pill @(selected ? "info" : "neutral")">@rack.Locations<span class="visually-hidden"> locations</span></span>
+                                </button>
+                            }
+                        </div>
+                        <p class="cycle-schedule-hint">Counters only see the selected racks.</p>
+                    }
+                </section>
+
+                <div class="cycle-schedule-option">
+                    <div class="form-check form-switch cycle-schedule-check">
+                        <input id="cc-autorelease" class="form-check-input" type="checkbox" role="switch" aria-describedby="cc-autorelease-help" @bind="_autoRelease" />
+                        <label class="form-check-label" for="cc-autorelease">Close automatically at Schedule To</label>
+                    </div>
+                    <p id="cc-autorelease-help" class="cycle-schedule-hint">Turning this on allows Inward and Pullout again at Schedule To. By default, the freeze lasts until the batch closes or is dropped. The batch also closes once every rack is submitted and reviewed.</p>
+                </div>
+
+                <div class="cycle-schedule-field">
+                    <label class="form-label" for="cc-remarks">Remarks <span class="cycle-schedule-hint">(optional)</span></label>
+                    <input id="cc-remarks" class="form-control" maxlength="500" @bind="_remarks" @bind:event="oninput" />
                 </div>
             </div>
-        }
 
-        @if (_error is not null)
-        {
-            <div class="alert alert-danger mt-3 mb-0" role="alert">@_error</div>
-        }
+            <div class="cycle-schedule-review">
+                @if (_warnings is { Messages.Count: > 0 })
+                {
+                    <div class="cycle-schedule-warning">
+                        <div role="alert">
+                            <h3><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Check before scheduling</h3>
+                            <ul>
+                                @foreach (var message in _warnings.Messages) { <li>@message</li> }
+                            </ul>
+                        </div>
+                        <div class="form-check cycle-schedule-check">
+                            <input id="cc-ack" class="form-check-input" type="checkbox" @bind="_acknowledge" />
+                            <label class="form-check-label" for="cc-ack">I understand and want to schedule anyway</label>
+                        </div>
+                    </div>
+                }
 
-        <div class="mt-3">
-            <button type="button" class="btn btn-success" @onclick="SaveAsync"
-                    disabled="@(_busy || _warehouseId is null || _selected.Count == 0 || (_warnings is { Messages.Count: > 0 } && !_acknowledge))">
-                <i class="bi bi-calendar-check" aria-hidden="true"></i> Schedule cycle count
-            </button>
+                @if (_error is not null)
+                {
+                    <div class="alert alert-danger mb-0" role="alert">@_error</div>
+                }
+
+                <button type="button" class="btn btn-primary cycle-schedule-submit" @onclick="SaveAsync"
+                        disabled="@(_busy || _warehouseId is null || _selected.Count == 0 || (_warnings is { Messages.Count: > 0 } && !_acknowledge))">
+                    @if (_busy)
+                    {
+                        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                        <span>Scheduling...</span>
+                    }
+                    else
+                    {
+                        <i class="bi bi-calendar-check" aria-hidden="true"></i>
+                        <span>Schedule cycle count</span>
+                    }
+                </button>
+            </div>
         </div>
     </section>
 </div>

@@ -1,0 +1,635 @@
+.cycle-count-page {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.85rem;
+}
+
+.cycle-count-page .page-header {
+    margin-bottom: 0;
+}
+
+.cycle-count-panel,
+.cycle-count-rack-progress {
+    min-width: 0;
+    border: 1px solid var(--wms-border);
+    border-radius: 8px;
+    background: var(--wms-surface);
+}
+
+.cycle-count-panel {
+    container-type: inline-size;
+}
+
+.cycle-count-toolbar,
+.cycle-count-rack-progress {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.55rem 0.85rem;
+    padding: 0.65rem 0.85rem;
+}
+
+.cycle-count-batch-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.cycle-count-batch-list > li,
+.cycle-count-state {
+    border-top: 1px solid var(--wms-border);
+}
+
+.cycle-count-batch-list > li:last-child .cycle-count-batch {
+    border-radius: 0 0 7px 7px;
+}
+
+.cycle-count-batch {
+    display: grid;
+    grid-template-columns: minmax(15rem, 1.4fr) minmax(9rem, 0.7fr) minmax(8rem, 1fr) auto;
+    align-items: center;
+    gap: 0.65rem 1.2rem;
+    width: 100%;
+    padding: 0.75rem 0.85rem;
+    border: 0;
+    background: var(--wms-surface);
+    color: var(--wms-ink);
+    text-align: start;
+}
+
+.cycle-count-batch:hover,
+.cycle-count-batch:focus-visible {
+    background: #f8fafc;
+}
+
+.cycle-count-batch:focus-visible {
+    outline: 2px solid var(--wms-primary);
+    outline-offset: -2px;
+}
+
+.cycle-count-batch-identity,
+.cycle-count-batch-progress,
+.cycle-count-batch-racks {
+    display: grid;
+    gap: 0.3rem;
+    min-width: 0;
+}
+
+.cycle-count-batch-title,
+.cycle-count-batch-meta,
+.cycle-count-progress-caption,
+.cycle-count-rack-badges,
+.cycle-count-location-heading,
+.cycle-count-location-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.45rem;
+}
+
+.cycle-count-batch-title strong {
+    overflow-wrap: anywhere;
+}
+
+.cycle-count-meta,
+.cycle-count-batch-meta,
+.cycle-count-progress-caption {
+    color: #475569;
+    font-size: 0.8125rem;
+}
+
+.cycle-count-batch-meta {
+    gap: 0.2rem 0.65rem;
+}
+
+.cycle-count-progress-caption,
+.cycle-count-location-heading {
+    justify-content: space-between;
+}
+
+.cycle-count-progress-caption strong {
+    color: var(--wms-ink);
+    font-variant-numeric: tabular-nums;
+}
+
+.cycle-count-batch .status-pill {
+    min-height: 0;
+    padding: 0.12rem 0.42rem;
+}
+
+.cycle-count-batch-progress .progress,
+.cycle-count-rack-progress .progress {
+    height: 0.35rem;
+    background: #e2e8f0;
+}
+
+.cycle-count-open {
+    display: grid;
+    width: 32px;
+    height: 32px;
+    place-items: center;
+    border: 1px solid #dbeafe;
+    border-radius: 7px;
+    background: #eff6ff;
+    color: var(--wms-primary);
+}
+
+.cycle-count-state,
+.cycle-count-rack-picker,
+.cycle-count-location-filters {
+    padding: 0.75rem 0.85rem;
+}
+
+.cycle-count-state {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    color: #475569;
+}
+
+.cycle-count-rack-picker {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+    gap: 0.5rem;
+    border-top: 1px solid var(--wms-border);
+}
+
+.cycle-count-rack-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.65rem 0.85rem;
+}
+
+.cycle-count-back {
+    flex: 0 0 auto;
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+}
+
+.cycle-count-rack-context {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.cycle-count-rack-option {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    min-height: 58px;
+    padding: 0.5rem 0.65rem;
+    border: 1px solid var(--wms-border);
+    border-radius: 8px;
+    background: var(--wms-surface);
+    color: var(--wms-ink);
+    text-align: start;
+}
+
+.cycle-count-rack-option:hover:not(:disabled) {
+    border-color: #93c5fd;
+    background: #eff6ff;
+}
+
+.cycle-count-rack-option:focus-visible {
+    outline: 2px solid var(--wms-primary);
+    outline-offset: -2px;
+}
+
+.cycle-count-rack-option:disabled {
+    background: var(--wms-surface-muted);
+    color: #475569;
+}
+
+.cycle-count-rack-option:disabled .cycle-count-rack-chevron {
+    visibility: hidden;
+}
+
+.cycle-count-rack-identity,
+.cycle-count-rack-summary {
+    display: grid;
+    gap: 0.15rem;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+.cycle-count-rack-summary {
+    justify-items: end;
+    max-width: 7rem;
+    text-align: end;
+}
+
+.cycle-count-rack-summary .status-pill {
+    min-height: 0;
+    padding: 0.15rem 0.45rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.cycle-count-rack-chevron {
+    color: var(--wms-primary);
+    font-size: 0.8rem;
+}
+
+.cycle-count-location-filters {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+    align-items: end;
+    gap: 0.6rem;
+    border-top: 1px solid var(--wms-border);
+}
+
+.cycle-count-location-field {
+    min-width: 0;
+}
+
+.cycle-count-location-field .form-label {
+    margin-bottom: 0.25rem;
+}
+
+.cycle-count-location-field ::deep .searchable-reference-select {
+    min-width: 0;
+}
+
+.cycle-count-rack-progress .progress {
+    flex: 1 1 12rem;
+}
+
+.cycle-count-card-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    gap: 0.75rem;
+}
+
+.cycle-count-location-card {
+    container-type: inline-size;
+    min-width: 0;
+}
+
+.cycle-count-location-card .card-body {
+    display: grid;
+    align-content: start;
+    gap: 0.65rem;
+    padding: 0.75rem;
+    overflow-wrap: anywhere;
+}
+
+.cycle-count-location-heading {
+    row-gap: 0.4rem;
+}
+
+.cycle-count-location-code {
+    gap: 0.35rem;
+    max-width: 100%;
+    padding: 0.2rem 0.55rem;
+    border: 1px solid #bfdbfe;
+    background: #eff6ff;
+    color: #1e40af;
+    font-size: 0.975rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.cycle-count-stock-facts {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 0.95fr);
+    margin: 0;
+    border: 1px solid var(--wms-border);
+    border-radius: 7px;
+    background: var(--wms-surface-muted);
+}
+
+.cycle-count-stock-facts > div {
+    display: grid;
+    align-content: center;
+    gap: 0.15rem;
+    min-width: 0;
+    padding: 0.45rem clamp(0.3rem, 2cqi, 0.7rem);
+}
+
+.cycle-count-stock-facts > div + div {
+    border-inline-start: 1px solid var(--wms-border);
+}
+
+.cycle-count-stock-facts dt {
+    color: #475569;
+    font-size: 0.72rem;
+    font-weight: 650;
+}
+
+.cycle-count-stock-facts dd {
+    margin: 0;
+    color: var(--wms-ink);
+    font-size: clamp(0.875rem, 5cqi, 1.05rem);
+    font-weight: 750;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+}
+
+.cycle-count-stock-facts .cycle-count-system-quantity {
+    border-start-end-radius: 6px;
+    border-end-end-radius: 6px;
+    background: #eff6ff;
+}
+
+.cycle-count-system-quantity dd {
+    color: #1e40af;
+    font-size: clamp(1.05rem, 6.5cqi, 1.4rem);
+}
+
+.cycle-count-description,
+.cycle-count-empty-location {
+    margin: 0;
+    color: #475569;
+    font-size: 0.8125rem;
+}
+
+.cycle-count-empty-location,
+.cycle-count-physical {
+    padding: 0.45rem 0.55rem;
+    border-radius: 7px;
+    background: var(--wms-surface-muted);
+}
+
+.cycle-count-card-actions {
+    display: flex;
+    gap: 0.5rem;
+    padding: 0.55rem 0.75rem;
+    border-color: var(--wms-border);
+    background: transparent;
+}
+
+.cycle-count-card-actions .btn {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+@container (max-width: 15rem) {
+    .cycle-count-stock-facts {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .cycle-count-stock-facts .cycle-count-system-quantity {
+        grid-column: 1 / -1;
+        border-block-start: 1px solid var(--wms-border);
+        border-inline-start: 0;
+        border-radius: 0 0 6px 6px;
+    }
+}
+
+@media (max-width: 599px) {
+    .cycle-count-choosing-rack .cycle-count-instructions {
+        display: none;
+    }
+
+    .cycle-count-choosing-rack .page-kicker {
+        font-size: 0.875rem;
+    }
+
+    .cycle-count-rack-picker.cc-rack-list {
+        grid-template-columns: minmax(0, 1fr);
+        max-height: none;
+        overflow: visible;
+        overscroll-behavior: auto;
+        touch-action: auto;
+    }
+
+    .cycle-count-card-list {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .cycle-count-page :is(.cycle-count-card-actions, .cycle-count-toolbar,
+        .cycle-count-rack-progress, .cycle-count-found-action, .cycle-count-location-filters) .btn,
+    .cycle-count-location-field ::deep :is(.form-control, .form-select) {
+        min-height: 48px;
+    }
+
+    .cycle-count-location-field ::deep :is(.form-control, .form-select) {
+        font-size: 1rem;
+    }
+
+    .cycle-count-location-filters .btn,
+    .cycle-count-found-action .btn {
+        width: 100%;
+    }
+}
+
+@container (max-width: 51rem) {
+    .cycle-count-batch {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr) auto;
+        column-gap: 0.7rem;
+    }
+
+    .cycle-count-batch-racks {
+        grid-column: 1 / 3;
+    }
+
+    .cycle-count-open {
+        grid-column: 3;
+        grid-row: 1 / 3;
+    }
+
+    .cycle-count-location-filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@container (max-width: 30rem) {
+    .cycle-count-batch {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .cycle-count-batch-racks {
+        grid-column: 1;
+    }
+
+    .cycle-count-open {
+        grid-column: 2;
+        grid-row: 1 / 4;
+    }
+
+    .cycle-count-location-filters {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.cycle-count-dialog {
+    container-type: inline-size;
+    height: 100dvh;
+}
+
+.cycle-count-dialog-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem 0.75rem;
+    min-width: 0;
+}
+
+.cycle-count-edit-fields {
+    display: grid;
+    gap: 0.85rem;
+}
+
+.cycle-count-edit-field {
+    min-width: 0;
+}
+
+.cycle-count-edit-field .form-label {
+    margin-bottom: 0.3rem;
+}
+
+.cycle-count-edit-field .cycle-count-description {
+    margin-top: 0.35rem;
+    overflow-wrap: anywhere;
+}
+
+.cycle-count-edit-field ::deep .search-control {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+}
+
+.cycle-count-edit-values,
+.cycle-count-edit-pkm {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+.cycle-count-edit-values {
+    align-items: end;
+    gap: 0.75rem;
+}
+
+@container (max-width: 27rem) {
+    .cycle-count-edit-values {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 599px), (max-width: 900px) and (max-height: 500px) and (orientation: landscape) {
+    .cycle-count-dialog {
+        width: 100%;
+        min-width: 0;
+        border-inline-start: 0;
+    }
+
+    .cycle-count-dialog :is(.slide-over-header, .slide-over-body, .slide-over-footer) {
+        padding-inline: max(0.85rem, env(safe-area-inset-left)) max(0.85rem, env(safe-area-inset-right));
+    }
+
+    .cycle-count-dialog .slide-over-header {
+        align-items: center;
+        gap: 0.5rem;
+        padding-block: calc(0.65rem + env(safe-area-inset-top)) 0.65rem;
+    }
+
+    .cycle-count-dialog .slide-over-body {
+        padding-block: 0.8rem;
+        overscroll-behavior-y: contain;
+    }
+
+    .cycle-count-dialog .slide-over-footer {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+        gap: 0.5rem;
+        padding-block: 0.65rem calc(0.65rem + env(safe-area-inset-bottom));
+    }
+
+    .cycle-count-dialog .slide-over-close {
+        width: 44px;
+        height: 44px;
+    }
+
+    .cycle-count-dialog .slide-over-footer .btn,
+    .cycle-count-dialog ::deep :is(.form-control, .form-select) {
+        min-height: 48px;
+        font-size: 1rem;
+    }
+
+    .cycle-count-edit-field ::deep .location-suggestions {
+        position: static;
+        flex: 0 0 100%;
+        max-height: min(12rem, 35dvh);
+        margin: 0.35rem 0 0;
+    }
+
+    .cycle-count-edit-field ::deep .location-suggestion-item {
+        min-height: 44px;
+        overflow-wrap: anywhere;
+    }
+}
+
+
+.cycle-count-submit-summary {
+    display: grid;
+    gap: 0.85rem;
+}
+
+.cycle-count-submit-context,
+.cycle-count-submit-totals,
+.cycle-count-submit-differences {
+    display: grid;
+    gap: 0.55rem;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.cycle-count-submit-context {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    padding: 0.65rem 0.75rem;
+    border: 1px solid var(--wms-border);
+    border-radius: 8px;
+    background: var(--wms-surface-muted);
+}
+
+.cycle-count-submit-totals {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+}
+
+.cycle-count-submit-totals > div,
+.cycle-count-submit-differences > div {
+    padding: 0.65rem 0.75rem;
+    border: 1px solid var(--wms-border);
+    border-radius: 8px;
+    background: var(--wms-surface);
+}
+
+.cycle-count-submit-context dt,
+.cycle-count-submit-totals dt,
+.cycle-count-submit-differences dt {
+    color: #475569;
+    font-size: 0.8125rem;
+    font-weight: 650;
+}
+
+.cycle-count-submit-summary dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.cycle-count-submit-context dd,
+.cycle-count-submit-totals dd {
+    font-weight: 750;
+}
+
+.cycle-count-submit-totals dd {
+    font-size: 1.3rem;
+}
+
+.cycle-count-submit-totals .cycle-count-submit-pending {
+    border-color: #fde68a;
+    background: #fffbeb;
+    color: #92400e;
+}
+
+.cycle-count-submit-differences {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+
+@container (max-width: 27rem) {
+    .cycle-count-submit-totals {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

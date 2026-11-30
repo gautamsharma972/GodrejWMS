@@ -61,6 +61,9 @@ export function Button({
         onPressOut={pressOut}
         disabled={isDisabled}
         activeOpacity={0.8}
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        accessibilityState={{ disabled: isDisabled, busy: loading }}
       >
         {loading ? (
           <ActivityIndicator color={variant === "outline" || variant === "ghost" ? colors.primary : "#fff"} />
