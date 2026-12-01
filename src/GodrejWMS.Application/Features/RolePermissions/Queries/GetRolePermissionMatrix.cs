@@ -18,7 +18,17 @@ public sealed class GetRolePermissionMatrixHandler(IApplicationDbContext db, IRo
         var byKey = grants.GroupBy(g => g.PermissionKey)
             .ToDictionary(g => g.Key, g => g.ToDictionary(x => x.RoleName, x => x.IsGranted));
 
-        var rows = PermissionKeys.All.Select(key =>
+        // A feature the Platform Admin has not switched on is not offered in the matrix at all.
+        var enabledKeys = new List<string>();
+        foreach (var key in PermissionKeys.All)
+        {
+            if (!OrganizationFeatureGate.IsGated(key) || await db.OrganizationSettings.AsNoTracking().IsEnabledAsync(key, cancellationToken))
+            {
+                enabledKeys.Add(key);
+            }
+        }
+
+        var rows = enabledKeys.Select(key =>
         {
             var parts = key.Split('.', 2);
             var module = parts[0];

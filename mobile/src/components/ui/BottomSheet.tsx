@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Platform, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, radius, spacing, typography } from "../../theme";
+import { colors, radius, spacing, typography, themed } from "../../theme";
 
 interface Props {
   visible: boolean;
@@ -42,7 +42,7 @@ export function BottomSheet({ visible, title, onClose, children, maxHeightPercen
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   backdrop: { flex: 1 },
   backdropTouch: { flex: 1, backgroundColor: colors.overlay, justifyContent: "flex-end" },
   sheet: {
@@ -53,5 +53,5 @@ const styles = StyleSheet.create({
   },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: spacing.md },
   title: { ...typography.title, color: colors.textPrimary },
-  close: { color: colors.primary, fontWeight: "700" },
-});
+  close: { color: colors.primaryLink, fontWeight: "700" },
+}));

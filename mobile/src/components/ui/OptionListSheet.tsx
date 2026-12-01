@@ -1,6 +1,6 @@
-import { FlatList, StyleSheet, Text, TouchableOpacity } from "react-native";
+import { FlatList, Text, TouchableOpacity } from "react-native";
 import { BottomSheet } from "./BottomSheet";
-import { colors, spacing, typography } from "../../theme";
+import { colors, spacing, typography, themed } from "../../theme";
 
 export interface SimpleOption {
   value: number;
@@ -33,7 +33,7 @@ export function OptionListSheet({ visible, title, options, onClose, onSelect }: 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   chip: {
     flex: 1,
     margin: spacing.xs,
@@ -45,4 +45,4 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   chipText: { ...typography.bodyStrong, color: colors.textPrimary },
-});
+}));

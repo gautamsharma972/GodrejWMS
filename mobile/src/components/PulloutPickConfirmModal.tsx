@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
+import { ScrollView, Switch, Text, TouchableOpacity, View } from "react-native";
 import { ApiError } from "../api/client";
 import {
   changePulloutPickLocation, confirmPulloutPick, getPalletPosition, getPickerLocationOptions, getPickRemainder, getPulloutPickOptions, getRelocationSuggestions,
@@ -10,7 +10,7 @@ import { Button } from "./ui/Button";
 import { FullScreenModal } from "./ui/FullScreenModal";
 import { SearchField } from "./ui/SearchField";
 import { TextField } from "./ui/TextField";
-import { colors, radius, shadow, spacing, typography } from "../theme";
+import { colors, radius, shadow, spacing, typography, themed } from "../theme";
 import type { AopLocationOptionDto, ConfirmPickResult, PickRemainderDto, RelocationSuggestionDto } from "../types/api";
 import { errorPulse, lightTap, successPulse } from "../utils/haptics";
 
@@ -450,7 +450,7 @@ export function PulloutPickConfirmModal({ pick, token, onClose, onDone }: Props)
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   switchRow: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   switchCopy: { flex: 1 },
   // Stand-alone title + helper text beside the switch (the step styles are made for a row next to the step number).
@@ -458,15 +458,15 @@ const styles = StyleSheet.create({
   switchIntro: { ...typography.caption, color: colors.textSecondary, lineHeight: 18, marginTop: spacing.xs },
   scroll: { flex: 1, marginHorizontal: -spacing.lg },
   content: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs, paddingBottom: spacing.xl },
-  hero: { backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: "#dfe4ff", borderRadius: radius.xl, padding: spacing.md, marginBottom: spacing.md },
+  hero: { backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: colors.primaryBorder, borderRadius: radius.xl, padding: spacing.md, marginBottom: spacing.md },
   heroTop: { flexDirection: "row", alignItems: "center" },
   heroIcon: { width: 42, height: 42, borderRadius: radius.md, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", marginRight: spacing.md },
   heroLocationWrap: { flex: 1 },
-  heroLabel: { ...typography.label, color: colors.primary, letterSpacing: 0.8 },
+  heroLabel: { ...typography.label, color: colors.primaryLink, letterSpacing: 0.8 },
   heroLocationRow: { flexDirection: "row", alignItems: "center", marginTop: 1 },
   heroLocation: { fontSize: 29, lineHeight: 34, fontWeight: "800", color: colors.textPrimary, letterSpacing: -0.5 },
   virtualBadge: { ...typography.caption, color: colors.primaryText, fontWeight: "800", backgroundColor: colors.surface, borderRadius: radius.pill, paddingHorizontal: spacing.sm, paddingVertical: 3, marginLeft: spacing.sm },
-  heroDivider: { height: 1, backgroundColor: "#dfe4ff", marginVertical: spacing.sm },
+  heroDivider: { height: 1, backgroundColor: colors.primaryBorder, marginVertical: spacing.sm },
   heroMaterialNumber: { ...typography.bodyStrong, color: colors.textPrimary },
   heroMaterial: { ...typography.body, color: colors.textSecondary, marginTop: 2, lineHeight: 19 },
   heroMetaRow: { flexDirection: "row", flexWrap: "wrap", marginTop: spacing.sm, gap: spacing.sm },
@@ -490,7 +490,7 @@ const styles = StyleSheet.create({
   skip: { alignSelf: "center", paddingHorizontal: spacing.md, paddingTop: spacing.md, paddingBottom: spacing.xs, minHeight: 40, justifyContent: "center" },
   skipText: { ...typography.caption, color: colors.textSecondary, fontWeight: "700" },
   stepper: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  stepButton: { width: 58, height: 58, borderRadius: radius.lg, backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: "#dfe4ff", alignItems: "center", justifyContent: "center" },
+  stepButton: { width: 58, height: 58, borderRadius: radius.lg, backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: colors.primaryBorder, alignItems: "center", justifyContent: "center" },
   stepButtonDisabled: { opacity: 0.5 },
   stepValueWrap: { minWidth: 100, alignItems: "center" },
   stepValue: { fontSize: 36, fontWeight: "800", color: colors.textPrimary, textAlign: "center", lineHeight: 40 },
@@ -513,12 +513,12 @@ const styles = StyleSheet.create({
   destSearchRowLast: { borderBottomWidth: 0 },
   destSearchRowText: { ...typography.bodyStrong, color: colors.textPrimary },
   destSearchEmpty: { ...typography.caption, color: colors.textMuted, textAlign: "center", paddingVertical: spacing.md },
-  moveBox: { backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: "#dfe4ff", borderRadius: radius.md, padding: spacing.md, marginTop: spacing.md },
-  moveEyebrow: { ...typography.caption, color: colors.primary, fontWeight: "800", letterSpacing: 0.6 },
+  moveBox: { backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: colors.primaryBorder, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.md },
+  moveEyebrow: { ...typography.caption, color: colors.primaryLink, fontWeight: "800", letterSpacing: 0.6 },
   moveTitle: { ...typography.bodyStrong, color: colors.textPrimary, marginTop: 2, marginBottom: spacing.md },
   footer: { marginHorizontal: -spacing.lg, paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xs, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface, ...shadow.raised },
   footerSummary: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: spacing.sm },
   footerSummaryLabel: { ...typography.caption, color: colors.textSecondary, fontWeight: "700" },
   footerSummaryValue: { ...typography.bodyStrong, color: colors.textPrimary },
   footerHint: { ...typography.caption, color: colors.textMuted, textAlign: "center", marginTop: spacing.xs },
-});
+}));

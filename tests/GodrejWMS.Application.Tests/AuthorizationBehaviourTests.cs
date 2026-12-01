@@ -39,9 +39,16 @@ public class AuthorizationBehaviourTests
         public bool IsInRole(string role) => roles.Contains(role);
     }
 
+    /// <summary>These requests carry no feature-gated key, so the behaviour must never open a database context.</summary>
+    private sealed class NoDatabaseFactory : IApplicationDbContextFactory
+    {
+        public Task<IApplicationDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("No database access expected.");
+    }
+
     private static Task<string> RunAsync<TRequest>(TRequest request, IPermissionService permissions, ICurrentUserService user)
         where TRequest : IRequest<string> =>
-        new AuthorizationBehaviour<TRequest, string>(permissions, user).Handle(request, _ => Task.FromResult("ok"), default);
+        new AuthorizationBehaviour<TRequest, string>(permissions, user, new NoDatabaseFactory()).Handle(request, _ => Task.FromResult("ok"), default);
 
     [Fact]
     public async Task AnyOfPermissions_AllowsAUserHoldingEither() =>

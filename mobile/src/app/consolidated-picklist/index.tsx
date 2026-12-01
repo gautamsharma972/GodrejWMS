@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { FlatList, RefreshControl, StyleSheet, Switch, Text, View } from "react-native";
+import { FlatList, RefreshControl, Switch, Text, View } from "react-native";
 import { getConsolidatedPickList } from "../../api/endpoints";
 import { useAuth } from "../../auth/AuthContext";
 import { Card } from "../../components/ui/Card";
@@ -8,7 +8,7 @@ import { ProgressFill } from "../../components/ui/ProgressFill";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { Screen } from "../../components/ui/Screen";
 import { SkeletonList } from "../../components/ui/Skeleton";
-import { colors, radius, spacing, typography } from "../../theme";
+import { colors, radius, spacing, typography, themed } from "../../theme";
 import { useAutoRefresh } from "../../utils/useAutoRefresh";
 
 /** Everything to be picked across all pullouts not yet confirmed by the supervisor, by AOP code, with how much is done. For information only. */
@@ -31,8 +31,8 @@ export default function ConsolidatedPickListScreen() {
           <Switch
             value={data.mineOnly}
             onValueChange={setMine}
-            trackColor={{ false: "#d6dae4", true: "#a8e6c1" }}
-            thumbColor={data.mineOnly ? "#2f9e5e" : "#f4f5f8"}
+            trackColor={{ false: colors.track, true: colors.successBorder }}
+            thumbColor={data.mineOnly ? colors.success : colors.surface}
             accessibilityLabel="Show only my list"
           />
         </View>
@@ -97,7 +97,7 @@ export default function ConsolidatedPickListScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   list: { flex: 1 },
   content: { paddingBottom: spacing.xxl },
   scope: {
@@ -123,7 +123,7 @@ const styles = StyleSheet.create({
   label: { ...typography.caption, color: colors.textMuted },
   code: { ...typography.subtitle, color: colors.textPrimary, marginBottom: spacing.xs },
   qty: { alignItems: "flex-end" },
-  percent: { ...typography.caption, color: "#1f7a43", fontWeight: "800", marginTop: 2 },
-  boxes: { ...typography.display, color: colors.primary },
+  percent: { ...typography.caption, color: colors.successText, fontWeight: "800", marginTop: 2 },
+  boxes: { ...typography.display, color: colors.primaryLink },
   error: { color: colors.dangerText, marginBottom: spacing.sm },
-});
+}));

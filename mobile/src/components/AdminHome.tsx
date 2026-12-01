@@ -1,8 +1,9 @@
 import { StatusBar } from "expo-status-bar";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import {
+  getDashboardStockAging,
   getDashboardSummary,
   getReport,
   getInwardHistory,
@@ -12,33 +13,38 @@ import {
 } from "../api/endpoints";
 import { useAuth } from "../auth/AuthContext";
 import { REPORTS, num } from "../reports/definitions";
-import { colors, radius, shadow, spacing, typography } from "../theme";
-import type { StockSummaryDto } from "../types/api";
+import { colors, shadow, spacing, typography, themed, statusBarStyle } from "../theme";
+import type { StockAgingRowDto, StockSummaryDto } from "../types/api";
 import { lightTap } from "../utils/haptics";
-import { AppIcon } from "./ui/AppIcon";
-import { BarRow } from "./ui/BarRow";
 import { Card } from "./ui/Card";
-import { ChipRow } from "./ui/ChipRow";
 import { EmptyState } from "./ui/EmptyState";
-import { KpiTile, type KpiTone } from "./ui/KpiTile";
+import {
+  AttentionRow,
+  OccupancyHero,
+  QuickActions,
+  ShareBar,
+  ReportRail,
+  SectionHeader,
+  StorageBar,
+  TodayCard,
+  type QuickAction,
+} from "./dashboard/DashboardParts";
+import { StockAgeing } from "./dashboard/StockAgeing";
 import { Screen } from "./ui/Screen";
 import { SkeletonList } from "./ui/Skeleton";
 
-/** Reports pinned on the landing page; "All reports" opens the full list. */
-const QUICK_REPORT_KEYS = [
-  "operations",
-  "pending-confirmation",
-  "inward-exceptions",
-  "pullout-exceptions",
-  "reconciliation",
-  "material-stock",
-  "location-stock",
-  "inventory-utilization",
-];
+/** Reports pinned on the landing page; "All reports" opens the full list. Anything already reachable from a card above (pending confirmation, inward
+ * exceptions, stock, locations, utilization) is left out here. */
+const QUICK_REPORT_KEYS = ["operations", "pullout-exceptions", "reconciliation"];
 
-/** A small count on a quick-link card, shown only when there is something to look at. */
-function countBadge(value: number): string {
-  return value > 99 ? "99+" : String(value);
+interface SignalRow {
+  key: string;
+  label: string;
+  detail: string;
+  value?: string;
+  tone: "info" | "success" | "warning" | "danger" | "primary";
+  icon: "hourglass-outline" | "warning-outline" | "battery-half-outline" | "log-in-outline";
+  onPress?: () => void;
 }
 
 interface QueueTile {
@@ -48,7 +54,7 @@ interface QueueTile {
   fetchCount: (token: string) => Promise<number>;
 }
 
-function toneForCount(value: number): KpiTone {
+function toneForCount(value: number): "info" | "success" | "warning" | "danger" {
   if (value < 0) return "danger";
   if (value === 0) return "success";
   return value >= 10 ? "warning" : "info";
@@ -102,9 +108,10 @@ export function AdminHome() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
-  const [season, setSeason] = useState("all");
   // Reconciliation is not part of the summary, so its issue count is fetched separately and never blocks the page.
   const [reconciliationIssues, setReconciliationIssues] = useState<number | null>(null);
+  // Stock ageing rows are also fetched on their own: a slow or failed ageing query never holds up the rest of the dashboard.
+  const [aging, setAging] = useState<StockAgingRowDto[] | null>(null);
 
   const load = useCallback(
     async (refreshing: boolean) => {
@@ -118,6 +125,10 @@ export function AdminHome() {
           .then((value) => setCounts((prev) => ({ ...prev, [q.key]: value })))
           .catch(() => setCounts((prev) => ({ ...prev, [q.key]: -1 })));
       });
+
+      getDashboardStockAging(token)
+        .then(setAging)
+        .catch(() => setAging(null));
 
       if (permissions.includes("Menu.ViewReports")) {
         getReport<{ issues?: unknown[] }>(token, "reconciliation", {})
@@ -179,33 +190,42 @@ export function AdminHome() {
   if (isLoading && !data) {
     return (
       <Screen edges={["top"]} padded>
-        <StatusBar style="dark" />
+        <StatusBar style={statusBarStyle()} />
         {header}
         <SkeletonList />
       </Screen>
     );
   }
 
-  const seasons = data?.bySeason ?? [];
-  const shownSeasons = season === "all" ? seasons : seasons.filter((s) => String(s.seasonId) === season);
-  const maxSeason = Math.max(1, ...seasons.map((s) => s.totalQuantityBoxes));
-  const usedCapacity = data ? Math.max(0, data.totalCapacityBoxes - data.freeCapacityBoxes) : 0;
-  const capacityPercent = data && data.totalCapacityBoxes > 0 ? (usedCapacity / data.totalCapacityBoxes) * 100 : 0;
+  const canProductivity = permissions.includes("Reports.Productivity");
+  const canInventory = canReports;
+  const canConsolidated = canPullout;
   // Counts for the report cards that have an obvious "how many need attention" number: pending work and exceptions come from the
   // dashboard summary, reconciliation issues from its own report.
   const badges: Record<string, { count: number; tone: "warning" | "danger" }> = {};
-  if (data) {
-    badges["pending-confirmation"] = { count: data.pendingPutawayTransactions + data.pendingPulloutTransactions, tone: "warning" };
-    badges["inward-exceptions"] = { count: data.exceptionLineCount, tone: "danger" };
-  }
   if (reconciliationIssues !== null) {
     badges.reconciliation = { count: reconciliationIssues, tone: "danger" };
   }
   const quickReports = QUICK_REPORT_KEYS.map((k) => REPORTS.find((r) => r.key === k)).filter(Boolean) as typeof REPORTS;
 
+  const quickActions: QuickAction[] = [
+    canInventory && { key: "inventory", label: "Inventory", icon: "layers-outline" as const, onPress: () => openReport("material-stock") },
+    canConsolidated && { key: "picklist", label: "Pick-list", icon: "list-outline" as const, onPress: () => go("/consolidated-picklist") },
+    // Productivity analysis when the organisation has it switched on and the user may open it; otherwise the reports list.
+    canProductivity
+      ? { key: "productivity", label: "Productivity", icon: "stats-chart-outline" as const, primary: true, onPress: () => go("/productivity") }
+      : canReports && { key: "reports", label: "Reports", icon: "bar-chart-outline" as const, primary: true, onPress: () => go("/reports") },
+  ].filter(Boolean) as QuickAction[];
+
+  const queueIcons: Record<string, "document-text-outline" | "file-tray-stacked-outline" | "car-outline"> = {
+    grn: "document-text-outline",
+    putaway: "file-tray-stacked-outline",
+    pick: "car-outline",
+  };
+
   return (
     <Screen edges={["top"]}>
-      <StatusBar style="dark" />
+      <StatusBar style={statusBarStyle()} />
       <ScrollView
         contentContainerStyle={styles.page}
         showsVerticalScrollIndicator={false}
@@ -214,196 +234,149 @@ export function AdminHome() {
         {header}
         {error ? <Text style={styles.error}>{error}</Text> : null}
 
-        {queues.length > 0 ? (
+        {data ? (
           <>
-            <Text style={styles.section}>Needs your attention</Text>
-            <View style={styles.kpis}>
-              {queues.map((q) => {
-                const value = counts[q.key];
-                return (
-                  <KpiTile
-                    key={q.key}
-                    label={q.label}
-                    value={value == null ? "…" : value < 0 ? "!" : num(value, 0)}
-                    hint={value == null ? "Loading" : value < 0 ? "Could not load" : "Tap to open"}
-                    tone={value == null ? "primary" : toneForCount(value)}
-                    onPress={() => go(q.route)}
-                  />
-                );
-              })}
-            </View>
+            <OccupancyHero
+              occupancyPercent={data.occupancyPercent}
+              occupied={num(data.occupiedPalletPositions, 0)}
+              total={num(data.totalPalletPositions, 0)}
+              stockBoxes={num(data.totalStockBoxes, 0)}
+              capacityBoxes={num(data.totalCapacityBoxes, 0)}
+              onPress={canReports ? () => openReport("inventory-utilization") : undefined}
+            />
+            <QuickActions actions={quickActions} />
           </>
         ) : null}
 
-        {canReports ? (
+        {queues.length > 0 ? (
           <>
-            <Text style={styles.section}>Reports</Text>
-            <View style={styles.quickGrid}>
-              {quickReports.map((r) => {
-                const badge = badges[r.key];
-                const showBadge = badge !== undefined && badge.count > 0;
+            <SectionHeader title="Needs your attention" caption="Queues waiting on a person" />
+            <Card style={styles.attentionCard}>
+              {queues.map((q, i) => {
+                const value = counts[q.key];
                 return (
-                  <TouchableOpacity
-                    key={r.key}
-                    style={styles.quick}
-                    activeOpacity={0.75}
-                    onPress={() => openReport(r.key)}
-                    accessibilityRole="button"
-                    accessibilityLabel={showBadge ? `${r.title}, ${badge.count} need attention` : r.title}
-                  >
-                    {showBadge ? (
-                      <View style={[styles.badge, badge.tone === "danger" ? styles.badgeDanger : styles.badgeWarning]}>
-                        <Text style={styles.badgeText}>{countBadge(badge.count)}</Text>
-                      </View>
-                    ) : null}
-                    <View style={styles.quickIcon}>
-                      <AppIcon name={r.icon} size={20} color={colors.primary} />
-                    </View>
-                    <Text style={styles.quickText} numberOfLines={2}>{r.title}</Text>
-                  </TouchableOpacity>
+                  <AttentionRow
+                    key={q.key}
+                    label={q.label}
+                    icon={queueIcons[q.key] ?? "document-text-outline"}
+                    value={value == null ? "…" : value < 0 ? "!" : num(value, 0)}
+                    tone={value == null ? "primary" : toneForCount(value)}
+                    onPress={() => go(q.route)}
+                    last={i === queues.length - 1}
+                  />
                 );
               })}
-              <TouchableOpacity style={styles.quick} activeOpacity={0.75} onPress={() => go("/reports")}>
-                <View style={[styles.quickIcon, styles.quickIconAll]}>
-                  <AppIcon name="apps-outline" size={20} color={colors.onSolid} />
-                </View>
-                <Text style={styles.quickText}>All reports</Text>
-              </TouchableOpacity>
-            </View>
+            </Card>
           </>
         ) : null}
+
+        {aging ? <StockAgeing rows={aging} /> : null}
 
         {data ? (
           <>
-            <Text style={styles.section}>Stock and capacity</Text>
-            <View style={styles.kpis}>
-              <KpiTile
-                label="Stock (boxes)"
-                value={num(data.totalStockBoxes, 0)}
-                hint={`${num(data.totalActiveMaterials, 0)} active materials`}
-                onPress={canReports ? () => openReport("material-stock") : undefined}
-              />
-              <KpiTile
-                label="Locations used"
-                value={`${num(data.occupancyPercent, 1)}%`}
-                hint={`${num(data.occupiedPalletPositions, 0)} of ${num(data.totalPalletPositions, 0)}`}
-                tone={data.occupancyPercent >= 90 ? "danger" : data.occupancyPercent >= 75 ? "warning" : "success"}
-                onPress={canReports ? () => openReport("inventory-utilization") : undefined}
-              />
-              <KpiTile
-                label="Free capacity"
-                value={num(data.freeCapacityBoxes, 0)}
-                hint="boxes"
-                tone="info"
-                onPress={canReports ? () => openReport("inventory-utilization") : undefined}
-              />
-              <KpiTile
-                label="Empty locations"
-                value={num(data.emptyLocationCount, 0)}
-                hint={`${num(data.fullLocationCount, 0)} full`}
-                tone="info"
-                onPress={canReports ? () => openReport("location-stock") : undefined}
-              />
-            </View>
-            <Card style={styles.card} onPress={canReports ? () => openReport("inventory-utilization") : undefined}>
-              <BarRow
-                label="Capacity in use"
-                percent={capacityPercent}
-                valueText={`${num(usedCapacity, 0)} / ${num(data.totalCapacityBoxes, 0)} boxes`}
-                color={capacityPercent >= 90 ? colors.danger : capacityPercent >= 75 ? colors.warning : colors.primary}
-              />
-              <BarRow label="Locations occupied" percent={data.occupancyPercent} valueText={`${num(data.occupancyPercent, 1)}%`} color={colors.info} />
+            <SectionHeader title="Overview" caption="Stock and warehouse footprint" />
+            <StorageBar
+              total={data.totalPalletPositions}
+              segments={[
+                { key: "full", label: "Full", value: data.fullLocationCount, color: colors.primaryLink },
+                { key: "partial", label: "Partly filled", value: Math.max(0, data.occupiedPalletPositions - data.fullLocationCount), color: colors.accent2 },
+                // No stock yet, but held for a pending put-away.
+                { key: "reserved", label: "Reserved", value: Math.max(0, data.totalPalletPositions - data.occupiedPalletPositions - data.emptyLocationCount), color: "#8b5cf6" },
+                { key: "empty", label: "Empty", value: data.emptyLocationCount, color: colors.neutralBar, textColor: colors.neutralBarText },
+              ]}
+              footer={[
+                { label: "Active racks", value: num(data.totalRacks, 0) },
+                { label: "Active materials", value: num(data.totalActiveMaterials, 0) },
+              ]}
+              onPress={canReports ? () => openReport("location-stock") : undefined}
+            />
+
+            <SectionHeader title="Operations" caption="Today and what needs a look" />
+            <TodayCard
+              columns={[
+                {
+                  label: "Inward today",
+                  icon: "download-outline",
+                  value: num(data.todayInwardTransactions, 0),
+                  detail: `${num(data.todayInwardBoxes, 0)} boxes received · ${num(data.todayConfirmedBoxes, 0)} confirmed`,
+                  onPress: canReports ? () => openReport("operations", { kind: "InwardTransactions", preset: "today" }) : undefined,
+                },
+                {
+                  label: "Outward today",
+                  icon: "share-outline",
+                  value: num(data.todayPulloutTransactions, 0),
+                  detail: `${num(data.todayPulloutBoxes, 0)} boxes · ${num(data.todayPickedBoxes, 0)} picked`,
+                  onPress: canReports ? () => openReport("operations", { kind: "OutwardTransactions", preset: "today" }) : undefined,
+                },
+              ]}
+            />
+            <Card style={styles.signals}>
+              {([
+                {
+                  key: "pending",
+                  label: "Pending confirmation",
+                  detail: `${num(data.pendingPutawayTransactions, 0)} inward · ${num(data.pendingPulloutTransactions, 0)} pullout`,
+                  value: num(data.pendingPutawayTransactions + data.pendingPulloutTransactions, 0),
+                  tone: data.pendingPutawayTransactions + data.pendingPulloutTransactions > 0 ? "warning" : "success",
+                  icon: "hourglass-outline",
+                  onPress: canReports ? () => openReport("pending-confirmation") : undefined,
+                },
+                {
+                  key: "exceptions",
+                  label: "Exceptions",
+                  detail: "Partial or failed lines",
+                  value: num(data.exceptionLineCount, 0),
+                  tone: data.exceptionLineCount > 0 ? "danger" : "success",
+                  icon: "warning-outline",
+                  onPress: canReports ? () => openReport("inward-exceptions", { preset: "30d" }) : undefined,
+                },
+                {
+                  key: "low",
+                  label: "Low stock locations",
+                  detail: "At or below 10% pallet size",
+                  value: num(data.lowStockLocationCount, 0),
+                  tone: data.lowStockLocationCount > 0 ? "warning" : "success",
+                  icon: "battery-half-outline",
+                  onPress: canReports ? () => openReport("location-stock") : undefined,
+                },
+              ].filter(Boolean) as SignalRow[]).map((r, i, all) => (
+                <AttentionRow
+                  key={r.key}
+                  label={r.label}
+                  detail={r.detail}
+                  value={r.value}
+                  tone={r.tone}
+                  icon={r.icon}
+                  onPress={r.onPress ?? (() => undefined)}
+                  last={i === all.length - 1}
+                />
+              ))}
             </Card>
-
-            <Text style={styles.section}>Waiting on someone</Text>
-            <View style={styles.kpis}>
-              <KpiTile
-                label="Pending put-away"
-                value={num(data.pendingPutawayTransactions, 0)}
-                hint={`${num(data.pendingPutawayBoxes, 0)} boxes`}
-                tone={data.pendingPutawayTransactions > 0 ? "warning" : "success"}
-                onPress={canReports ? () => openReport("pending-confirmation") : undefined}
-              />
-              <KpiTile
-                label="Pending pull-out"
-                value={num(data.pendingPulloutTransactions, 0)}
-                tone={data.pendingPulloutTransactions > 0 ? "warning" : "success"}
-                onPress={canReports ? () => openReport("pending-confirmation") : undefined}
-              />
-              <KpiTile
-                label="Exception lines"
-                value={num(data.exceptionLineCount, 0)}
-                tone={data.exceptionLineCount > 0 ? "danger" : "success"}
-                onPress={canReports ? () => openReport("inward-exceptions", { preset: "30d" }) : undefined}
-              />
-              <KpiTile
-                label="Reserved locations"
-                value={num(data.reservedLocationCount, 0)}
-                tone="info"
-                onPress={canReports ? () => openReport("reservation-lookup") : undefined}
-              />
-            </View>
-
-            <Text style={styles.section}>Today</Text>
-            <View style={styles.kpis}>
-              <KpiTile
-                label="Inward GRNs"
-                value={num(data.todayInwardTransactions, 0)}
-                hint={`${num(data.todayInwardBoxes, 0)} boxes`}
-                onPress={canReports ? () => openReport("operations", { kind: "InwardTransactions", preset: "today" }) : undefined}
-              />
-              <KpiTile
-                label="Confirmed boxes"
-                value={num(data.todayConfirmedBoxes, 0)}
-                tone="success"
-                onPress={canReports ? () => openReport("operations", { kind: "InwardPutaway", preset: "today" }) : undefined}
-              />
-              <KpiTile
-                label="Pull-outs"
-                value={num(data.todayPulloutTransactions, 0)}
-                hint={`${num(data.todayPulloutBoxes, 0)} boxes`}
-                onPress={canReports ? () => openReport("operations", { kind: "OutwardTransactions", preset: "today" }) : undefined}
-              />
-              <KpiTile
-                label="Picked boxes"
-                value={num(data.todayPickedBoxes, 0)}
-                tone="success"
-                onPress={canReports ? () => openReport("operations", { kind: "PickingDetails", preset: "today" }) : undefined}
-              />
-            </View>
 
             {data.virtualLocationsInUse > 0 ? (
-              <Card style={styles.card} onPress={canReports ? () => openReport("location-stock") : undefined}>
-                <Text style={styles.cardTitle}>Overflow (virtual) locations</Text>
-                <Text style={styles.cardBody}>
-                  {num(data.virtualLocationsInUse, 0)} in use, holding {num(data.virtualStockBoxes, 0)} boxes.
-                </Text>
-              </Card>
-            ) : null}
-
-            <Text style={styles.section}>Stock by season</Text>
-            {seasons.length > 1 ? (
-              <ChipRow
-                chips={[{ key: "all", label: "All" }, ...seasons.map((s) => ({ key: String(s.seasonId), label: s.seasonName }))]}
-                selectedKey={season}
-                onSelect={setSeason}
+              <ShareBar
+                title="Overflow (virtual) locations"
+                value={`${num(data.virtualStockBoxes, 0)} boxes`}
+                caption={`${num(data.virtualLocationsInUse, 0)} in use · ${num(data.totalStockBoxes > 0 ? (data.virtualStockBoxes / data.totalStockBoxes) * 100 : 0, 1)}% of total stock`}
+                percent={data.totalStockBoxes > 0 ? (data.virtualStockBoxes / data.totalStockBoxes) * 100 : 0}
+                onPress={canReports ? () => openReport("location-stock") : undefined}
               />
             ) : null}
-            <Card style={styles.card}>
-              {shownSeasons.length === 0 ? (
-                <Text style={styles.cardBody}>No stock recorded by season.</Text>
-              ) : (
-                shownSeasons.map((s) => (
-                  <BarRow
-                    key={s.seasonId}
-                    label={s.seasonName}
-                    percent={(s.totalQuantityBoxes / maxSeason) * 100}
-                    valueText={`${num(s.totalQuantityBoxes, 0)} boxes · ${num(s.materialCount, 0)} materials`}
-                    onPress={canReports ? () => openReport("material-stock") : undefined}
-                  />
-                ))
-              )}
-            </Card>
+
+            {canReports ? (
+              <>
+                <SectionHeader title="Reports" caption="Jump straight into a report" />
+                <ReportRail
+                  items={quickReports.map((r) => ({
+                    key: r.key,
+                    title: r.title,
+                    icon: r.icon,
+                    badge: badges[r.key],
+                    onPress: () => openReport(r.key),
+                  }))}
+                />
+              </>
+            ) : null}
           </>
         ) : (
           <EmptyState icon="alert-circle-outline" title="Dashboard unavailable" subtitle={error ?? "Pull down to try again."} />
@@ -413,71 +386,28 @@ export function AdminHome() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   page: { padding: spacing.lg, paddingBottom: spacing.xxxl },
-  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: spacing.sm },
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: spacing.lg },
   headerCopy: { flex: 1 },
-  eyebrow: { ...typography.label, color: colors.textSecondary, letterSpacing: 0.8 },
-  greeting: { ...typography.display, color: colors.textPrimary },
-  updated: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
+  eyebrow: { ...typography.label, color: colors.primaryLink, letterSpacing: 1 },
+  greeting: { ...typography.display, color: colors.textPrimary, marginTop: 2 },
+  updated: { ...typography.caption, color: colors.textMuted, marginTop: 2 },
   avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.primarySoft,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: colors.primary,
     alignItems: "center",
     justifyContent: "center",
-  },
-  avatarText: { ...typography.bodyStrong, color: colors.primaryText },
-  section: {
-    ...typography.label,
-    color: colors.textSecondary,
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
-    marginTop: spacing.lg,
-    marginBottom: spacing.sm,
-  },
-  kpis: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
-  quickGrid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
-  quick: {
-    flexBasis: "31%",
-    flexGrow: 1,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.md,
-    alignItems: "center",
     ...shadow.card,
   },
-  quickIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: colors.primarySoft,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: spacing.xs,
-  },
-  quickIconAll: { backgroundColor: colors.primary },
-  badge: {
-    position: "absolute",
-    top: 6,
-    right: 6,
-    minWidth: 20,
-    height: 20,
-    paddingHorizontal: 5,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    zIndex: 1,
-  },
-  badgeDanger: { backgroundColor: colors.dangerSolid },
-  badgeWarning: { backgroundColor: colors.warningSolid },
-  badgeText: { fontSize: 11, fontWeight: "800", color: colors.onSolid },
-  quickText: { ...typography.caption, color: colors.textPrimary, textAlign: "center", fontWeight: "700" },
+  avatarText: { ...typography.bodyStrong, color: colors.onSolid },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  attentionCard: { paddingVertical: spacing.xs },
+  signals: { marginTop: spacing.md, paddingVertical: spacing.xs },
   card: { marginTop: spacing.md },
   cardTitle: { ...typography.subtitle, color: colors.textPrimary },
   cardBody: { ...typography.body, color: colors.textSecondary, marginTop: 2 },
-  error: { ...typography.body, color: colors.dangerText, backgroundColor: colors.dangerSoft, padding: spacing.md, borderRadius: 12, marginTop: spacing.sm },
-});
+  error: { ...typography.body, color: colors.dangerText, backgroundColor: colors.dangerSoft, padding: spacing.md, borderRadius: 12, marginBottom: spacing.md },
+}));

@@ -20,7 +20,7 @@ import { AppIcon } from "../components/ui/AppIcon";
 import { Button } from "../components/ui/Button";
 import { FadeInUp } from "../components/ui/FadeInUp";
 import { Screen } from "../components/ui/Screen";
-import { colors, radius, shadow, spacing, typography } from "../theme";
+import { colors, radius, shadow, spacing, typography, themed, statusBarStyle } from "../theme";
 
 export default function LoginScreen() {
   const { login } = useAuth();
@@ -90,10 +90,10 @@ export default function LoginScreen() {
 
   return (
     <Screen edges={["top", "bottom"]} style={styles.screen}>
-      <StatusBar style="dark" />
+      <StatusBar style={statusBarStyle()} />
       <LinearGradient
         pointerEvents="none"
-        colors={["#f8fbff", "#eef4ff", "#f7fbff"]}
+        colors={[colors.authBg1, colors.authBg2, colors.authBg3]}
         locations={[0, 0.55, 1]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
@@ -213,8 +213,8 @@ export default function LoginScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { backgroundColor: "#f8fbff" },
+const styles = themed(() => ({
+  screen: { backgroundColor: colors.authBg1 },
   flex: { flex: 1 },
   content: {
     flexGrow: 1,
@@ -233,7 +233,7 @@ const styles = StyleSheet.create({
     width: 340,
     height: 340,
     borderRadius: 170,
-    backgroundColor: "rgba(79, 70, 229, 0.08)",
+    backgroundColor: colors.authGlowA,
   },
   glowBottom: {
     position: "absolute",
@@ -242,7 +242,7 @@ const styles = StyleSheet.create({
     width: 360,
     height: 360,
     borderRadius: 180,
-    backgroundColor: "rgba(6, 182, 212, 0.06)",
+    backgroundColor: colors.authGlowB,
   },
   brandBlock: { alignItems: "center", justifyContent: "center", marginBottom: spacing.lg },
   brandLogo: { width: 108, height: 98 },
@@ -310,7 +310,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     backgroundColor: colors.dangerSoft,
     borderWidth: 1,
-    borderColor: "#fecaca",
+    borderColor: colors.dangerBorder,
   },
   errorText: { flex: 1, color: colors.dangerText, marginLeft: spacing.sm, fontSize: 13, lineHeight: 18, fontWeight: "700" },
   submitButton: { marginTop: spacing.xl },
@@ -324,4 +324,4 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginTop: spacing.sm,
   },
-});
+}));

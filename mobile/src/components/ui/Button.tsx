@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { ActivityIndicator, Animated, StyleSheet, Text, TouchableOpacity, type ViewStyle } from "react-native";
-import { colors, radius, spacing, typography } from "../../theme";
+import { ActivityIndicator, Animated, Text, TouchableOpacity, type ViewStyle } from "react-native";
+import { colors, radius, spacing, typography, themed, lazyTheme } from "../../theme";
 import { lightTap } from "../../utils/haptics";
 
 type Variant = "primary" | "secondary" | "outline" | "danger" | "ghost";
@@ -78,7 +78,7 @@ export function Button({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   base: {
     flexDirection: "row",
     alignItems: "center",
@@ -90,20 +90,20 @@ const styles = StyleSheet.create({
   fullWidth: { width: "100%" },
   disabled: { opacity: 0.5 },
   text: { ...typography.subtitle },
-});
+}));
 
-const variantStyles: Record<Variant, ViewStyle> = {
+const variantStyles = lazyTheme((): Record<Variant, ViewStyle> => ({
   primary: { backgroundColor: colors.primary },
   secondary: { backgroundColor: colors.primarySoft },
   outline: { backgroundColor: "transparent", borderWidth: 1.5, borderColor: colors.primary },
   danger: { backgroundColor: colors.danger },
   ghost: { backgroundColor: "transparent" },
-};
+}));
 
-const textVariantStyles: Record<Variant, { color: string }> = {
+const textVariantStyles = lazyTheme((): Record<Variant, { color: string }> => ({
   primary: { color: colors.textOnPrimary },
   secondary: { color: colors.primaryText },
-  outline: { color: colors.primary },
+  outline: { color: colors.primaryLink },
   danger: { color: colors.textOnPrimary },
-  ghost: { color: colors.primary },
-};
+  ghost: { color: colors.primaryLink },
+}));

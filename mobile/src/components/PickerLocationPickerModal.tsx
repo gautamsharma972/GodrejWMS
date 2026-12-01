@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
-import { FlatList, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { FlatList, Text, TouchableOpacity, View } from "react-native";
 import { AppIcon } from "./ui/AppIcon";
 import { FullScreenModal } from "./ui/FullScreenModal";
 import { SearchField } from "./ui/SearchField";
-import { colors, radius, spacing, typography } from "../theme";
+import { colors, radius, spacing, typography, themed } from "../theme";
 import type { AopLocationOptionDto } from "../types/api";
 
 export const GIT_OPTION_ID = -1;
@@ -82,7 +82,7 @@ export function buildPickerLocationOptions(locationOptions: AopLocationOptionDto
   ];
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   searchRow: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
   scanButton: {
     width: 44,
@@ -95,6 +95,6 @@ const styles = StyleSheet.create({
   },
   row: { paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border },
   rowText: { ...typography.subtitle, color: colors.textPrimary },
-  rowTextSpecial: { color: colors.primary },
+  rowTextSpecial: { color: colors.primaryLink },
   empty: { textAlign: "center", color: colors.textMuted, marginTop: spacing.xxxl },
-});
+}));

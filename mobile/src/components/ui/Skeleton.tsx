@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Animated, StyleSheet, View, type ViewStyle } from "react-native";
-import { colors, radius, spacing } from "../../theme";
+import { Animated, View, type ViewStyle } from "react-native";
+import { colors, radius, spacing, themed } from "../../theme";
 
 /** A pulsing placeholder block - exported so other screens can shape their own skeletons (e.g. a
  * dashboard stat tile) without duplicating the animation loop. Uses a lazy useState initializer
@@ -49,7 +49,7 @@ export function SkeletonList({ count = 5 }: { count?: number }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   row: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
@@ -62,4 +62,4 @@ const styles = StyleSheet.create({
   titleBar: { width: "55%", height: 16, borderRadius: radius.sm, backgroundColor: colors.surfaceAlt },
   badge: { width: 72, height: 22, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt },
   lineShort: { width: "70%", height: 11, borderRadius: radius.sm, backgroundColor: colors.surfaceAlt, marginTop: spacing.xs },
-});
+}));

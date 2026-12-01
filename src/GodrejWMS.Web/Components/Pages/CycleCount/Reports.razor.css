@@ -334,3 +334,28 @@
         break-inside: avoid;
     }
 }
+
+/* Paging under the results table. */
+.cycle-report-pager {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+}
+
+.cycle-report-pager-info {
+    color: #475569;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.cycle-report-pager-size {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: #475569;
+    font-size: 0.85rem;
+}
+
+.cycle-report-pager-size .form-select {
+    width: auto;
+}

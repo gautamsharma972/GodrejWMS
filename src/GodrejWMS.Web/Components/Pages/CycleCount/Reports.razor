@@ -105,7 +105,7 @@
                     </tr>
                 </thead>
                 <tbody role="rowgroup">
-                    @foreach (var row in TableRows)
+                    @foreach (var row in PageRows)
                     {
                         <tr role="row">
                             @foreach (var column in columns)
@@ -174,6 +174,29 @@
                     }
                 </tbody>
             </table>
+            @if (RowCount > PageSizes[0])
+            {
+                var first = (_pageNumber - 1) * _pageSize + 1;
+                var last = Math.Min(RowCount, _pageNumber * _pageSize);
+                <nav class="pagination-bar cycle-report-pager" aria-label="Report pagination">
+                    <span class="cycle-report-pager-info" role="status">Showing @first.ToString("N0")–@last.ToString("N0") of @RowCount.ToString("N0")</span>
+                    <label class="cycle-report-pager-size">Rows per page
+                        <select class="form-select form-select-sm" value="@_pageSize" @onchange="SetPageSize">
+                            @foreach (var size in PageSizes) { <option value="@size">@size</option> }
+                        </select>
+                    </label>
+                    <ul class="pagination mb-0">
+                        <li class="page-item @(_pageNumber > 1 ? "" : "disabled")">
+                            <button type="button" class="page-link" disabled="@(_pageNumber <= 1)" @onclick="() => GoToPage(_pageNumber - 1)">Previous</button>
+                        </li>
+                        <li class="page-item disabled"><span class="page-link">Page @_pageNumber of @TotalPages</span></li>
+                        <li class="page-item @(_pageNumber < TotalPages ? "" : "disabled")">
+                            <button type="button" class="page-link" disabled="@(_pageNumber >= TotalPages)" @onclick="() => GoToPage(_pageNumber + 1)">Next</button>
+                        </li>
+                    </ul>
+                </nav>
+                <p class="cycle-report-footnote">Export to Excel includes all @RowCount.ToString("N0") rows, not only this page.</p>
+            }
         }
         @if (_tab == "user")
         {
@@ -298,6 +321,22 @@
         _ => _rows.Select(r => new[] { r.BatchNumber, r.RackCode, r.LocationCode, r.MaterialNumber?.ToString() ?? "", r.Description ?? "", r.StockType, r.Pkm ?? "", N(r.SystemQuantityBoxes), N(r.PhysicalQuantityBoxes), N(r.DifferenceBoxes), r.CountStatus, r.CountedAs, r.CountedByUserName ?? "", D(r.CountedAt) })
     };
 
+    // Only one page of rows is drawn: the table is a deep tree of elements per row, and drawing thousands of rows was what made the report slow.
+    // The rows are all loaded, so Excel export still covers every one.
+    private static readonly int[] PageSizes = [50, 100, 250];
+    private int _pageNumber = 1;
+    private int _pageSize = 100;
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(RowCount / (double)_pageSize));
+    private IEnumerable<string[]> PageRows => TableRows.Skip((_pageNumber - 1) * _pageSize).Take(_pageSize);
+
+    private void GoToPage(int page) => _pageNumber = Math.Clamp(page, 1, TotalPages);
+
+    private void SetPageSize(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var size) && PageSizes.Contains(size)) _pageSize = size;
+        _pageNumber = 1;
+    }
+
     private int RowCount => _tab switch { "summary" => _summary.Count, "user" => _users.Count, _ => _rows.Count };
 
     protected override async Task OnInitializedAsync()
@@ -335,6 +374,7 @@
     {
         _loading = true;
         _error = null;
+        _pageNumber = 1;
         try
         {
             var f = Filter();

@@ -62,6 +62,45 @@
             }
         </div>
     </div>
+
+    <div class="panel mt-3">
+        <div class="panel-body">
+            <h2 class="panel-title">Features</h2>
+            @if (_settings is null)
+            {
+                <div class="loading-panel">
+                    <div class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></div>
+                    Loading...
+                </div>
+            }
+            else
+            {
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" role="switch" id="feature-productivity"
+                           checked="@_productivityEnabled" @onchange="e => _productivityEnabled = (bool)(e.Value ?? false)" />
+                    <label class="form-check-label" for="feature-productivity">Productivity analysis</label>
+                </div>
+                <div class="form-text">
+                    Turnaround time dashboard (page and dashboard card, web and mobile). When on, only the organization's
+                    Superadmin can open it and grant it to other roles. When off it is hidden for everyone; role grants are kept.
+                </div>
+                @if (_featuresError is not null)
+                {
+                    <div class="alert alert-danger mt-3 mb-0">@_featuresError</div>
+                }
+                @if (_featuresSaved)
+                {
+                    <div class="alert alert-success mt-3 mb-0">Saved.</div>
+                }
+                <div class="mt-3">
+                    <button type="button" class="btn btn-primary" @onclick="SaveFeaturesAsync" disabled="@_savingFeatures">
+                        <i class="bi bi-check2" aria-hidden="true"></i>
+                        Save Features
+                    </button>
+                </div>
+            }
+        </div>
+    </div>
 </div>
 
 @code {
@@ -71,6 +110,10 @@
     private bool _savingSettings;
     private bool _settingsSaved;
     private string? _settingsError;
+    private bool _productivityEnabled;
+    private bool _savingFeatures;
+    private bool _featuresSaved;
+    private string? _featuresError;
 
     protected override async Task OnInitializedAsync() => await LoadSettingsAsync();
 
@@ -79,6 +122,29 @@
         _settings = await Mediator.Send(new GetOrganizationSettingsQuery());
         _maxUsersInput = _settings.MaxUsers?.ToString() ?? string.Empty;
         _maxWarehousesInput = _settings.MaxWarehouses?.ToString() ?? string.Empty;
+        _productivityEnabled = _settings.ProductivityAnalysisEnabled;
+    }
+
+    private async Task SaveFeaturesAsync()
+    {
+        _savingFeatures = true;
+        _featuresError = null;
+        _featuresSaved = false;
+        try
+        {
+            await Mediator.Send(new UpdateOrganizationFeaturesCommand(_productivityEnabled));
+            await LoadSettingsAsync();
+            _featuresSaved = true;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Failed to save organization features");
+            _featuresError = ex.Message;
+        }
+        finally
+        {
+            _savingFeatures = false;
+        }
     }
 
     private async Task SaveSettingsAsync()

@@ -1,5 +1,5 @@
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { colors, radius, spacing, typography } from "../../theme";
+import { Text, TouchableOpacity, View } from "react-native";
+import { colors, radius, spacing, typography, themed } from "../../theme";
 
 interface Props {
   message: string;
@@ -21,9 +21,9 @@ export function ErrorBanner({ message, onRetry }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   banner: { backgroundColor: colors.dangerSoft, borderRadius: radius.lg, padding: spacing.md, marginBottom: spacing.md },
   text: { ...typography.body, color: colors.dangerText },
   retry: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start" },
   retryText: { ...typography.bodyStrong, color: colors.dangerText, textDecorationLine: "underline" },
-});
+}));

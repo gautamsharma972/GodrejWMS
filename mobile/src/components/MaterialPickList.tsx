@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { colors, radius, spacing, typography } from "../theme";
+import { colors, radius, spacing, typography, themed } from "../theme";
 import type { ConsolidatedPickCardDto, ConsolidatedPickVehicleDto } from "../types/api";
 import { Card } from "./ui/Card";
 import { ProgressFill } from "./ui/ProgressFill";
@@ -195,15 +195,15 @@ export function MaterialPickList({ cards, refreshing, onRefresh, empty }: Props)
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   list: { flex: 1 },
   content: { paddingTop: spacing.md, paddingBottom: spacing.xxl },
   card: { marginBottom: spacing.md, overflow: "hidden" },
-  percent: { ...typography.caption, color: "#1f7a43", fontWeight: "800", marginTop: spacing.xs },
-  percentDetail: { color: "#5b7f69", fontWeight: "500" },
-  rowDone: { backgroundColor: "#e9f8ef" },
+  percent: { ...typography.caption, color: colors.successText, fontWeight: "800", marginTop: spacing.xs },
+  percentDetail: { color: colors.textSecondary, fontWeight: "500" },
+  rowDone: { backgroundColor: colors.successSoft },
   head: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: spacing.md },
-  materialNumber: { ...typography.title, color: colors.primary },
+  materialNumber: { ...typography.title, color: colors.primaryLink },
   total: { ...typography.title, color: colors.textPrimary },
   totalUnit: { ...typography.caption, color: colors.textSecondary },
   description: { ...typography.subtitle, color: colors.textPrimary, marginTop: spacing.xs },
@@ -232,6 +232,6 @@ const styles = StyleSheet.create({
   vehicleKind: { color: colors.textMuted, fontWeight: "400" },
   destination: { ...typography.caption, color: colors.textPrimary, fontWeight: "700", marginTop: 2 },
   vehicleQty: { ...typography.caption, color: colors.textPrimary, fontWeight: "700" },
-  more: { ...typography.caption, color: colors.primary, fontWeight: "700" },
+  more: { ...typography.caption, color: colors.primaryLink, fontWeight: "700" },
   detailBlock: { overflow: "hidden", borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.md },
-});
+}));

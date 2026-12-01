@@ -10,6 +10,7 @@ public class OrganizationSettingsConfiguration : IEntityTypeConfiguration<Organi
     {
         builder.ToTable("OrganizationSettings");
         builder.Property(s => s.Id).ValueGeneratedNever();
+        builder.Property(s => s.ProductivityAnalysisEnabled).HasDefaultValue(false);
 
     }
 }

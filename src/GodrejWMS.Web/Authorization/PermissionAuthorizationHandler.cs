@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using GodrejWMS.Application.Common.Interfaces;
+using GodrejWMS.Application.Common.Permissions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 
@@ -29,6 +30,7 @@ public sealed class PermissionAuthorizationHandler(IApplicationDbContextFactory 
 
         await using var db = await dbFactory.CreateDbContextAsync();
         var granted = await db.RolePermissions
+            .WhereFeatureEnabled(db.OrganizationSettings)
             .AnyAsync(p => roles.Contains(p.RoleName) && p.PermissionKey == requirement.PermissionKey && p.IsGranted);
 
         if (granted)

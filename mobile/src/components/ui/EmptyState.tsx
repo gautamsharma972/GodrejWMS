@@ -1,6 +1,6 @@
 import type { Ionicons } from "@expo/vector-icons";
-import { StyleSheet, Text, View } from "react-native";
-import { colors, spacing, typography } from "../../theme";
+import { Text, View } from "react-native";
+import { colors, spacing, typography, themed } from "../../theme";
 import { AppIcon } from "./AppIcon";
 
 interface Props {
@@ -22,7 +22,7 @@ export function EmptyState({ icon = "file-tray-outline", title, subtitle }: Prop
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   wrap: { alignItems: "center", paddingTop: spacing.xxxl * 1.5, paddingHorizontal: spacing.xl },
   iconWrap: {
     width: 64,
@@ -35,4 +35,4 @@ const styles = StyleSheet.create({
   },
   title: { ...typography.subtitle, color: colors.textSecondary, textAlign: "center" },
   subtitle: { ...typography.body, color: colors.textMuted, textAlign: "center", marginTop: spacing.xs },
-});
+}));

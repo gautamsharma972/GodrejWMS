@@ -1,16 +1,16 @@
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Text, TouchableOpacity, View } from "react-native";
 import { AppIcon } from "./AppIcon";
-import { colors, radius, shadow, spacing, typography } from "../../theme";
+import { colors, radius, shadow, spacing, typography, themed, lazyTheme } from "../../theme";
 
 export type KpiTone = "primary" | "success" | "warning" | "danger" | "info";
 
-const toneColor: Record<KpiTone, string> = {
+const toneColor = lazyTheme((): Record<KpiTone, string> => ({
   primary: colors.primary,
   success: colors.success,
   warning: colors.warning,
   danger: colors.danger,
   info: colors.info,
-};
+}));
 
 interface Props {
   label: string;
@@ -43,7 +43,7 @@ export function KpiTile({ label, value, hint, tone = "primary", onPress }: Props
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   tile: {
     flexGrow: 1,
     flexBasis: "46%",
@@ -59,4 +59,4 @@ const styles = StyleSheet.create({
   value: { fontSize: 24, fontWeight: "800", color: colors.textPrimary, marginTop: spacing.xs, marginLeft: spacing.xs },
   chevron: { position: "absolute", right: spacing.sm, top: spacing.sm },
   hint: { ...typography.caption, color: colors.textMuted, marginTop: 2, marginLeft: spacing.xs },
-});
+}));

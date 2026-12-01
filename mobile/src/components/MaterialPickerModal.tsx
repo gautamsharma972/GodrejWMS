@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { FlatList, StyleSheet, Text, TouchableOpacity } from "react-native";
+import { FlatList, Text, TouchableOpacity } from "react-native";
 import { searchMaterials } from "../api/endpoints";
 import { FullScreenModal } from "./ui/FullScreenModal";
 import { LoadingView } from "./ui/LoadingView";
 import { SearchField } from "./ui/SearchField";
-import { colors, spacing, typography } from "../theme";
+import { colors, spacing, typography, themed } from "../theme";
 import type { MaterialDto, PaginatedList } from "../types/api";
 
 interface Props {
@@ -65,9 +65,9 @@ export function MaterialPickerModal({ visible, token, onClose, onSelect, searchF
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   row: { paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border },
   rowCode: { ...typography.subtitle, color: colors.textPrimary },
   rowDescription: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
   empty: { textAlign: "center", color: colors.textMuted, marginTop: spacing.xxxl },
-});
+}));

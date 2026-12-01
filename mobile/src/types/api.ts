@@ -818,6 +818,16 @@ export interface ProductivityMaterialsDto {
 
 // --- Admin / head supervisor: dashboard and reports ---
 
+/** Boxes of one material in one age group, with the codes the dashboard filters on. */
+export interface StockAgingRowDto {
+  materialNumber: number;
+  materialDescription: string;
+  brandCode: string;
+  aopCode: string;
+  ageBucket: string;
+  boxes: number;
+}
+
 export interface SeasonBreakdownDto {
   seasonId: number;
   seasonCode: string;

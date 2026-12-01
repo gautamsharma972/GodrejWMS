@@ -51,6 +51,7 @@ public sealed class PermissionService(
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var keys = await db.RolePermissions
             .Where(p => roles.Contains(p.RoleName) && p.IsGranted)
+            .WhereFeatureEnabled(db.OrganizationSettings)
             .Select(p => p.PermissionKey)
             .ToListAsync(cancellationToken);
 

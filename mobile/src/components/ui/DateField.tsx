@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { colors, radius, spacing, typography } from "../../theme";
+import { Text, TouchableOpacity, View } from "react-native";
+import { colors, radius, spacing, typography, themed } from "../../theme";
 import { BottomSheet } from "./BottomSheet";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -69,17 +69,17 @@ export function DateField({ label, value, onChange }: { label: string; value: st
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   field: { flex: 1 },
   label: { ...typography.caption, color: colors.textSecondary, marginBottom: 2 },
   input: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing.md },
   inputText: { ...typography.bodyStrong, color: colors.textPrimary },
   nav: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: spacing.md },
-  arrow: { fontSize: 24, color: colors.primary, paddingHorizontal: spacing.md },
+  arrow: { fontSize: 24, color: colors.primaryLink, paddingHorizontal: spacing.md },
   month: { ...typography.subtitle, color: colors.textPrimary },
   grid: { flexDirection: "row", flexWrap: "wrap" },
   cell: { width: `${100 / 7}%`, alignItems: "center", paddingVertical: 4 },
   weekday: { ...typography.caption, color: colors.textMuted, textAlign: "center" },
   day: { ...typography.body, color: colors.textPrimary, width: 36, height: 36, lineHeight: 36, textAlign: "center", borderRadius: 18, overflow: "hidden" },
   daySelected: { backgroundColor: colors.primary, color: colors.textOnPrimary, fontWeight: "800" },
-});
+}));

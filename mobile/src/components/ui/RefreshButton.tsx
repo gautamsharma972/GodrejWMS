@@ -1,5 +1,5 @@
-import { StyleSheet, TouchableOpacity } from "react-native";
-import { colors, radius } from "../../theme";
+import { TouchableOpacity } from "react-native";
+import { colors, radius, themed } from "../../theme";
 import { lightTap } from "../../utils/haptics";
 import { AppIcon } from "./AppIcon";
 
@@ -26,7 +26,7 @@ export function RefreshButton({ onPress, refreshing }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   button: {
     width: 44,
     height: 44,
@@ -35,4 +35,4 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-});
+}));

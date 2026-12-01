@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { FlatList, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { FlatList, Text, TouchableOpacity, View } from "react-native";
 import { getPulloutPickOptions } from "../api/endpoints";
 import { AppIcon } from "./ui/AppIcon";
 import { Button } from "./ui/Button";
@@ -7,7 +7,7 @@ import { FullScreenModal } from "./ui/FullScreenModal";
 import { LoadingView } from "./ui/LoadingView";
 import { SearchField } from "./ui/SearchField";
 import { TextField } from "./ui/TextField";
-import { colors, radius, spacing, typography } from "../theme";
+import { colors, radius, spacing, typography, themed } from "../theme";
 import type { PulloutPickChangeOptionDto } from "../types/api";
 
 export interface PickerActivePick {
@@ -160,7 +160,7 @@ export function PulloutPickerChangeLocationModal({ pick, token, onClose, onSubmi
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   summary: { marginBottom: spacing.md },
   summaryTitle: { ...typography.title, fontSize: 18, color: colors.textPrimary },
   summarySubtitle: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
@@ -181,4 +181,4 @@ const styles = StyleSheet.create({
   footer: { paddingTop: spacing.sm },
   reasonInput: { minHeight: 80, textAlignVertical: "top", borderRadius: radius.md },
   error: { color: colors.danger, marginBottom: spacing.sm, fontSize: 13, fontWeight: "600" },
-});
+}));

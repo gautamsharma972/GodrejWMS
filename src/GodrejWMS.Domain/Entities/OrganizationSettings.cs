@@ -11,4 +11,9 @@ public class OrganizationSettings
     public int? MaxUsers { get; set; }
 
     public int? MaxWarehouses { get; set; }
+
+    /// <summary>Whether the Productivity analysis feature exists for this organization. Off by default;
+    /// only a Platform Admin turns it on. While off it is unavailable to everyone, whatever the
+    /// role-permission matrix says; the stored role grants are kept so switching it back on restores them.</summary>
+    public bool ProductivityAnalysisEnabled { get; set; }
 }

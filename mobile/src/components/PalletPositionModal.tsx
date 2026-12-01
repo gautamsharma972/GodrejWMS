@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { getPalletPosition } from "../api/endpoints";
 import { BottomSheet } from "./ui/BottomSheet";
 import { LoadingView } from "./ui/LoadingView";
 import { StatusBadge } from "./ui/StatusBadge";
-import { colors, spacing, typography } from "../theme";
+import { colors, spacing, typography, themed } from "../theme";
 import type { PalletPositionDto } from "../types/api";
 
 interface Props {
@@ -72,7 +72,7 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
   rowLabel: { color: colors.textSecondary, ...typography.caption },
   rowValue: { color: colors.textPrimary, ...typography.bodyStrong, fontSize: 13 },
@@ -80,4 +80,4 @@ const styles = StyleSheet.create({
   stockRow: { paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
   stockMaterial: { fontSize: 13, color: colors.textPrimary },
   stockQty: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
-});
+}));

@@ -6,10 +6,16 @@
     "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "in.logivue.gcpl.wms.pickers"
+      "bundleIdentifier": "in.logivue.gcpl.wms.pickers",
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        },
+        "NSLocalNetworkUsageDescription": "Godrej WMS connects to your warehouse server on the local network."
+      }
     },
     "android": {
       "package": "in.logivue.gcpl.wms.pickers",
@@ -43,6 +49,14 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "Allow Godrej WMS to use your location to verify you're at your assigned warehouse when signing in."
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "enableSceneSupport": true
+          }
         }
       ]
     ],

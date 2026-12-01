@@ -1,9 +1,9 @@
 import { useRouter } from "expo-router";
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { useAuth } from "../../auth/AuthContext";
 import { AppIcon } from "../../components/ui/AppIcon";
 import { Screen } from "../../components/ui/Screen";
-import { colors, radius, shadow, spacing, typography } from "../../theme";
+import { colors, radius, shadow, spacing, typography, themed } from "../../theme";
 import { lightTap } from "../../utils/haptics";
 import { REPORTS, REPORT_GROUPS } from "../../reports/definitions";
 
@@ -54,7 +54,7 @@ export default function ReportsHubScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   page: { padding: spacing.lg, paddingBottom: spacing.xxxl },
   group: { marginBottom: spacing.xl },
   groupTitle: { ...typography.label, color: colors.textSecondary, textTransform: "uppercase", letterSpacing: 0.6, marginBottom: spacing.sm },
@@ -82,4 +82,4 @@ const styles = StyleSheet.create({
   title: { ...typography.subtitle, color: colors.textPrimary },
   subtitle: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
   empty: { ...typography.body, color: colors.textSecondary, textAlign: "center", marginTop: spacing.xxxl },
-});
+}));

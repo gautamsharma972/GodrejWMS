@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, FlatList, RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { getInwardHistory } from "../api/endpoints";
 import { useAuth } from "../auth/AuthContext";
 import { Card } from "../components/ui/Card";
@@ -12,7 +12,7 @@ import { SkeletonList } from "../components/ui/Skeleton";
 import { Screen } from "../components/ui/Screen";
 import { SearchField } from "../components/ui/SearchField";
 import { StatusBadge } from "../components/ui/StatusBadge";
-import { colors, spacing, typography } from "../theme";
+import { colors, spacing, typography, themed } from "../theme";
 import type { InwardHistoryDto } from "../types/api";
 import { allocationStatusLabel, allocationStatusTone, formatDateTime } from "../utils/status";
 
@@ -155,7 +155,7 @@ export default function InwardHistoryScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   warehouseRow: { marginTop: spacing.sm, marginBottom: spacing.xs, maxHeight: 40 },
   chip: { paddingHorizontal: spacing.md, paddingVertical: 8, borderRadius: 16, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   chipActive: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
@@ -163,7 +163,7 @@ const styles = StyleSheet.create({
   chipTextActive: { color: colors.primaryText },
   introRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: spacing.md },
   introActions: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  eyebrow: { ...typography.label, fontSize: 10, color: colors.primary, letterSpacing: 0.8 },
+  eyebrow: { ...typography.label, fontSize: 10, color: colors.primaryLink, letterSpacing: 0.8 },
   introText: { ...typography.title, color: colors.textPrimary, marginTop: 2 },
   countPill: { minWidth: 38, height: 32, borderRadius: 16, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
   countText: { ...typography.bodyStrong, color: colors.primaryText },
@@ -176,4 +176,4 @@ const styles = StyleSheet.create({
   meta: { ...typography.caption, color: colors.textSecondary },
   metaStrong: { ...typography.caption, color: colors.textPrimary, fontWeight: "800" },
   vehicle: { ...typography.caption, color: colors.textSecondary, marginTop: spacing.xs, paddingLeft: 40 },
-});
+}));

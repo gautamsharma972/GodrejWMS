@@ -1,16 +1,24 @@
 import Constants from "expo-constants";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, Text, TouchableOpacity, View } from "react-native";
 import { useAuth } from "../../auth/AuthContext";
 import { AppIcon } from "../../components/ui/AppIcon";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { Screen } from "../../components/ui/Screen";
-import { colors, radius, spacing, typography } from "../../theme";
+import { colors, radius, spacing, typography, themed } from "../../theme";
+import { useTheme, type ThemeMode } from "../../theme/ThemeContext";
 import { lightTap } from "../../utils/haptics";
+
+const THEME_OPTIONS: { value: ThemeMode; label: string; icon: "sunny-outline" | "moon-outline" | "phone-portrait-outline" }[] = [
+  { value: "light", label: "Light", icon: "sunny-outline" },
+  { value: "dark", label: "Dark", icon: "moon-outline" },
+  { value: "system", label: "System", icon: "phone-portrait-outline" },
+];
 
 export default function AccountScreen() {
   const { user, logout } = useAuth();
+  const { mode, setMode } = useTheme();
   const router = useRouter();
   const { back } = useLocalSearchParams<{ back?: string }>();
 
@@ -60,6 +68,30 @@ export default function AccountScreen() {
         </View>
       </Card>
 
+      <Card style={styles.infoCard}>
+        <Text style={styles.sectionLabel}>Appearance</Text>
+        <View style={styles.themeRow}>
+          {THEME_OPTIONS.map((o) => {
+            const on = o.value === mode;
+            return (
+              <TouchableOpacity
+                key={o.value}
+                style={[styles.themeOption, on && styles.themeOptionOn]}
+                activeOpacity={0.8}
+                onPress={() => { lightTap(); setMode(o.value); }}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={`${o.label} theme`}
+              >
+                <AppIcon name={o.icon} size={20} color={on ? colors.textOnPrimary : colors.textSecondary} />
+                <Text style={[styles.themeText, on && styles.themeTextOn]}>{o.label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+        <Text style={styles.themeHint}>{mode === "system" ? "Follows your phone's light or dark setting." : mode === "dark" ? "Easier on the eyes in low light." : "Bright and clear in daylight."}</Text>
+      </Card>
+
       {appVersion && (
         <Card style={styles.infoCard}>
           <View style={styles.infoRow}>
@@ -80,11 +112,13 @@ export default function AccountScreen() {
         }
         style={styles.signOut}
       />
+
+      <Text style={styles.copyright}>© {new Date().getFullYear()} Nexspire Tech</Text>
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   headerRow: { flexDirection: "row", alignItems: "center", marginBottom: spacing.lg },
   backButton: {
     width: 34,
@@ -112,8 +146,16 @@ const styles = StyleSheet.create({
   rolePill: { backgroundColor: colors.primarySoft, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 5 },
   rolePillText: { color: colors.primaryText, fontWeight: "700", fontSize: 12 },
   infoCard: { marginTop: spacing.lg },
+  sectionLabel: { ...typography.label, color: colors.textMuted, textTransform: "uppercase", letterSpacing: 0.6, marginBottom: spacing.md },
+  themeRow: { flexDirection: "row", backgroundColor: colors.surfaceAlt, borderRadius: radius.md, padding: 3 },
+  themeOption: { flex: 1, alignItems: "center", gap: 4, paddingVertical: spacing.md, borderRadius: radius.md - 3 },
+  themeOptionOn: { backgroundColor: colors.primary },
+  themeText: { ...typography.label, color: colors.textSecondary },
+  themeTextOn: { color: colors.textOnPrimary },
+  themeHint: { ...typography.caption, color: colors.textMuted, marginTop: spacing.sm },
   infoRow: { flexDirection: "row", justifyContent: "space-between" },
   infoLabel: { ...typography.body, color: colors.textSecondary },
   infoValue: { ...typography.bodyStrong, color: colors.textPrimary },
   signOut: { marginTop: spacing.xxl },
-});
+  copyright: { ...typography.caption, color: colors.textMuted, textAlign: "center", marginTop: spacing.xl, opacity: 0.8 },
+}));

@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
-import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { FlatList, RefreshControl, ScrollView, Text, View } from "react-native";
 import { getConsolidatedPickCards } from "../../api/endpoints";
 import { useAuth } from "../../auth/AuthContext";
 import { Card } from "../../components/ui/Card";
@@ -9,7 +9,7 @@ import { FullScreenModal } from "../../components/ui/FullScreenModal";
 import { MaterialPickList } from "../../components/MaterialPickList";
 import { Screen } from "../../components/ui/Screen";
 import { SkeletonList } from "../../components/ui/Skeleton";
-import { colors, radius, spacing, typography } from "../../theme";
+import { colors, radius, spacing, typography, themed } from "../../theme";
 import type { ConsolidatedPickVehicleDto } from "../../types/api";
 import { useAutoRefresh } from "../../utils/useAutoRefresh";
 
@@ -137,7 +137,7 @@ export default function ConsolidatedPickCardsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   flex: { flex: 1 },
   list: { flex: 1 },
   content: { paddingTop: spacing.md, paddingBottom: spacing.xxl },
@@ -145,7 +145,7 @@ const styles = StyleSheet.create({
   card: { marginBottom: spacing.md },
   row: { flexDirection: "row", justifyContent: "space-between", gap: spacing.md },
   label: { ...typography.caption, color: colors.textMuted },
-  location: { ...typography.display, color: colors.primary },
+  location: { ...typography.display, color: colors.primaryLink },
   qty: { alignItems: "flex-end" },
   boxes: { ...typography.display, color: colors.textPrimary },
   description: { ...typography.subtitle, color: colors.textPrimary, marginTop: spacing.sm },
@@ -164,7 +164,7 @@ const styles = StyleSheet.create({
   vehicleKind: { color: colors.textMuted, fontWeight: "400" },
   destination: { ...typography.caption, color: colors.textPrimary, fontWeight: "700", marginTop: 2 },
   vehicleQty: { ...typography.caption, color: colors.textPrimary, fontWeight: "700" },
-  more: { ...typography.caption, color: colors.primary, fontWeight: "700" },
+  more: { ...typography.caption, color: colors.primaryLink, fontWeight: "700" },
   detailBlock: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.md },
   error: { color: colors.dangerText, marginTop: spacing.sm },
-});
+}));

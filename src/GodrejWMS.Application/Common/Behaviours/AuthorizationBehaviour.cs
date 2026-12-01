@@ -9,7 +9,8 @@ namespace GodrejWMS.Application.Common.Behaviours;
 
 /// <summary>Runs before validation and the handler: rejects a request whose [RequiresPermission] / [RequiresRole] the current user
 /// does not satisfy, so authorization no longer depends on a page hiding a button.</summary>
-public sealed class AuthorizationBehaviour<TRequest, TResponse>(IPermissionService permissions, ICurrentUserService currentUser)
+public sealed class AuthorizationBehaviour<TRequest, TResponse>(
+    IPermissionService permissions, ICurrentUserService currentUser, IApplicationDbContextFactory dbFactory)
     : IPipelineBehavior<TRequest, TResponse>
     where TRequest : notnull
 {
@@ -35,6 +36,21 @@ public sealed class AuthorizationBehaviour<TRequest, TResponse>(IPermissionServi
             if (!rule.AnyOf.Any(currentUser.IsInRole))
             {
                 throw new ForbiddenAccessException("You do not have the role required for this action.");
+            }
+        }
+
+        // Platform Admin skips the permission rules below, but a feature the organization has switched
+        // off is unavailable to everyone, so refuse it here before that bypass applies.
+        var gatedKeys = permissionRules.SelectMany(r => r.AnyOf).Where(OrganizationFeatureGate.IsGated).Distinct().ToArray();
+        if (gatedKeys.Length > 0 && currentUser.IsInRole(KnownRoles.PlatformAdmin))
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+            foreach (var key in gatedKeys)
+            {
+                if (!await db.OrganizationSettings.IsEnabledAsync(key, cancellationToken))
+                {
+                    throw new ForbiddenAccessException("This feature is not enabled for your organization.");
+                }
             }
         }
 

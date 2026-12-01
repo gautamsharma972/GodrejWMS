@@ -2,7 +2,7 @@ import type { Ionicons } from "@expo/vector-icons";
 import { StatusBar } from "expo-status-bar";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Image, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { getInwardHistory, getPickerPulloutQueue, getPickerPutawayQueue, getPulloutQueue } from "../../api/endpoints";
 import { useAuth } from "../../auth/AuthContext";
 import { AdminHome } from "../../components/AdminHome";
@@ -10,7 +10,7 @@ import { AppIcon } from "../../components/ui/AppIcon";
 import { FadeInUp } from "../../components/ui/FadeInUp";
 import { Pulse } from "../../components/ui/Skeleton";
 import { Screen } from "../../components/ui/Screen";
-import { colors, radius, spacing, typography } from "../../theme";
+import { colors, radius, spacing, typography, themed, accent, tint, lazyTheme, statusBarStyle } from "../../theme";
 import { lightTap } from "../../utils/haptics";
 
 interface StatTile {
@@ -44,12 +44,12 @@ function toneForCount(value: number): StatTone {
   return "info";
 }
 
-const statTones: Record<StatTone, { background: string; border: string; accent: string }> = {
-  info: { background: "#eff6ff", border: "#bfdbfe", accent: "#2563eb" },
-  success: { background: "#ecfdf5", border: "#bbf7d0", accent: "#16a34a" },
-  warning: { background: "#fffbeb", border: "#fde68a", accent: "#d97706" },
-  danger: { background: "#fff1f2", border: "#fecdd3", accent: "#dc2626" },
-};
+const statTones = lazyTheme((): Record<StatTone, { background: string; border: string; accent: string }> => ({
+  info: { background: tint("#eff6ff"), border: tint("#bfdbfe"), accent: colors.info },
+  success: { background: tint("#ecfdf5"), border: tint("#bbf7d0"), accent: colors.success },
+  warning: { background: tint("#fffbeb"), border: tint("#fde68a"), accent: colors.warning },
+  danger: { background: tint("#fff1f2"), border: tint("#fecdd3"), accent: colors.danger },
+}));
 
 /** Admins and head supervisors (Menu.ViewDashboard) land on the dashboard; everyone else keeps the task-based home below. */
 export default function HomeScreen() {
@@ -109,8 +109,8 @@ function WorkerHome() {
     canReports && {
       key: "reports",
       icon: "bar-chart-outline",
-      color: "#0d9488",
-      softColor: "#ccfbf1",
+      color: accent("#0d9488"),
+      softColor: tint("#ccfbf1"),
       title: "Reports",
       subtitle: "Inward, pullout, movement and stock reports",
       route: "/reports",
@@ -118,7 +118,7 @@ function WorkerHome() {
     canPick && {
       key: "record-inward",
       icon: "download-outline",
-      color: colors.primary,
+      color: colors.primaryLink,
       softColor: colors.primarySoft,
       title: "Record inward",
       subtitle: "Manual entry or Excel upload",
@@ -136,8 +136,8 @@ function WorkerHome() {
     canWorkPutaway && {
       key: "picker-putaway",
       icon: "pricetag-outline",
-      color: "#7c3aed",
-      softColor: "#f3e8ff",
+      color: accent("#7c3aed"),
+      softColor: tint("#f3e8ff"),
       title: canConfirmInward ? "Inward (Put-away)" : "Picker put-away",
       subtitle: canConfirmInward ? "Edit, record damage / excess, confirm" : "Location, qty and PKM",
       route: "/picker-putaway-queue",
@@ -145,8 +145,8 @@ function WorkerHome() {
     canConfirmPullout && {
       key: "pullout-queue",
       icon: "car-outline",
-      color: "#0d9488",
-      softColor: "#ccfbf1",
+      color: accent("#0d9488"),
+      softColor: tint("#ccfbf1"),
       title: isPickerPulloutRole ? "Picker Pick-list" : "Pullout queue",
       subtitle: isPickerPulloutRole ? "Confirm each pick as you take it" : "Confirm picks, change locations",
       route: "/pullout-queue",
@@ -154,8 +154,8 @@ function WorkerHome() {
     canConfirmPullout && {
       key: "consolidated-picklist",
       icon: "layers-outline",
-      color: "#1d4ed8",
-      softColor: "#dbeafe",
+      color: accent("#1d4ed8"),
+      softColor: tint("#dbeafe"),
       title: "Consolidated Pick-list",
       subtitle: "Boxes to pick, by AOP code",
       route: "/consolidated-picklist",
@@ -163,8 +163,8 @@ function WorkerHome() {
     canViewProductivity && {
       key: "productivity",
       icon: "stats-chart-outline",
-      color: "#6d28d9",
-      softColor: "#ede9fe",
+      color: accent("#6d28d9"),
+      softColor: tint("#ede9fe"),
       title: "Productivity analysis",
       subtitle: "Turnaround time, user by user",
       route: "/productivity",
@@ -172,8 +172,8 @@ function WorkerHome() {
     canCycleCount && {
       key: "cycle-count",
       icon: "checkbox-outline",
-      color: "#0891b2",
-      softColor: "#cffafe",
+      color: accent("#0891b2"),
+      softColor: tint("#cffafe"),
       title: "Cycle count",
       subtitle: "Count racks, verify or correct stock",
       route: "/cycle-count-queue",
@@ -189,7 +189,7 @@ function WorkerHome() {
 
   return (
     <Screen edges={["top"]} style={styles.screen}>
-      <StatusBar style="dark" />
+      <StatusBar style={statusBarStyle()} />
       <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false} bounces={false}>
         <FadeInUp delay={0} style={styles.header}>
           <View style={styles.headerTop}>
@@ -348,7 +348,7 @@ function HomeBody({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   screen: { backgroundColor: colors.background },
   page: { paddingBottom: spacing.xl },
   header: {
@@ -367,7 +367,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: colors.primarySoft,
     borderWidth: 1,
-    borderColor: "#c7d2fe",
+    borderColor: colors.primaryBorder,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -437,4 +437,4 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: colors.neutralSoft,
   },
-});
+}));

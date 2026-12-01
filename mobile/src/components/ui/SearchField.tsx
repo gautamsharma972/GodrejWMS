@@ -1,5 +1,5 @@
-import { StyleSheet, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
-import { colors, radius, spacing } from "../../theme";
+import { TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
+import { colors, radius, spacing, themed } from "../../theme";
 import { AppIcon } from "./AppIcon";
 
 interface Props extends TextInputProps {
@@ -15,7 +15,7 @@ export function SearchField({ containerStyle, ...props }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   wrap: {
     flexDirection: "row",
     alignItems: "center",
@@ -27,4 +27,4 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   input: { flex: 1, marginLeft: spacing.sm, paddingVertical: 11, fontSize: 14.5, color: colors.textPrimary },
-});
+}));

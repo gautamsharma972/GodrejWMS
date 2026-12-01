@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
-import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { downloadInwardDetail } from "../api/endpoints";
 import { useAuth } from "../auth/AuthContext";
 import { PalletPositionModal } from "../components/PalletPositionModal";
@@ -9,7 +9,7 @@ import { AppIcon } from "../components/ui/AppIcon";
 import { Card } from "../components/ui/Card";
 import { CenteredView, Screen } from "../components/ui/Screen";
 import { StatusBadge } from "../components/ui/StatusBadge";
-import { colors, radius, spacing, typography } from "../theme";
+import { colors, radius, spacing, typography, themed } from "../theme";
 import type { InwardResultDto } from "../types/api";
 import { saveAndShareXlsx } from "../utils/saveAndShare";
 import { allocationStatusLabel, allocationStatusTone, formatDateTime } from "../utils/status";
@@ -103,8 +103,8 @@ export default function InwardResultScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  headerCard: { flexDirection: "row", alignItems: "center", backgroundColor: colors.successSoft, borderWidth: 1, borderColor: "#bbf7d0", borderRadius: radius.lg, padding: spacing.md, marginBottom: spacing.lg },
+const styles = themed(() => ({
+  headerCard: { flexDirection: "row", alignItems: "center", backgroundColor: colors.successSoft, borderWidth: 1, borderColor: colors.successBorder, borderRadius: radius.lg, padding: spacing.md, marginBottom: spacing.lg },
   headerIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", marginRight: spacing.md },
   eyebrow: { ...typography.label, fontSize: 9, letterSpacing: 0.7, color: colors.successText },
   reference: { ...typography.title, color: colors.textPrimary, marginTop: 2 },
@@ -116,11 +116,11 @@ const styles = StyleSheet.create({
   qtyLine: { fontSize: 12, color: colors.textSecondary, fontWeight: "700" },
   remarks: { fontSize: 12, color: colors.danger, marginBottom: spacing.sm, fontWeight: "600" },
   allocationRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border },
-  allocationLocation: { color: colors.primary, fontWeight: "700", fontSize: 13 },
+  allocationLocation: { color: colors.primaryLink, fontWeight: "700", fontSize: 13 },
   allocationReason: { color: colors.textMuted, fontSize: 11, marginTop: 1 },
   allocationQty: { color: colors.textSecondary, fontSize: 13 },
   unsavedBox: { backgroundColor: colors.dangerSoft, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.md },
   unsavedTitle: { fontWeight: "700", color: colors.dangerText, marginBottom: spacing.sm },
   unsavedRow: { fontSize: 12, color: colors.dangerText },
   actionRow: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.sm },
-});
+}));

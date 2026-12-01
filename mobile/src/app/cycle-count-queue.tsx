@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { FlatList, RefreshControl, Text, View } from "react-native";
 import { ApiError } from "../api/client";
 import { getMyCycleCountBatches, startCycleCount } from "../api/endpoints";
 import { useAuth } from "../auth/AuthContext";
@@ -9,7 +9,7 @@ import { EmptyState } from "../components/ui/EmptyState";
 import { SkeletonList } from "../components/ui/Skeleton";
 import { Screen } from "../components/ui/Screen";
 import { StatusBadge } from "../components/ui/StatusBadge";
-import { colors, spacing, typography } from "../theme";
+import { colors, spacing, typography, themed } from "../theme";
 import { CycleCountBatchStatus, CycleCountRackStatus, type CycleCountBatchDto } from "../types/api";
 import { formatDateTime } from "../utils/status";
 
@@ -117,7 +117,7 @@ export default function CycleCountQueueScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   card: { marginBottom: spacing.md },
   row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: spacing.xs },
   title: { ...typography.subtitle, color: colors.textPrimary },
@@ -125,4 +125,4 @@ const styles = StyleSheet.create({
   track: { height: 8, borderRadius: 4, backgroundColor: colors.surfaceAlt, overflow: "hidden", marginTop: spacing.sm },
   fill: { height: 8, backgroundColor: colors.success },
   error: { color: colors.dangerText, marginBottom: spacing.sm },
-});
+}));

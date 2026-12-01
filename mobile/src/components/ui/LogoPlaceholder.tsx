@@ -1,5 +1,5 @@
-import { Image, StyleSheet, View, type ImageSourcePropType } from "react-native";
-import { radius } from "../../theme";
+import { Image, View, type ImageSourcePropType } from "react-native";
+import { radius, themed } from "../../theme";
 import { AppIcon } from "./AppIcon";
 
 interface Props {
@@ -21,7 +21,7 @@ export function LogoPlaceholder({ source, size = 92 }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   placeholder: {
     borderWidth: 1.5,
     borderStyle: "dashed",
@@ -34,4 +34,4 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.08)",
     borderRadius: radius.xl,
   },
-});
+}));

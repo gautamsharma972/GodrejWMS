@@ -1,5 +1,5 @@
-import { ScrollView, StyleSheet, Text, TouchableOpacity } from "react-native";
-import { colors, radius, spacing, typography } from "../../theme";
+import { ScrollView, Text, TouchableOpacity } from "react-native";
+import { colors, radius, spacing, typography, themed } from "../../theme";
 
 export interface Chip {
   key: string;
@@ -35,7 +35,7 @@ export function ChipRow({ chips, selectedKey, onSelect }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   row: { gap: spacing.sm, paddingVertical: spacing.xs },
   chip: {
     paddingHorizontal: spacing.md,
@@ -50,4 +50,4 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   text: { ...typography.bodyStrong, color: colors.textSecondary },
   textActive: { color: colors.onSolid },
-});
+}));

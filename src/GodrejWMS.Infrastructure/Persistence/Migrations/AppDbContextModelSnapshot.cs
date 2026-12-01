@@ -1653,6 +1653,11 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                     b.Property<int?>("MaxWarehouses")
                         .HasColumnType("int");
 
+                    b.Property<bool>("ProductivityAnalysisEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false);
+
                     b.HasKey("Id");
 
                     b.ToTable("OrganizationSettings", (string)null);

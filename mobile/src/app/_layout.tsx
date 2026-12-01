@@ -5,10 +5,13 @@ import { View } from "react-native";
 import { AuthProvider, useAuth } from "../auth/AuthContext";
 import { HeaderAccountButton } from "../components/ui/HeaderAccountButton";
 import { LoadingView } from "../components/ui/LoadingView";
-import { colors } from "../theme";
+import { colors, statusBarStyle } from "../theme";
+import { ThemeProvider, useTheme } from "../theme/ThemeContext";
 
 function RootNavigator() {
   const { isLoading, token } = useAuth();
+  // Bumps when the theme changes; used as a key so every screen draws again with the new palette.
+  const { version } = useTheme();
   const segments = useSegments();
   const router = useRouter();
 
@@ -31,7 +34,10 @@ function RootNavigator() {
   }
 
   return (
+    <>
+    <StatusBar style={statusBarStyle()} />
     <Stack
+      key={version}
       screenOptions={{
         headerStyle: { backgroundColor: colors.surface },
         headerTintColor: colors.textPrimary,
@@ -63,14 +69,16 @@ function RootNavigator() {
       <Stack.Screen name="reports/index" options={{ title: "Reports" }} />
       <Stack.Screen name="reports/[key]" options={{ title: "Report" }} />
     </Stack>
+    </>
   );
 }
 
 export default function RootLayout() {
   return (
-    <AuthProvider>
-      <StatusBar style="dark" />
-      <RootNavigator />
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <RootNavigator />
+      </AuthProvider>
+    </ThemeProvider>
   );
 }

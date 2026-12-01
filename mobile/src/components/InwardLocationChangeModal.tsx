@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FlatList, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { FlatList, Text, TouchableOpacity, View } from "react-native";
 import { getInwardPutawayLocationOptions } from "../api/endpoints";
 import { BarcodeScannerModal } from "./BarcodeScannerModal";
 import { AppIcon } from "./ui/AppIcon";
@@ -8,7 +8,7 @@ import { FullScreenModal } from "./ui/FullScreenModal";
 import { LoadingView } from "./ui/LoadingView";
 import { SearchField } from "./ui/SearchField";
 import { TextField } from "./ui/TextField";
-import { colors, radius, spacing, typography } from "../theme";
+import { colors, radius, spacing, typography, themed } from "../theme";
 import type { InwardPalletChangeOptionDto } from "../types/api";
 
 interface Props {
@@ -130,7 +130,7 @@ export function InwardLocationChangeModal({ putawayId, token, onClose, onSubmit 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   scanBanner: {
     flexDirection: "row",
     alignItems: "center",
@@ -153,7 +153,7 @@ const styles = StyleSheet.create({
   row: { paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border },
   rowHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   rowLocation: { ...typography.subtitle, color: colors.textPrimary },
-  currentTag: { fontSize: 11, color: colors.primary, fontWeight: "700" },
+  currentTag: { fontSize: 11, color: colors.primaryLink, fontWeight: "700" },
   rowMeta: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
   empty: { textAlign: "center", color: colors.textMuted, marginTop: spacing.xxxl },
   form: { paddingTop: spacing.md },
@@ -161,4 +161,4 @@ const styles = StyleSheet.create({
   selectedValue: { ...typography.display, fontSize: 22, color: colors.textPrimary, marginTop: spacing.xs, marginBottom: spacing.lg },
   reasonInput: { minHeight: 80, textAlignVertical: "top", borderRadius: radius.md },
   error: { color: colors.danger, marginBottom: spacing.sm, fontSize: 13, fontWeight: "600" },
-});
+}));

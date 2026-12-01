@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { Animated, StyleSheet, TouchableOpacity, View, type ViewStyle } from "react-native";
-import { colors, radius, shadow, spacing } from "../../theme";
+import { Animated, TouchableOpacity, View, type ViewStyle } from "react-native";
+import { colors, radius, shadow, spacing, themed } from "../../theme";
 
 interface Props {
   children: ReactNode;
@@ -38,7 +38,7 @@ export function Card({ children, onPress, style, disabled }: Props) {
   return <View style={[styles.card, style]}>{children}</View>;
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
@@ -47,4 +47,4 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     ...shadow.card,
   },
-});
+}));

@@ -4,4 +4,5 @@ public sealed record OrganizationSettingsDto(
     int? MaxUsers,
     int? MaxWarehouses,
     int CurrentUserCount,
-    int CurrentWarehouseCount);
+    int CurrentWarehouseCount,
+    bool ProductivityAnalysisEnabled = false);

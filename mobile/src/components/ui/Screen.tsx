@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { StyleSheet, View, type ViewStyle } from "react-native";
+import { View, type ViewStyle } from "react-native";
 import { SafeAreaView, type Edge } from "react-native-safe-area-context";
-import { colors } from "../../theme";
+import { colors, themed } from "../../theme";
 
 interface Props {
   children: ReactNode;
@@ -24,8 +24,8 @@ export function CenteredView({ children }: { children: ReactNode }) {
   return <View style={styles.center}>{children}</View>;
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   screen: { flex: 1, backgroundColor: colors.background },
   padded: { padding: 16 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-});
+}));

@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
-import { FlatList, StyleSheet, Text, TouchableOpacity } from "react-native";
+import { FlatList, Text, TouchableOpacity } from "react-native";
 import { BottomSheet } from "./ui/BottomSheet";
 import { SearchField } from "./ui/SearchField";
-import { colors, spacing, typography } from "../theme";
+import { colors, spacing, typography, themed } from "../theme";
 
 export interface SearchableOption {
   value: number;
@@ -63,10 +63,10 @@ export function SearchableOptionSheet({ visible, title, options, onClose, onSele
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   row: { paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border },
   label: { ...typography.subtitle, color: colors.textPrimary },
   hint: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
-  clear: { ...typography.subtitle, color: colors.primary },
+  clear: { ...typography.subtitle, color: colors.primaryLink },
   empty: { ...typography.body, color: colors.textSecondary, paddingVertical: spacing.lg, textAlign: "center" },
-});
+}));

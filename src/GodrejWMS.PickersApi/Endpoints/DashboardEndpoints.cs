@@ -5,7 +5,7 @@ using MediatR;
 
 namespace GodrejWMS.PickersApi.Endpoints;
 
-/// <summary>The Warehouse Dashboard's two data sources (stock summary and seasons) for the admin / head-supervisor app. Read-only.
+/// <summary>The Warehouse Dashboard's data sources (stock summary, seasons and stock ageing) for the admin / head-supervisor app. Read-only.
 /// The handlers have no permission check of their own - the web page gates them - so the policy here is the gate.</summary>
 public static class DashboardEndpoints
 {
@@ -22,6 +22,11 @@ public static class DashboardEndpoints
         g.MapGet("/seasons", (IMediator mediator, CancellationToken ct) =>
                 ApiExceptionMapping.RunAsync(async () => Results.Ok(await mediator.Send(new GetSeasonsQuery(), ct))))
             .RequireAuthorization(Policy).WithName("GetDashboardSeasons");
+
+        // Stock on hand by material and age group; the app filters and adds the rows up itself, exactly like the web dashboard.
+        g.MapGet("/stock-aging", (IMediator mediator, CancellationToken ct) =>
+                ApiExceptionMapping.RunAsync(async () => Results.Ok(await mediator.Send(new GetDashboardStockAgingQuery(), ct))))
+            .RequireAuthorization(Policy).WithName("GetDashboardStockAging");
 
         return group;
     }

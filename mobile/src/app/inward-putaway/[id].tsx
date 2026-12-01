@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, ScrollView, Text, View } from "react-native";
 import { ApiError } from "../../api/client";
 import { changeInwardPutawayLocation, confirmInwardPutaway, getInwardDetail } from "../../api/endpoints";
 import { useAuth } from "../../auth/AuthContext";
@@ -11,7 +11,7 @@ import { Card } from "../../components/ui/Card";
 import { LoadingView } from "../../components/ui/LoadingView";
 import { Screen } from "../../components/ui/Screen";
 import { StatusBadge } from "../../components/ui/StatusBadge";
-import { colors, radius, spacing, typography } from "../../theme";
+import { colors, radius, spacing, typography, themed } from "../../theme";
 import type { InwardDetailDto } from "../../types/api";
 import { errorPulse, successPulse } from "../../utils/haptics";
 import { formatDateTime } from "../../utils/status";
@@ -181,20 +181,20 @@ export default function InwardPutawayScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   content: { padding: spacing.lg, paddingBottom: 112 },
-  summaryCard: { backgroundColor: colors.primarySoft, borderColor: "#c7d2fe", borderWidth: 1, borderRadius: radius.xl, padding: spacing.lg, marginBottom: spacing.lg },
+  summaryCard: { backgroundColor: colors.primarySoft, borderColor: colors.primaryBorder, borderWidth: 1, borderRadius: radius.xl, padding: spacing.lg, marginBottom: spacing.lg },
   summaryTopRow: { flexDirection: "row", alignItems: "center" },
   summaryIcon: { width: 48, height: 48, borderRadius: radius.md, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", marginRight: spacing.md },
   summaryCopy: { flex: 1, minWidth: 0 },
-  eyebrow: { ...typography.label, color: colors.primary, letterSpacing: 0.6, marginBottom: 2 },
+  eyebrow: { ...typography.label, color: colors.primaryLink, letterSpacing: 0.6, marginBottom: 2 },
   reference: { ...typography.title, color: colors.textPrimary },
   subtitle: { ...typography.caption, color: colors.textSecondary, marginTop: 3 },
-  summaryStats: { flexDirection: "row", alignItems: "center", backgroundColor: "rgba(255,255,255,0.72)", borderRadius: radius.md, marginTop: spacing.lg, paddingVertical: spacing.md },
+  summaryStats: { flexDirection: "row", alignItems: "center", backgroundColor: colors.glass, borderRadius: radius.md, marginTop: spacing.lg, paddingVertical: spacing.md },
   statItem: { flex: 1, alignItems: "center" },
   statValue: { fontSize: 18, lineHeight: 22, fontWeight: "800", color: colors.textPrimary },
   statLabel: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
-  statDivider: { width: 1, height: 30, backgroundColor: "#dbe2f3" },
+  statDivider: { width: 1, height: 30, backgroundColor: colors.divider },
   confirmedBanner: { backgroundColor: colors.successSoft, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.lg },
   confirmedBannerText: { color: colors.successText, fontWeight: "700", fontSize: 13 },
   sectionHeading: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", marginBottom: spacing.sm, paddingHorizontal: 2 },
@@ -218,4 +218,4 @@ const styles = StyleSheet.create({
   actionLabel: { ...typography.bodyStrong, color: colors.textPrimary },
   actionHint: { ...typography.caption, color: colors.textSecondary, marginTop: 1 },
   confirmAction: { minWidth: 190 },
-});
+}));

@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { recordExcessMaterial, recordInwardVariance, removeInwardVariance, searchSupervisorMaterials } from "../api/endpoints";
 import { ApiError } from "../api/client";
 import { InwardVarianceType, type AopLocationOptionDto, type InwardDetailDto, type InwardVarianceDto, type InwardVarianceTypeValue, type MaterialDto } from "../types/api";
-import { colors, radius, spacing, typography } from "../theme";
+import { colors, radius, spacing, typography, themed } from "../theme";
 import { errorPulse, successPulse } from "../utils/haptics";
 import { MaterialPickerModal } from "./MaterialPickerModal";
 import { BarcodeScannerModal } from "./BarcodeScannerModal";
@@ -398,7 +398,7 @@ export function SupervisorPutawayReview({ token, detail, locationOptions, onChan
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: spacing.lg, marginTop: spacing.md },
   heading: { ...typography.subtitle, color: colors.textPrimary },
   hint: { ...typography.caption, color: colors.textSecondary, marginTop: spacing.xs, marginBottom: spacing.sm },
@@ -434,5 +434,5 @@ const styles = StyleSheet.create({
     width: 52, height: 52, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceAlt,
     alignItems: "center", justifyContent: "center", marginBottom: spacing.md,
   },
-  link: { color: colors.primary, marginTop: -spacing.sm, marginBottom: spacing.md, fontWeight: "600" },
-});
+  link: { color: colors.primaryLink, marginTop: -spacing.sm, marginBottom: spacing.md, fontWeight: "600" },
+}));

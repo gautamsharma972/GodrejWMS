@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, RefreshControl, Text, View } from "react-native";
 import { getPickerPutawayQueue } from "../api/endpoints";
 import { useAuth } from "../auth/AuthContext";
 import { Card } from "../components/ui/Card";
@@ -12,7 +12,7 @@ import { SkeletonList } from "../components/ui/Skeleton";
 import { Screen } from "../components/ui/Screen";
 import { SearchField } from "../components/ui/SearchField";
 import { StatusBadge } from "../components/ui/StatusBadge";
-import { colors, spacing, typography } from "../theme";
+import { colors, spacing, typography, themed } from "../theme";
 import type { InwardHistoryDto } from "../types/api";
 import { IdTiles } from "../components/IdTiles";
 import { allocationStatusLabel, allocationStatusTone, formatDateTime } from "../utils/status";
@@ -170,10 +170,10 @@ export default function PickerPutawayQueueScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   introRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: spacing.md },
   introActions: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  eyebrow: { ...typography.label, fontSize: 10, color: colors.primary, letterSpacing: 0.8 },
+  eyebrow: { ...typography.label, fontSize: 10, color: colors.primaryLink, letterSpacing: 0.8 },
   introText: { ...typography.title, color: colors.textPrimary, marginTop: 2 },
   countPill: { minWidth: 38, height: 32, borderRadius: 16, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
   countText: { ...typography.bodyStrong, color: colors.primaryText },
@@ -186,4 +186,4 @@ const styles = StyleSheet.create({
   boxes: { ...typography.caption, color: colors.textPrimary, fontWeight: "800" },
   recorded: { ...typography.caption, color: colors.warningText, marginTop: spacing.xs },
   meta: { ...typography.caption, color: colors.textSecondary, marginTop: spacing.sm, paddingLeft: 40 },
-});
+}));

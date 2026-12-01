@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FlatList, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { FlatList, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { ApiError } from "../../api/client";
 import { SupervisorPutawayReview } from "../../components/SupervisorPutawayReview";
 import { confirmPickerPutaway, getInwardDetail, getPickerLocationOptions, placePickerPutaway } from "../../api/endpoints";
@@ -20,7 +20,7 @@ import { OptionListSheet } from "../../components/ui/OptionListSheet";
 import { Screen } from "../../components/ui/Screen";
 import { StatusBadge } from "../../components/ui/StatusBadge";
 import { TextField } from "../../components/ui/TextField";
-import { colors, radius, spacing, typography } from "../../theme";
+import { colors, radius, spacing, typography, themed } from "../../theme";
 import type { AopLocationOptionDto, InwardDetailDto, InwardDetailLineDto, InwardPutawayDto } from "../../types/api";
 import { errorPulse, successPulse } from "../../utils/haptics";
 
@@ -448,7 +448,7 @@ export default function PickerPutawayDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   summaryCard: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: spacing.md, marginBottom: spacing.md },
   summaryIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center", marginRight: spacing.md },
   boxesLine: { ...typography.caption, color: colors.textPrimary, fontWeight: "800", marginTop: spacing.xs },
@@ -474,7 +474,7 @@ const styles = StyleSheet.create({
   confirmFooter: { marginTop: spacing.lg },
   confirmError: { backgroundColor: colors.dangerSoft, color: colors.dangerText, borderRadius: radius.md, padding: spacing.md, fontWeight: "700", marginBottom: spacing.md },
   confirmHint: { ...typography.caption, color: colors.textSecondary, textAlign: "center", marginTop: spacing.sm },
-  rowDone: { backgroundColor: colors.successSoft, borderColor: "#bbf7d0" },
+  rowDone: { backgroundColor: colors.successSoft, borderColor: colors.successBorder },
   locationIcon: { width: 32, height: 32, borderRadius: 10, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
   locationIconDone: { backgroundColor: colors.surface },
   rowLocation: { ...typography.subtitle, color: colors.textPrimary },
@@ -492,7 +492,7 @@ const styles = StyleSheet.create({
     paddingRight: spacing.sm,
     marginBottom: spacing.sm,
   },
-  backLinkText: { ...typography.bodyStrong, color: colors.primary },
+  backLinkText: { ...typography.bodyStrong, color: colors.primaryLink },
   taskCard: {
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -504,7 +504,7 @@ const styles = StyleSheet.create({
   taskTopRow: { flexDirection: "row", alignItems: "center" },
   locationMark: { width: 42, height: 42, borderRadius: 13, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center", marginRight: spacing.sm },
   taskLocationCopy: { flex: 1 },
-  editLabelTop: { ...typography.label, fontSize: 10, color: colors.primary, letterSpacing: 0.8 },
+  editLabelTop: { ...typography.label, fontSize: 10, color: colors.primaryLink, letterSpacing: 0.8 },
   qtyBadge: { flexDirection: "row", alignItems: "baseline", backgroundColor: colors.neutralSoft, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 8, gap: 4 },
   qtyBadgeValue: { fontSize: 16, lineHeight: 19, color: colors.textPrimary, fontWeight: "800" },
   qtyBadgeUnit: { ...typography.caption, color: colors.textSecondary },
@@ -572,4 +572,4 @@ const styles = StyleSheet.create({
   error: { flex: 1, color: colors.dangerText, fontSize: 12, lineHeight: 17, fontWeight: "700" },
   warning: { flex: 1, color: colors.warningText, fontSize: 12, lineHeight: 17, fontWeight: "700" },
   submitButton: { marginTop: spacing.lg },
-});
+}));

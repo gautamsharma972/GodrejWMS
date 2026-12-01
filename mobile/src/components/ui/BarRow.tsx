@@ -1,5 +1,5 @@
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { colors, radius, spacing, typography } from "../../theme";
+import { Text, TouchableOpacity, View } from "react-native";
+import { colors, radius, spacing, typography, themed } from "../../theme";
 
 interface Props {
   label: string;
@@ -27,11 +27,11 @@ export function BarRow({ label, percent, valueText, color = colors.primary, onPr
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   row: { marginBottom: spacing.md },
   head: { flexDirection: "row", justifyContent: "space-between", marginBottom: 4 },
   label: { ...typography.bodyStrong, color: colors.textPrimary, flex: 1, paddingRight: spacing.sm },
   value: { ...typography.body, color: colors.textSecondary },
   track: { height: 8, borderRadius: radius.pill ?? 8, backgroundColor: colors.surfaceAlt, overflow: "hidden" },
   fill: { height: 8, borderRadius: radius.pill ?? 8 },
-});
+}));

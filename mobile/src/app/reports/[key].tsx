@@ -5,20 +5,19 @@ import { downloadReport, getReport, getReportWarehouses, type ReportQuery } from
 import { useAuth } from "../../auth/AuthContext";
 import { AppIcon } from "../../components/ui/AppIcon";
 import { BottomSheet } from "../../components/ui/BottomSheet";
-import { Button } from "../../components/ui/Button";
-import { Card } from "../../components/ui/Card";
 import { ChipRow } from "../../components/ui/ChipRow";
 import { EmptyState } from "../../components/ui/EmptyState";
-import { KpiTile } from "../../components/ui/KpiTile";
 import { OptionListSheet } from "../../components/ui/OptionListSheet";
 import { Screen } from "../../components/ui/Screen";
 import { SearchField } from "../../components/ui/SearchField";
 import { SkeletonList } from "../../components/ui/Skeleton";
 import { StatusBadge } from "../../components/ui/StatusBadge";
-import { colors, radius, spacing, typography } from "../../theme";
+import { colors, radius, shadow, spacing, typography, themed, lazyTheme } from "../../theme";
 import type { WarehouseOption } from "../../types/api";
-import { OPERATIONS_KINDS, findReport, type ReportCard, type ReportDef } from "../../reports/definitions";
+import { OPERATIONS_KINDS, findReport, type ReportCard, type ReportDef, type ReportField } from "../../reports/definitions";
 import { saveAndShareXlsx } from "../../utils/saveAndShare";
+import { MaterialStockView } from "../../components/reports/MaterialStockView";
+import { PendingConfirmationView } from "../../components/reports/PendingConfirmationView";
 
 const DATE_PRESETS = [
   { key: "today", label: "Today" },
@@ -66,6 +65,9 @@ export default function ReportScreen() {
       </Screen>
     );
   }
+  // Reports with their own layout.
+  if (def.key === "material-stock") return <MaterialStockView def={def} />;
+  if (def.key === "pending-confirmation") return <PendingConfirmationView def={def} />;
   return <ReportBody def={def} initialKind={kind} initialPreset={preset} />;
 }
 
@@ -93,6 +95,8 @@ function ReportBody({ def, initialKind, initialPreset }: { def: ReportDef; initi
   const [includeConfirmed, setIncludeConfirmed] = useState(false);
 
   const [cards, setCards] = useState<ReportCard[]>([]);
+  // The status chip chosen, remembered with the filters it was chosen under so it clears itself when they change.
+  const [badgeChoice, setBadgeChoice] = useState({ filters: "", label: "" });
   const [summary, setSummary] = useState<ReturnType<NonNullable<ReportDef["toSummary"]>>>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -186,6 +190,15 @@ function ReportBody({ def, initialKind, initialPreset }: { def: ReportDef; initi
 
   // Reload when a filter changes; typed text is debounced so each keystroke is not a request.
   const filterKey = JSON.stringify(buildQuery());
+  const activeBadge = badgeChoice.filters === filterKey ? badgeChoice.label : "";
+  // Status chips (Partial / Failed, High / Medium ...) with counts, for reports that load everything at once; a paged report would count only what is loaded.
+  const badgeChips = useMemo(() => {
+    if (def.paged) return [];
+    const counts = new Map<string, number>();
+    for (const c of cards) if (c.badge) counts.set(c.badge.label, (counts.get(c.badge.label) ?? 0) + 1);
+    return counts.size >= 2 ? [{ key: "", label: `All ${cards.length}` }, ...[...counts].map(([label, count]) => ({ key: label, label: `${label} ${count}` }))] : [];
+  }, [cards, def.paged]);
+  const visibleCards = activeBadge ? cards.filter((c) => c.badge?.label === activeBadge) : cards;
   useEffect(() => {
     const timer = setTimeout(() => load("initial"), has("search") || has("criteria") ? 350 : 0);
     return () => clearTimeout(timer);
@@ -268,25 +281,17 @@ function ReportBody({ def, initialKind, initialPreset }: { def: ReportDef; initi
         )
         : null}
 
-      {summary.length > 0 ? (
-        <View style={styles.kpis}>
-          {summary.map((s) => (
-            <KpiTile key={s.label} label={s.label} value={s.value} tone={s.tone} />
-          ))}
-        </View>
-      ) : null}
-
-      {canExport ? (
-        <Button
-          title={exporting ? "Preparing file..." : "Export to Excel"}
-          variant="outline"
-          onPress={onExport}
-          loading={exporting}
-          disabled={exporting || isLoading || cards.length === 0}
-          icon={<AppIcon name="download-outline" size={18} color={colors.primary} />}
-          style={styles.export}
-        />
-      ) : null}
+      <SummaryStrip items={summary} />
+      <View style={styles.toolbar}>
+        <Text style={styles.toolbarText}>{isLoading ? "Loading" : `${visibleCards.length.toLocaleString("en-IN")} ${visibleCards.length === 1 ? "result" : "results"}${def.paged && page < totalPages ? " so far" : ""}`}</Text>
+        {canExport ? (
+          <TouchableOpacity style={styles.exportPill} onPress={onExport} disabled={exporting || isLoading || cards.length === 0} accessibilityRole="button" accessibilityLabel="Export to Excel">
+            {exporting ? <ActivityIndicator size="small" color={colors.primary} /> : <AppIcon name="download-outline" size={18} color={colors.primary} />}
+            <Text style={styles.exportText}>{exporting ? "Preparing" : "Excel"}</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
+      {badgeChips.length > 0 ? <ChipRow chips={badgeChips} selectedKey={activeBadge} onSelect={(label) => setBadgeChoice({ filters: filterKey, label })} /> : null}
       {error ? (
         <View style={styles.error}>
           <Text style={styles.errorText}>{error}</Text>
@@ -303,7 +308,7 @@ function ReportBody({ def, initialKind, initialPreset }: { def: ReportDef; initi
       {/* One list for loading and loaded states: swapping it for a skeleton view unmounted the search box mid-typing and
           dropped the keyboard on every debounced reload. */}
         <FlatList
-          data={isLoading ? [] : cards}
+          data={isLoading ? [] : visibleCards}
           keyExtractor={(item) => item.key}
           ListHeaderComponent={header}
           refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => load("refresh")} tintColor={colors.primary} />}
@@ -313,25 +318,7 @@ function ReportBody({ def, initialKind, initialPreset }: { def: ReportDef; initi
             if (def.paged && !isLoadingMore && page < totalPages) load("more");
           }}
           ListFooterComponent={isLoadingMore ? <ActivityIndicator color={colors.primary} style={{ margin: spacing.lg }} /> : null}
-          renderItem={({ item }) => (
-            <Card style={styles.card}>
-              <View style={styles.cardHead}>
-                <View style={styles.cardTitleWrap}>
-                  <Text style={styles.cardTitle}>{item.title}</Text>
-                  {item.subtitle ? <Text style={styles.cardSubtitle}>{item.subtitle}</Text> : null}
-                </View>
-                {item.badge ? <StatusBadge label={item.badge.label} tone={item.badge.tone} /> : null}
-              </View>
-              <View style={styles.fields}>
-                {item.fields.map((f) => (
-                  <View key={f.label} style={styles.field}>
-                    <Text style={styles.fieldLabel}>{f.label}</Text>
-                    <Text style={styles.fieldValue}>{f.value}</Text>
-                  </View>
-                ))}
-              </View>
-            </Card>
-          )}
+          renderItem={({ item }) => <ReportCardView card={item} />}
           keyboardShouldPersistTaps="handled"
           ListEmptyComponent={
             isLoading ? (
@@ -373,6 +360,99 @@ function ReportBody({ def, initialKind, initialPreset }: { def: ReportDef; initi
 }
 
 
+const TONE_COLOR = lazyTheme((): Record<string, string> => ({
+  success: colors.success, warning: colors.warning, danger: colors.danger, info: colors.info, neutral: colors.neutralSolid, primary: colors.primary,
+}));
+
+const DATE_LABEL = /^(created|since|date|last|updated|completed|received|uploaded|posted|confirmed)/i;
+const DATE_VALUE = /^\d{1,2} [A-Z][a-z]{2} \d{4}/;
+const WARN_LABEL = /shortfall|short|variance|difference|issue|failed|missing/i;
+const isDateField = (f: ReportField) => DATE_LABEL.test(f.label) || DATE_VALUE.test(f.value);
+const isZero = (value: string) => value === "0" || value === "0.00" || value === "-";
+const CODE_LABEL = /material|sku|code|^id$|reference|batch|pkm|aop|design|zone|rack|location|warehouse|user|status|type|reason|kind/i;
+/** A quantity (9, 2,18,784, ₹10, 12.5%) as opposed to a code or name (40050629, OCT|2026, HIT RAT SPRAY). */
+const isQuantity = (f: ReportField) => !CODE_LABEL.test(f.label) && /^[₹-]?[\d,.]+%?$/.test(f.value) && f.value.replace(/[^\d]/g, "").length < 7;
+
+/** The headline numbers of a report on one slim card: each figure over its label, separated by hairlines. */
+function SummaryStrip({ items }: { items: NonNullable<ReturnType<NonNullable<ReportDef["toSummary"]>>> }) {
+  if (items.length === 0) return null;
+  return (
+    <View style={styles.strip}>
+      {items.map((item, i) => (
+        <View key={item.label} style={[styles.stripItem, i > 0 && styles.stripDivider, items.length > 3 && { width: "50%" }]}>
+          <Text style={[styles.stripValue, { color: item.tone === "danger" ? colors.dangerText : item.tone === "success" ? colors.successText : colors.textPrimary }]} numberOfLines={1} adjustsFontSizeToFit>{item.value}</Text>
+          <Text style={styles.stripLabel} numberOfLines={2}>{item.label}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** One report row as a calm card: title and status first, the key figures in a grid, long remarks set apart in a tinted box, dates in a quiet footer. */
+function ReportCardView({ card }: { card: ReportCard }) {
+  const accent = card.badge ? TONE_COLOR[card.badge.tone] ?? colors.border : undefined;
+  const notes = card.fields.filter((f) => f.value.length > 30 && !isDateField(f));
+  const dates = card.fields.filter(isDateField);
+  const rest = card.fields.filter((f) => !notes.includes(f) && !dates.includes(f));
+  // Quantities get big type; codes and names (material, PKM, AOP, design ...) become small tags so they do not shout like numbers.
+  const metrics = rest.filter(isQuantity);
+  const tags = rest.filter((f) => !isQuantity(f));
+  const columns = metrics.length >= 3 ? 3 : Math.max(1, metrics.length);
+  return (
+    <View style={styles.reportCard}>
+      {accent ? <View style={[styles.accent, { backgroundColor: accent }]} /> : null}
+      <View style={styles.cardHead}>
+        <View style={styles.cardTitleWrap}>
+          <Text style={styles.cardTitle} numberOfLines={2}>{card.title}</Text>
+          {card.subtitle ? <Text style={styles.cardSubtitle} numberOfLines={2}>{card.subtitle}</Text> : null}
+        </View>
+        {card.badge ? <StatusBadge label={card.badge.label} tone={card.badge.tone} /> : null}
+      </View>
+      {tags.length > 3 ? (
+        <View style={styles.detailGrid}>
+          {tags.map((f) => (
+            <View key={f.label} style={styles.detailItem}>
+              <Text style={styles.tagLabel}>{f.label}</Text>
+              <Text style={styles.detailValue} numberOfLines={1} adjustsFontSizeToFit>{f.value}</Text>
+            </View>
+          ))}
+        </View>
+      ) : tags.length > 0 ? (
+        <View style={styles.tagRow}>
+          {tags.map((f) => (
+            <View key={f.label} style={styles.tag}>
+              <Text style={styles.tagLabel}>{f.label}</Text>
+              <Text style={styles.tagValue} numberOfLines={1}>{f.value}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {metrics.length > 0 ? (
+        <View style={styles.metricGrid}>
+          {metrics.map((f) => (
+            <View key={f.label} style={{ width: `${100 / columns}%` }}>
+              <Text style={[styles.metricValue, isZero(f.value) && styles.metricZero, !isZero(f.value) && WARN_LABEL.test(f.label) && styles.metricWarn]} numberOfLines={1} adjustsFontSizeToFit>{f.value}</Text>
+              <Text style={styles.metricLabel} numberOfLines={1}>{f.label}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {notes.map((f) => (
+        <View key={f.label} style={styles.note}>
+          <Text style={styles.noteLabel}>{f.label}</Text>
+          <Text style={styles.noteText}>{f.value}</Text>
+        </View>
+      ))}
+      {dates.length > 0 ? (
+        <View style={styles.dateRow}>
+          <AppIcon name="time-outline" size={14} color={colors.textMuted} />
+          <Text style={styles.dateText} numberOfLines={2}>{dates.map((f) => `${f.label} ${f.value}`).join("  ·  ")}</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 /** The operations report has 22 kinds; they are names, so a one-column list reads better than the three-column chip grid. */
 function KindSheet({ visible, onClose, onSelect }: { visible: boolean; onClose: () => void; onSelect: (key: string) => void }) {
   return (
@@ -390,7 +470,7 @@ function KindSheet({ visible, onClose, onSelect }: { visible: boolean; onClose: 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   picker: {
     flexDirection: "row",
     alignItems: "center",
@@ -431,6 +511,34 @@ const styles = StyleSheet.create({
   field: { minWidth: "30%", flexGrow: 1 },
   fieldLabel: { ...typography.caption, color: colors.textMuted },
   fieldValue: { ...typography.bodyStrong, color: colors.textPrimary },
+  strip: { flexDirection: "row", flexWrap: "wrap", backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, paddingVertical: spacing.md, marginTop: spacing.md, ...shadow.card },
+  stripItem: { flex: 1, minWidth: 0, paddingHorizontal: spacing.md },
+  stripDivider: { borderLeftWidth: 1, borderLeftColor: colors.border },
+  stripValue: { fontSize: 22, fontWeight: "800" },
+  stripLabel: { ...typography.caption, color: colors.textSecondary, marginTop: 1 },
+  toolbar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: spacing.md, marginBottom: spacing.xs },
+  toolbarText: { ...typography.caption, color: colors.textSecondary },
+  exportPill: { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.primary, paddingVertical: 6, paddingHorizontal: spacing.md },
+  exportText: { ...typography.label, color: colors.primaryLink },
+  reportCard: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: spacing.lg, marginBottom: spacing.md, gap: spacing.md, overflow: "hidden", ...shadow.card },
+  accent: { position: "absolute", left: 0, top: 0, bottom: 0, width: 4 },
+  detailGrid: { flexDirection: "row", flexWrap: "wrap", rowGap: spacing.sm },
+  detailItem: { width: "33.3%", paddingRight: spacing.sm },
+  detailValue: { ...typography.label, fontSize: 13, color: colors.textPrimary },
+  tagRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  tag: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.surfaceAlt, borderRadius: radius.pill, paddingVertical: 4, paddingHorizontal: spacing.md, maxWidth: "100%" },
+  tagLabel: { ...typography.caption, color: colors.textMuted },
+  tagValue: { ...typography.label, color: colors.textPrimary, flexShrink: 1 },
+  metricGrid: { flexDirection: "row", flexWrap: "wrap", rowGap: spacing.md },
+  metricValue: { fontSize: 17, fontWeight: "800", color: colors.textPrimary },
+  metricZero: { color: colors.textMuted, fontWeight: "600" },
+  metricWarn: { color: colors.dangerText },
+  metricLabel: { ...typography.caption, color: colors.textSecondary, marginTop: 1 },
+  note: { backgroundColor: colors.surfaceAlt, borderRadius: radius.md, padding: spacing.md, gap: 2 },
+  noteLabel: { ...typography.label, color: colors.textMuted, textTransform: "uppercase", letterSpacing: 0.4 },
+  noteText: { ...typography.body, color: colors.textPrimary },
+  dateRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  dateText: { ...typography.caption, color: colors.textMuted, flex: 1 },
   kindRow: { paddingVertical: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   kindText: { ...typography.body, color: colors.textPrimary },
-});
+}));

@@ -1,7 +1,7 @@
 import { usePathname, useRouter } from "expo-router";
-import { StyleSheet, Text, TouchableOpacity } from "react-native";
+import { Text, TouchableOpacity } from "react-native";
 import { useAuth } from "../../auth/AuthContext";
-import { colors, radius } from "../../theme";
+import { colors, radius, themed } from "../../theme";
 import { lightTap } from "../../utils/haptics";
 
 export function HeaderAccountButton() {
@@ -33,17 +33,17 @@ export function HeaderAccountButton() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   avatar: {
     width: 34,
     height: 34,
     borderRadius: radius.pill,
     backgroundColor: colors.primarySoft,
     borderWidth: 1,
-    borderColor: "#c7d2fe",
+    borderColor: colors.primaryBorder,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 4,
   },
   avatarText: { color: colors.primaryText, fontWeight: "800", fontSize: 12 },
-});
+}));

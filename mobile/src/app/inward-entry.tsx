@@ -1,7 +1,7 @@
 import * as DocumentPicker from "expo-document-picker";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Alert, KeyboardAvoidingView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, KeyboardAvoidingView, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { ApiError } from "../api/client";
 import { getCycleCountFreeze, getSampleTemplate, importInwardWorkbook, submitInwardWithoutPkm } from "../api/endpoints";
 import { useAuth } from "../auth/AuthContext";
@@ -11,7 +11,7 @@ import { Card } from "../components/ui/Card";
 import { AppIcon } from "../components/ui/AppIcon";
 import { TextField } from "../components/ui/TextField";
 import { WarehousePickerModal } from "../components/WarehousePickerModal";
-import { colors, radius, spacing, typography } from "../theme";
+import { colors, radius, spacing, typography, themed } from "../theme";
 import type { InwardSheetImportOutcome, MaterialDto, WarehouseOption } from "../types/api";
 import { errorPulse, successPulse } from "../utils/haptics";
 import { saveAndShareXlsx } from "../utils/saveAndShare";
@@ -288,12 +288,12 @@ export default function InwardEntryScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   flex: { flex: 1 },
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg, paddingBottom: 40 },
   introRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: spacing.md },
-  eyebrow: { ...typography.label, fontSize: 10, color: colors.primary, letterSpacing: 0.8 },
+  eyebrow: { ...typography.label, fontSize: 10, color: colors.primaryLink, letterSpacing: 0.8 },
   introTitle: { ...typography.title, color: colors.textPrimary, marginTop: 2 },
   readyPill: { flexDirection: "row", alignItems: "center", gap: 5, borderRadius: radius.pill, backgroundColor: colors.successSoft, paddingHorizontal: spacing.sm, paddingVertical: 6 },
   readyDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.success },
@@ -326,7 +326,7 @@ const styles = StyleSheet.create({
   outcomesBox: { marginTop: spacing.lg },
   outcomeRow: { marginBottom: spacing.sm },
   outcomeSheet: { ...typography.subtitle, color: colors.textPrimary },
-  outcomeStatus: { fontSize: 12, color: colors.primary, fontWeight: "700", marginTop: 2 },
+  outcomeStatus: { fontSize: 12, color: colors.primaryLink, fontWeight: "700", marginTop: 2 },
   outcomeMessage: { fontSize: 12, color: colors.textSecondary, marginTop: 4 },
   outcomeRef: { fontSize: 12, color: colors.textPrimary, marginTop: 4, fontWeight: "700" },
-});
+}));

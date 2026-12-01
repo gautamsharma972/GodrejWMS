@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { KeyboardAvoidingView, Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, spacing, typography } from "../../theme";
+import { colors, spacing, typography, themed } from "../../theme";
 
 interface Props {
   visible: boolean;
@@ -40,10 +40,10 @@ export function FullScreenModal({ visible, title, onClose, children }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   flex: { flex: 1 },
   container: { flex: 1, backgroundColor: colors.surface, paddingHorizontal: spacing.lg },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: spacing.md },
   title: { ...typography.title, color: colors.textPrimary },
-  close: { color: colors.primary, fontWeight: "700" },
-});
+  close: { color: colors.primaryLink, fontWeight: "700" },
+}));

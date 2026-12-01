@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using GodrejWMS.Application.Common;
 using GodrejWMS.Application.Common.Interfaces;
+using GodrejWMS.Application.Common.Permissions;
 using GodrejWMS.Infrastructure.Identity;
 using GodrejWMS.PickersApi.Auth;
 using Microsoft.AspNetCore.Identity;
@@ -100,6 +101,7 @@ public static class AuthEndpoints
             // round trip or re-implementing the permission matrix client-side.
             var permissions = await db.RolePermissions
                 .Where(p => roleList.Contains(p.RoleName) && p.IsGranted)
+                .WhereFeatureEnabled(db.OrganizationSettings)
                 .Select(p => p.PermissionKey)
                 .Distinct()
                 .ToListAsync(cancellationToken);

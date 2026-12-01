@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { ScrollView, StyleSheet, Text, TouchableOpacity } from "react-native";
+import { ScrollView, Text, TouchableOpacity } from "react-native";
 import { addPulloutPick, getPulloutAddOptions, searchSupervisorMaterials } from "../api/endpoints";
 import { ApiError } from "../api/client";
 import type { MaterialDto, PulloutAddOptionDto } from "../types/api";
-import { colors, radius, spacing, typography } from "../theme";
+import { colors, radius, spacing, typography, themed } from "../theme";
 import { errorPulse, successPulse } from "../utils/haptics";
 import { MaterialPickerModal } from "./MaterialPickerModal";
 import { Button } from "./ui/Button";
@@ -134,7 +134,7 @@ export function SupervisorAddPulloutMaterial({ token, pulloutId, onAdded }: Prop
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   label: { ...typography.caption, color: colors.textSecondary, marginTop: spacing.md, marginBottom: spacing.xs },
   hint: { ...typography.caption, color: colors.textSecondary, marginBottom: spacing.sm },
   error: { color: colors.dangerText, marginVertical: spacing.sm },
@@ -146,4 +146,4 @@ const styles = StyleSheet.create({
   choiceText: { color: colors.textPrimary },
   choiceTextActive: { color: colors.primaryText, fontWeight: "600" },
   choiceQty: { color: colors.textSecondary },
-});
+}));

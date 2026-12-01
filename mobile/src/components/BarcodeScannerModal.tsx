@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { AppIcon } from "./ui/AppIcon";
 import { Button } from "./ui/Button";
-import { colors, radius, spacing, typography } from "../theme";
+import { colors, radius, spacing, typography, themed } from "../theme";
 import { errorPulse, lightTap } from "../utils/haptics";
 
 interface Props {
@@ -108,7 +108,7 @@ export function BarcodeScannerModal({ visible, title = "Scan location", onClose,
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   container: { flex: 1, backgroundColor: colors.ink },
   overlay: { flex: 1 },
   topBar: {
@@ -158,4 +158,4 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginTop: spacing.sm,
   },
-});
+}));

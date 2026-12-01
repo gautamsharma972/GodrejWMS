@@ -1,5 +1,6 @@
 import { apiDownload, apiRequest, apiUpload } from "./client";
 import type {
+  StockAgingRowDto,
   StockSummaryDto,
   AopLocationOptionDto,
   AssignInwardPutawayPkmRequest,
@@ -387,6 +388,10 @@ export function getProductivityMaterials(token: string, filter: ProductivityFilt
 }
 
 // --- Admin / head supervisor: dashboard and reports (read-only) ---
+
+export function getDashboardStockAging(token: string): Promise<StockAgingRowDto[]> {
+  return apiRequest<StockAgingRowDto[]>("/api/dashboard/stock-aging", { token });
+}
 
 export function getDashboardSummary(token: string): Promise<StockSummaryDto> {
   return apiRequest<StockSummaryDto>("/api/dashboard/summary", { token });

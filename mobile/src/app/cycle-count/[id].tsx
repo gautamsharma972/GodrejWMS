@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, FlatList, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, FlatList, Text, TouchableOpacity, View } from "react-native";
 import {
   addCycleCountFoundStock,
   correctCycleCountCard,
@@ -22,7 +22,7 @@ import { OptionListSheet } from "../../components/ui/OptionListSheet";
 import { Screen } from "../../components/ui/Screen";
 import { StatusBadge } from "../../components/ui/StatusBadge";
 import { TextField } from "../../components/ui/TextField";
-import { colors, radius, spacing, typography } from "../../theme";
+import { colors, radius, spacing, typography, themed } from "../../theme";
 import {
   CycleCountRackStatus,
   type CycleCountBatchDto,
@@ -487,7 +487,7 @@ export default function CycleCountScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   heading: { ...typography.title, color: colors.textPrimary },
   meta: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
   strong: { fontWeight: "800", color: colors.textPrimary },
@@ -496,7 +496,7 @@ const styles = StyleSheet.create({
   rackGrid: { gap: spacing.md, marginTop: spacing.md, paddingBottom: spacing.xl },
   rackTile: { flex: 1, padding: spacing.lg, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   rackTileOff: { opacity: 0.5 },
-  rackCode: { ...typography.display, color: colors.primary },
+  rackCode: { ...typography.display, color: colors.primaryLink },
   rangeRow: { flexDirection: "row", gap: spacing.md, marginVertical: spacing.sm },
   rangeBox: { flex: 1, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   rangeValue: { ...typography.subtitle, color: colors.textPrimary },
@@ -519,4 +519,4 @@ const styles = StyleSheet.create({
   pkmButton: { flex: 1, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   field: { paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border, marginBottom: spacing.md },
   summaryLine: { ...typography.body, color: colors.textPrimary, marginBottom: spacing.xs },
-});
+}));

@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { ApiError } from "../../api/client";
 import { changePulloutPickLocation, confirmPullout, confirmPulloutPicklist, getPulloutDetail } from "../../api/endpoints";
 import { useAuth } from "../../auth/AuthContext";
@@ -18,7 +18,7 @@ import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { LoadingView } from "../../components/ui/LoadingView";
 import { Screen } from "../../components/ui/Screen";
-import { colors, radius, spacing, typography } from "../../theme";
+import { colors, radius, spacing, typography, themed } from "../../theme";
 import type { ConfirmPickResult, PulloutDetailDto, PulloutPickChangeOptionDto } from "../../types/api";
 import { errorPulse, successPulse } from "../../utils/haptics";
 import { formatDateTime } from "../../utils/status";
@@ -445,19 +445,19 @@ export default function PulloutDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   content: { padding: spacing.lg, paddingBottom: 112 },
-  summaryCard: { backgroundColor: colors.primarySoft, borderColor: "#c7d2fe", borderWidth: 1, borderRadius: radius.xl, padding: spacing.lg, marginBottom: spacing.lg },
+  summaryCard: { backgroundColor: colors.primarySoft, borderColor: colors.primaryBorder, borderWidth: 1, borderRadius: radius.xl, padding: spacing.lg, marginBottom: spacing.lg },
   summaryTopRow: { flexDirection: "row", alignItems: "center" },
   summaryIcon: { width: 48, height: 48, borderRadius: radius.md, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", marginRight: spacing.md },
   summaryCopy: { flex: 1, minWidth: 0 },
-  eyebrow: { ...typography.label, color: colors.primary, letterSpacing: 0.6, marginBottom: 2 },
+  eyebrow: { ...typography.label, color: colors.primaryLink, letterSpacing: 0.6, marginBottom: 2 },
   reference: { ...typography.title, color: colors.textPrimary },
   subtitle: { ...typography.caption, color: colors.textSecondary, marginTop: 3 },
   progressHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: spacing.lg, marginBottom: spacing.sm },
   progressLabel: { ...typography.caption, color: colors.textSecondary },
   progressValue: { ...typography.caption, color: colors.primaryText, fontWeight: "800" },
-  progressTrack: { height: 7, backgroundColor: "#dbe2f3", borderRadius: radius.pill, overflow: "hidden" },
+  progressTrack: { height: 7, backgroundColor: colors.divider, borderRadius: radius.pill, overflow: "hidden" },
   progressFill: { height: "100%", backgroundColor: colors.primary, borderRadius: radius.pill },
   picklistBar: { backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border, padding: spacing.lg },
   picklistError: { backgroundColor: colors.dangerSoft, color: colors.dangerText, borderRadius: radius.md, padding: spacing.md, fontWeight: "700", marginBottom: spacing.md },
@@ -486,14 +486,14 @@ const styles = StyleSheet.create({
   pickLocation: { ...typography.caption, color: colors.primaryText, fontWeight: "700", marginLeft: spacing.xs },
   pickDetail: { ...typography.caption, color: colors.textSecondary, flex: 1 },
   pickCard: { marginBottom: spacing.md, padding: spacing.md, shadowOpacity: 0.035, borderColor: colors.borderStrong },
-  pickCardDone: { borderColor: "#bbf7d0", backgroundColor: "#fbfffc" },
+  pickCardDone: { borderColor: colors.successBorder, backgroundColor: colors.successTint },
   pickLocationBlock: { flexDirection: "row", alignItems: "center", flex: 1, minWidth: 0 },
   pickLocationIcon: { width: 36, height: 36, borderRadius: radius.md, alignItems: "center", justifyContent: "center", backgroundColor: colors.primarySoft, marginRight: spacing.sm },
   pickLocationIconDone: { backgroundColor: colors.successSoft },
   pickLocationCopy: { flex: 1, minWidth: 0 },
   pickLocationLabel: { fontSize: 9.5, lineHeight: 12, fontWeight: "800", letterSpacing: 0.8, color: colors.textMuted },
   pickLocationRow: { flexDirection: "row", alignItems: "center", flexShrink: 1 },
-  pickLocationLarge: { fontSize: 22, lineHeight: 26, fontWeight: "800", color: colors.primary, letterSpacing: -0.3 },
+  pickLocationLarge: { fontSize: 22, lineHeight: 26, fontWeight: "800", color: colors.primaryLink, letterSpacing: -0.3 },
   onVehicleText: { fontSize: 12, lineHeight: 16, fontWeight: "600", color: colors.warningText, backgroundColor: colors.warningSoft, borderRadius: radius.sm, paddingHorizontal: spacing.sm, paddingVertical: 4, marginTop: spacing.xs },
   pickLocationLargeDone: { color: colors.successText },
   virtualTag: { fontSize: 10, color: colors.infoText, fontWeight: "800", backgroundColor: colors.infoSoft, borderRadius: radius.pill, paddingHorizontal: 7, paddingVertical: 2, marginLeft: spacing.sm },
@@ -515,7 +515,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: colors.primarySoft,
   },
-  pickActionText: { color: colors.primary, fontSize: 12.5, fontWeight: "700", marginLeft: spacing.xs },
+  pickActionText: { color: colors.primaryLink, fontSize: 12.5, fontWeight: "700", marginLeft: spacing.xs },
   pickCardFooter: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderTopWidth: 1, borderTopColor: colors.border, marginTop: spacing.md, paddingTop: spacing.sm },
   pickCardHint: { ...typography.caption, color: colors.textMuted },
   changeLocationButton: {
@@ -528,7 +528,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: colors.primarySoft,
   },
-  changeLocationText: { color: colors.primary, fontSize: 12, fontWeight: "800", marginLeft: 4 },
+  changeLocationText: { color: colors.primaryLink, fontSize: 12, fontWeight: "800", marginLeft: 4 },
   pickedRow: { flexDirection: "row", alignItems: "center", marginTop: spacing.sm },
   pickedText: { color: colors.successText, fontWeight: "700", marginLeft: spacing.xs },
   statusBadge: { flexShrink: 0, alignSelf: "flex-start", borderRadius: radius.md, paddingHorizontal: 10, paddingVertical: 6 },
@@ -543,4 +543,4 @@ const styles = StyleSheet.create({
   actionLabel: { ...typography.bodyStrong, color: colors.textPrimary },
   actionHint: { ...typography.caption, color: colors.textSecondary, marginTop: 1 },
   confirmAction: { minWidth: 190 },
-});
+}));

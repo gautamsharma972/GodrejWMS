@@ -28,6 +28,6 @@ public sealed class GetOrganizationSettingsHandler(IApplicationDbContext db, IUs
         var activeUserCount = (await users.ListUsersAsync(cancellationToken)).Count(u => u.IsActive);
         var warehouseCount = await db.Warehouses.CountAsync(cancellationToken);
 
-        return new OrganizationSettingsDto(settings.MaxUsers, settings.MaxWarehouses, activeUserCount, warehouseCount);
+        return new OrganizationSettingsDto(settings.MaxUsers, settings.MaxWarehouses, activeUserCount, warehouseCount, settings.ProductivityAnalysisEnabled);
     }
 }

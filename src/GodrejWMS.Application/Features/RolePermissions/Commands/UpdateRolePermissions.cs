@@ -40,8 +40,16 @@ public sealed class UpdateRolePermissionsHandler(IApplicationDbContext db, Permi
         var byKey = await db.RolePermissions
             .ToDictionaryAsync(p => (p.RoleName, p.PermissionKey), cancellationToken);
 
+        var productivityEnabled = await db.OrganizationSettings.AsNoTracking().IsEnabledAsync(PermissionKeys.Reports.Productivity, cancellationToken);
+
         foreach (var assignment in request.Assignments)
         {
+            // A switched-off feature cannot be granted; its stored grants stay as they are.
+            if (OrganizationFeatureGate.IsGated(assignment.PermissionKey) && !productivityEnabled)
+            {
+                continue;
+            }
+
             // Superadmin and Platform Admin are always fully granted - see class remarks.
             if (assignment.RoleName is "Superadmin" or KnownRoles.PlatformAdmin)
             {

@@ -1,6 +1,6 @@
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useState, useRef } from "react";
-import { FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { FlatList, RefreshControl, Text, View } from "react-native";
 import { getPickerPulloutQueue, getPulloutQueue } from "../api/endpoints";
 import { useAuth } from "../auth/AuthContext";
 import { IdTiles } from "../components/IdTiles";
@@ -12,7 +12,7 @@ import { SkeletonList } from "../components/ui/Skeleton";
 import { Screen } from "../components/ui/Screen";
 import { SearchField } from "../components/ui/SearchField";
 import { StatusBadge } from "../components/ui/StatusBadge";
-import { colors, spacing, typography } from "../theme";
+import { colors, spacing, typography, themed } from "../theme";
 import type { PulloutHistoryDto } from "../types/api";
 import { allocationStatusLabel, allocationStatusTone, formatDateTime } from "../utils/status";
 
@@ -148,11 +148,11 @@ export default function PulloutQueueScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   searchRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, marginBottom: spacing.md },
   searchField: { flex: 1, marginBottom: 0 },
   card: { marginBottom: spacing.md },
   cardHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   reference: { ...typography.subtitle, color: colors.textPrimary },
   meta: { ...typography.caption, color: colors.textSecondary, marginTop: spacing.xs },
-});
+}));
