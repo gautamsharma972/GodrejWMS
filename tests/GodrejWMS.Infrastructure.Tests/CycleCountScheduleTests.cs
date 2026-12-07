@@ -93,7 +93,7 @@ public class CycleCountScheduleTests
     public async Task Schedule_WarnsAboutOrdersInFlight_AndNeedsAcknowledgement()
     {
         using var db = await SeedAsync();
-        db.PulloutTransactions.Add(new PulloutTransaction { WarehouseId = 1, ReferenceNumber = "PICK-1", IsConfirmed = true, ConfirmedAt = null });
+        db.PulloutTransactions.Add(PulloutWithPick("PICK-1", pickedAt: null));
         await db.SaveChangesAsync();
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => ScheduleAsync(db, ["A"], ack: false));
@@ -101,6 +101,29 @@ public class CycleCountScheduleTests
         Assert.Empty(db.CycleCountBatches);
         Assert.NotNull(await ScheduleAsync(db, ["A"], ack: true));
     }
+
+    [Fact]
+    public async Task Schedule_DoesNotWarnAboutPulloutsThatCannotMoveStock()
+    {
+        using var db = await SeedAsync();
+        // Nothing could be allocated: no pick at all, so it can never be worked or closed.
+        db.PulloutTransactions.Add(new PulloutTransaction { WarehouseId = 1, ReferenceNumber = "NOPICK", IsConfirmed = true, ConfirmedAt = null });
+        // Every pick is already confirmed; only "Loading Completed" is outstanding.
+        db.PulloutTransactions.Add(PulloutWithPick("ALLPICKED", pickedAt: new DateTimeOffset(2026, 11, 2, 0, 0, 0, TimeSpan.Zero)));
+        await db.SaveChangesAsync();
+
+        var warnings = await new GetCycleCountScheduleWarningsHandler(db, new AllWarehouses())
+            .Handle(new GetCycleCountScheduleWarningsQuery(1), default);
+
+        Assert.Equal(0, warnings.OpenPullouts);
+        Assert.NotNull(await ScheduleAsync(db, ["A"], ack: false));
+    }
+
+    private static PulloutTransaction PulloutWithPick(string reference, DateTimeOffset? pickedAt) => new()
+    {
+        WarehouseId = 1, ReferenceNumber = reference, IsConfirmed = true, ConfirmedAt = null,
+        Lines = { new PulloutTransactionLine { MaterialId = 1, Picks = { new PulloutPick { PalletPositionId = 1, MfgMonth = 202610, QuantityBoxes = 1, PickedAt = pickedAt } } } }
+    };
 
     [Fact]
     public async Task OpenBatch_BlocksNewInwardAndPullout_ForItsWarehouseOnly_AndLiftsOnDropOrClose()
