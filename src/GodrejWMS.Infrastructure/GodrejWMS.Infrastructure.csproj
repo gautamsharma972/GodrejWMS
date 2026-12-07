@@ -11,6 +11,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Anthropic" Version="13.16.0" />
     <PackageReference Include="ClosedXML" Version="0.105.1" />
     <PackageReference Include="MediatR" Version="12.5.0" />
     <!-- Direct reference pins MySqlConnector above the 2.4.0 that Pomelo pulls in (GHSA-473q-m89c-ghf8, fixed in 2.6.1). -->

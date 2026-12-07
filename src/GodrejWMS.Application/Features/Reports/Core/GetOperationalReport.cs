@@ -77,7 +77,13 @@ public sealed class GetOperationalReportHandler(
     private IQueryable<ReportRow> Apply(IQueryable<ReportRow> q, ReportFilter f)
     {
         if (f.WarehouseId.HasValue) q = q.Where(r => r.WarehouseId == f.WarehouseId);
-        if (!string.IsNullOrWhiteSpace(f.Search)) q = q.Where(r => r.Description.Contains(f.Search) || r.Reference.Contains(f.Search) || r.Location.Contains(f.Search) || r.Sku.ToString()!.Contains(f.Search));
+        // Every word must match something (description, reference, location or SKU), in any order: "HIT CIK 125 ml" finds "HIT CIK 125ML M215",
+        // and one-word searches behave exactly as before.
+        foreach (var word in (f.Search ?? "").Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(8))
+        {
+            var w = word;
+            q = q.Where(r => r.Description.Contains(w) || r.Reference.Contains(w) || r.Location.Contains(w) || r.Sku.ToString()!.Contains(w));
+        }
         if (!string.IsNullOrWhiteSpace(f.Location)) q = q.Where(r => r.Location == f.Location || r.Source == f.Location || r.Destination == f.Location);
         if (!string.IsNullOrWhiteSpace(f.Zone)) q = q.Where(r => r.Zone == f.Zone);
         if (!string.IsNullOrWhiteSpace(f.Rack)) q = q.Where(r => r.Rack == f.Rack);

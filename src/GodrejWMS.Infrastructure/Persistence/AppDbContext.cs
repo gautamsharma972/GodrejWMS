@@ -117,6 +117,10 @@ public class AppDbContext(
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
 
     public DbSet<OrganizationSettings> OrganizationSettings => Set<OrganizationSettings>();
+    public DbSet<AiUsageLog> AiUsageLogs => Set<AiUsageLog>();
+    public DbSet<AiActionLog> AiActionLogs => Set<AiActionLog>();
+    public DbSet<AiScheduledReport> AiScheduledReports => Set<AiScheduledReport>();
+    public DbSet<AiScheduledRun> AiScheduledRuns => Set<AiScheduledRun>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

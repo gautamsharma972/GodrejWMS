@@ -1,0 +1,132 @@
+@page "/scheduled-reports"
+@attribute [Authorize(Policy = "Permission:" + GodrejWMS.Application.Common.Permissions.PermissionKeys.Ai.Chat)]
+@using GodrejWMS.Application.Features.Reports.Scheduled
+@inject IMediator Mediator
+@inject ILogger<ScheduledReports> Logger
+
+<PageTitle>Scheduled reports - Godrej WMS</PageTitle>
+
+<div class="page-shell">
+    <div class="page-header">
+        <div>
+            <h1>Scheduled reports</h1>
+            <p class="page-kicker">Reports Nexa runs for you on a schedule, with your own permissions. To add one, ask Nexa: "send me pending pullouts every weekday at 8".</p>
+        </div>
+        <a class="btn btn-outline-secondary" href="assistant"><i class="bi bi-stars"></i> Ask Nexa</a>
+    </div>
+
+    @if (_error is not null) { <div class="alert alert-warning">@_error</div> }
+
+    @if (_reports is null)
+    {
+        <div class="loading-panel"><div class="spinner-border spinner-border-sm"></div> Loading...</div>
+    }
+    else if (_reports.Count == 0)
+    {
+        <div class="empty-state">You have no scheduled reports yet.</div>
+    }
+    else
+    {
+        <div class="panel mb-3"><div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead><tr><th>Name</th><th>Report</th><th>When</th><th>Next run</th><th>Last run</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var r in _reports)
+                    {
+                        <tr class="@(r.Id == _selectedId ? "table-active" : "")">
+                            <td><strong>@r.Title</strong>@if (!string.IsNullOrEmpty(r.Search)) { <div class="text-muted small">search: @r.Search</div> }@if (r.RangeDays is { } d) { <div class="text-muted small">last @d day(s)</div> }</td>
+                            <td>@r.Target</td>
+                            <td>@r.Days at @r.Time @if (!r.IsActive) { <span class="badge text-bg-secondary ms-1">paused</span> }</td>
+                            <td>@(r.IsActive ? r.NextRunAt.ToLocalTime().ToString("ddd dd MMM, hh:mm tt") : "-")</td>
+                            <td>@(r.LastRunAt?.ToLocalTime().ToString("dd MMM, hh:mm tt") ?? "-")</td>
+                            <td class="text-end text-nowrap">
+                                <button class="btn btn-sm btn-outline-primary" @onclick="() => SelectAsync(r.Id)">Results</button>
+                                <button class="btn btn-sm btn-outline-secondary" @onclick="() => ToggleAsync(r)">@(r.IsActive ? "Pause" : "Resume")</button>
+                                <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteAsync(r)">Delete</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div></div>
+
+        @if (_runs is not null)
+        {
+            <div class="panel mb-3"><div class="panel-body">
+                <h2 class="panel-title">Recent runs</h2>
+                @if (_runs.Count == 0) { <div class="text-muted">It has not run yet.</div> }
+                else
+                {
+                    <div class="d-flex flex-wrap gap-2">
+                        @foreach (var run in _runs)
+                        {
+                            <button class="btn btn-sm @(run.Id == _runId ? "btn-primary" : "btn-outline-secondary")" @onclick="() => OpenRunAsync(run.Id)">
+                                @run.RanAt.ToLocalTime().ToString("dd MMM, hh:mm tt") · @(run.Success ? $"{run.TotalRows:N0} rows" : "failed")
+                            </button>
+                        }
+                    </div>
+                }
+            </div></div>
+        }
+
+        @if (_result is not null)
+        {
+            <div class="panel"><div class="panel-body">
+                <h2 class="panel-title">@_result.Title - @_result.RanAt.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")</h2>
+                @if (!_result.Success) { <div class="alert alert-warning">@_result.Error</div> }
+                else if (_result.Rows.Count == 0) { <div class="text-muted">No rows.</div> }
+                else
+                {
+                    <div class="table-responsive" style="max-height:28rem"><table class="table table-sm table-hover">
+                        <thead><tr>@foreach (var c in _result.Columns) { <th>@c</th> }</tr></thead>
+                        <tbody>@foreach (var row in _result.Rows) { <tr>@foreach (var cell in row) { <td>@cell</td> }</tr> }</tbody>
+                    </table></div>
+                    <div class="text-muted small mt-2">Showing @_result.Rows.Count of @_result.TotalRows row(s).</div>
+                }
+            </div></div>
+        }
+    }
+</div>
+
+@code {
+    private IReadOnlyList<ScheduledReportDto>? _reports;
+    private IReadOnlyList<ScheduledRunDto>? _runs;
+    private ScheduledRunResultDto? _result;
+    private int _selectedId;
+    private long _runId;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try { _reports = await Mediator.Send(new GetMyScheduledReportsQuery()); }
+        catch (Exception ex) { Logger.LogWarning(ex, "Could not load scheduled reports"); _error = ex.Message; }
+    }
+
+    private async Task SelectAsync(int id)
+    {
+        _selectedId = id; _result = null; _runId = 0;
+        _runs = await Mediator.Send(new GetScheduledRunsQuery(id, 10));
+        if (_runs.Count > 0) await OpenRunAsync(_runs[0].Id);
+    }
+
+    private async Task OpenRunAsync(long id)
+    {
+        _runId = id;
+        _result = await Mediator.Send(new GetScheduledRunQuery(id));
+    }
+
+    private async Task ToggleAsync(ScheduledReportDto r)
+    {
+        await Mediator.Send(new SetScheduledReportActiveCommand(r.Id, !r.IsActive));
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(ScheduledReportDto r)
+    {
+        await Mediator.Send(new DeleteScheduledReportCommand(r.Id));
+        if (_selectedId == r.Id) { _selectedId = 0; _runs = null; _result = null; }
+        await LoadAsync();
+    }
+}

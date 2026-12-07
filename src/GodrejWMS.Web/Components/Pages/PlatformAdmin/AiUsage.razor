@@ -1,0 +1,193 @@
+@page "/platform-admin/ai-usage"
+@* Platform Admin ONLY: the page is role-locked here, every query/command it uses is role-locked in the application layer, and there is no API endpoint for any of it. *@
+@attribute [Authorize(Roles = "Platform Admin")]
+@using GodrejWMS.Application.Features.PlatformAdmin.AiUsage
+@inject IMediator Mediator
+@inject ILogger<AiUsage> Logger
+
+<PageTitle>Ask Nexa Usage - Platform Admin</PageTitle>
+
+<div class="page-shell">
+    <div class="page-header">
+        <div>
+            <div class="eyebrow">Vendor Console</div>
+            <h1>Ask Nexa - Usage &amp; Cost</h1>
+            <p class="page-kicker">Estimated from token counts and the configured price list. Not visible to the client.</p>
+        </div>
+        <div class="d-flex gap-2 align-items-center">
+            <select class="form-select" @bind="_range" @bind:after="LoadAsync">
+                <option value="month">This month</option>
+                <option value="last30">Last 30 days</option>
+                <option value="last7">Last 7 days</option>
+            </select>
+        </div>
+    </div>
+
+    @if (_error is not null) { <div class="alert alert-danger">@_error</div> }
+
+    @if (_data is null)
+    {
+        <div class="loading-panel"><div class="spinner-border spinner-border-sm"></div> Loading...</div>
+    }
+    else
+    {
+        @if (_data.Budget.Exhausted)
+        {
+            <div class="alert alert-danger"><i class="bi bi-exclamation-octagon"></i> The monthly budget is used up (@Usd(_data.Budget.MonthToDateCostUsd) of @Usd(_data.Budget.MonthlyBudgetUsd)). Ask Nexa is paused for the organization until next month or until you raise the budget.</div>
+        }
+        else if (_data.Budget.AlertReached)
+        {
+            <div class="alert alert-warning"><i class="bi bi-exclamation-triangle"></i> @_data.Budget.PercentUsed% of the monthly budget is used (@Usd(_data.Budget.MonthToDateCostUsd) of @Usd(_data.Budget.MonthlyBudgetUsd)).</div>
+        }
+
+        <div class="row row-cols-2 row-cols-md-5 g-3 mb-3 metric-grid">
+            <div class="col"><div class="card metric-card h-100"><div class="card-body"><h6 class="card-subtitle">Estimated cost</h6><p class="card-text metric-value">@Usd(_data.CostUsd)</p></div></div></div>
+            <div class="col"><div class="card metric-card h-100"><div class="card-body"><h6 class="card-subtitle">Messages</h6><p class="card-text metric-value">@_data.Messages.ToString("N0")</p></div></div></div>
+            <div class="col"><div class="card metric-card h-100"><div class="card-body"><h6 class="card-subtitle">Cost per message</h6><p class="card-text metric-value">@Usd(_data.AverageCostPerMessageUsd, 4)</p></div></div></div>
+            <div class="col"><div class="card metric-card h-100"><div class="card-body"><h6 class="card-subtitle">Tokens (in / out)</h6><p class="card-text metric-value">@Compact(_data.InputTokens) / @Compact(_data.OutputTokens)</p></div></div></div>
+            <div class="col"><div class="card metric-card h-100"><div class="card-body"><h6 class="card-subtitle">Failed requests</h6><p class="card-text metric-value">@_data.Failed</p></div></div></div>
+        </div>
+
+        <div class="panel mb-3">
+            <div class="panel-body">
+                <h2 class="panel-title">Monthly budget</h2>
+                <p class="text-muted mb-2">Month to date: <strong>@Usd(_data.Budget.MonthToDateCostUsd)</strong>
+                    @if (_data.Budget.MonthlyBudgetUsd is not null) { <span> of @Usd(_data.Budget.MonthlyBudgetUsd) (@(_data.Budget.PercentUsed ?? 0)%)</span> } else { <span> - no cap set</span> }
+                </p>
+                @if (_data.Budget.PercentUsed is not null)
+                {
+                    <div class="progress mb-3" style="height:.7rem"><div class="progress-bar @(_data.Budget.Exhausted ? "bg-danger" : _data.Budget.AlertReached ? "bg-warning" : "")" style="width:@(Math.Min(100, _data.Budget.PercentUsed.Value))%"></div></div>
+                }
+                <div class="row g-2 align-items-end" style="max-width:36rem">
+                    <div class="col-6"><label class="form-label">Monthly cap (US$, blank = none)</label><input class="form-control" type="number" min="0" step="1" @bind="_budgetInput" /></div>
+                    <div class="col-4"><label class="form-label">Warn at (%)</label><input class="form-control" type="number" min="1" max="100" @bind="_alertInput" /></div>
+                    <div class="col-2"><button class="btn btn-primary w-100" @onclick="SaveBudgetAsync" disabled="@_saving">Save</button></div>
+                </div>
+                @if (_saved) { <div class="text-success mt-2">Saved.</div> }
+                <div class="form-text mt-2">When the cap is reached, Ask Nexa pauses for everyone in the organization until the next month or until you raise it.</div>
+            </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+            <div class="col-lg-7">
+                <div class="panel h-100"><div class="panel-body">
+                    <h2 class="panel-title">By day</h2>
+                    @if (_data.Days.Count == 0) { <div class="text-muted">No usage in this period.</div> }
+                    else
+                    {
+                        var maxCost = _data.Days.Max(d => d.CostUsd);
+                        @foreach (var d in _data.Days)
+                        {
+                            <div class="nexa-bar-row">
+                                <span class="nexa-bar-label">@d.Date.ToString("dd MMM")</span>
+                                <span class="nexa-bar-track"><span class="nexa-bar-fill" style="width:@(maxCost > 0 ? Math.Round(d.CostUsd / maxCost * 100) : 0)%"></span></span>
+                                <span class="nexa-bar-value">@Usd(d.CostUsd) <small class="text-muted">· @d.Messages msg</small></span>
+                            </div>
+                        }
+                    }
+                </div></div>
+            </div>
+            <div class="col-lg-5">
+                <div class="panel h-100"><div class="panel-body">
+                    <h2 class="panel-title">By model</h2>
+                    <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+                        <thead><tr><th>Feature</th><th>Model</th><th class="text-end">Calls</th><th class="text-end">Cost</th></tr></thead>
+                        <tbody>
+                            @foreach (var m in _data.Models) { <tr><td>@m.Feature</td><td>@m.Model</td><td class="text-end">@m.Calls</td><td class="text-end">@Usd(m.CostUsd)</td></tr> }
+                        </tbody>
+                    </table></div>
+                </div></div>
+            </div>
+        </div>
+
+        <div class="panel mb-3"><div class="panel-body">
+            <h2 class="panel-title">By user</h2>
+            <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+                <thead><tr><th>User</th><th class="text-end">Messages</th><th class="text-end">Cost</th><th>Last used</th></tr></thead>
+                <tbody>
+                    @foreach (var u in _data.Users) { <tr><td>@u.UserName</td><td class="text-end">@u.Messages</td><td class="text-end">@Usd(u.CostUsd)</td><td>@u.LastUsed.ToLocalTime().ToString("dd MMM, hh:mm tt")</td></tr> }
+                </tbody>
+            </table></div>
+        </div></div>
+
+        <div class="panel"><div class="panel-body">
+            <h2 class="panel-title">What Nexa prepared and confirmed (latest 100)</h2>
+            @if (_actions.Count == 0) { <div class="text-muted">Nothing yet.</div> }
+            else
+            {
+                <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+                    <thead><tr><th>When</th><th>User</th><th>Kind</th><th>Action</th><th>Result</th><th>Details</th></tr></thead>
+                    <tbody>
+                        @foreach (var a in _actions)
+                        {
+                            <tr>
+                                <td class="text-nowrap">@a.OccurredAt.ToLocalTime().ToString("dd MMM, hh:mm tt")</td>
+                                <td>@a.UserName</td>
+                                <td><span class="badge text-bg-secondary">@a.Kind</span></td>
+                                <td>@a.Action</td>
+                                <td><span class="badge @(a.Outcome == "ok" ? "text-bg-success" : a.Outcome == "failed" ? "text-bg-danger" : "text-bg-warning")">@a.Outcome</span></td>
+                                <td class="nexa-details">@(a.Error ?? a.Summary)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table></div>
+            }
+        </div></div>
+    }
+</div>
+
+<style>
+    .nexa-bar-row { display:grid; grid-template-columns:4.5rem 1fr 10rem; gap:.6rem; align-items:center; margin:.3rem 0; font-size:.9rem; }
+    .nexa-bar-track { background:#e2e8f0; border-radius:6px; height:.8rem; overflow:hidden; display:block; }
+    .nexa-bar-fill { display:block; height:100%; background:linear-gradient(90deg,#4285f4,#9b72cb); border-radius:6px; }
+    .nexa-bar-value { text-align:right; white-space:nowrap; }
+    .nexa-details { max-width:34rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.85rem; color:#475569; }
+</style>
+
+@code {
+    private AiUsageDashboardDto? _data;
+    private IReadOnlyList<AiActionLogDto> _actions = [];
+    private string _range = "month";
+    private string? _error;
+    private decimal? _budgetInput;
+    private int _alertInput = 80;
+    private bool _saving;
+    private bool _saved;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _error = null;
+        try
+        {
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            DateOnly? from = _range switch { "last30" => today.AddDays(-29), "last7" => today.AddDays(-6), _ => null };
+            _data = await Mediator.Send(new GetAiUsageDashboardQuery(from, today));
+            _actions = await Mediator.Send(new GetAiActionLogQuery(100));
+            _budgetInput = _data.Budget.MonthlyBudgetUsd;
+            _alertInput = _data.Budget.AlertPercent;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Failed to load AI usage");
+            _error = ex.Message;
+        }
+    }
+
+    private async Task SaveBudgetAsync()
+    {
+        _saving = true; _saved = false; _error = null;
+        try
+        {
+            await Mediator.Send(new UpdateAiBudgetCommand(_budgetInput, _alertInput));
+            _saved = true;
+            await LoadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _saving = false; }
+    }
+
+    private static string Usd(decimal? v, int digits = 2) => v is null ? "-" : "$" + v.Value.ToString("N" + digits, System.Globalization.CultureInfo.InvariantCulture);
+    private static string Compact(long v) => v >= 1_000_000 ? (v / 1_000_000d).ToString("0.##") + "M" : v >= 1_000 ? (v / 1_000d).ToString("0.#") + "K" : v.ToString();
+}

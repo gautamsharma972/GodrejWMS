@@ -19,7 +19,7 @@ public sealed class GetOrganizationSettingsValidator : AbstractValidator<GetOrga
     }
 }
 
-public sealed class GetOrganizationSettingsHandler(IApplicationDbContext db, IUserManagementService users)
+public sealed class GetOrganizationSettingsHandler(IApplicationDbContext db, IUserManagementService users, IRoleManagementService roles)
     : IRequestHandler<GetOrganizationSettingsQuery, OrganizationSettingsDto>
 {
     public async Task<OrganizationSettingsDto> Handle(GetOrganizationSettingsQuery request, CancellationToken cancellationToken)
@@ -28,6 +28,8 @@ public sealed class GetOrganizationSettingsHandler(IApplicationDbContext db, IUs
         var activeUserCount = (await users.ListUsersAsync(cancellationToken)).Count(u => u.IsActive);
         var warehouseCount = await db.Warehouses.CountAsync(cancellationToken);
 
-        return new OrganizationSettingsDto(settings.MaxUsers, settings.MaxWarehouses, activeUserCount, warehouseCount, settings.ProductivityAnalysisEnabled);
+        return new OrganizationSettingsDto(settings.MaxUsers, settings.MaxWarehouses, activeUserCount, warehouseCount, settings.ProductivityAnalysisEnabled,
+            settings.AiChatEnabled, settings.AiImportsEnabled, Features.Reports.Chat.AiOperations.Parse(settings.AiDisabledOperations),
+            Features.Reports.Chat.AiRoleLimits.Parse(settings.AiRoleHourlyLimits), await roles.GetAllRoleNamesAsync(cancellationToken));
     }
 }

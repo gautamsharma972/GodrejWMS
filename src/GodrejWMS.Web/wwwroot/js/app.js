@@ -289,6 +289,63 @@ window.godrejWms = {
         }
     },
 
+    // Grows a textarea with its text, up to a maximum height, then scrolls inside it.
+    autosize: function (el, maxPx) {
+        if (!el) return;
+        const max = maxPx || parseInt(getComputedStyle(el).maxHeight, 10) || 160;
+        el.style.height = "auto";
+        el.style.height = Math.min(el.scrollHeight, max) + "px";
+        el.style.overflowY = el.scrollHeight > max ? "auto" : "hidden";
+    },
+
+    // The chat is kept in this browser tab only (sessionStorage): a refresh keeps it, closing the tab or signing in as someone else does not.
+    chatLoad: function (key) {
+        try { return window.sessionStorage.getItem(key); } catch (e) { return null; }
+    },
+    chatSave: function (key, json) {
+        try { window.sessionStorage.setItem(key, json); } catch (e) { /* storage full or blocked: the chat just isn't kept */ }
+    },
+    chatForget: function (key) {
+        try { window.sessionStorage.removeItem(key); } catch (e) { }
+    },
+
+    // Cells copied out of Excel (tab-separated rows) pasted into the chat box become an attachment instead of a wall of text.
+    attachPaste: function (el, ref) {
+        if (!el || el.__paste) return;
+        el.__paste = true;
+        el.addEventListener("paste", (e) => {
+            const t = (e.clipboardData && e.clipboardData.getData("text/plain")) || "";
+            if (t.indexOf("\t") >= 0 && /\r?\n/.test(t.trim())) {
+                e.preventDefault();
+                ref.invokeMethodAsync("OnGridPasted", t);
+            }
+        });
+    },
+
+    attachAutosize: function (el) {
+        if (!el || el.__autosize) return;
+        el.__autosize = true;
+        const grow = () => window.godrejWms.autosize(el);
+        el.addEventListener("input", grow);
+        grow();
+    },
+
+    // After a new message: a long reply is shown from its first line, anything else scrolls to the bottom.
+    scrollThread: function (el) {
+        if (!el) return;
+        const rows = el.querySelectorAll(".chat-row");
+        const last = rows[rows.length - 1];
+        if (last && last.classList.contains("chat-row-bot") && !last.querySelector(".chat-typing") && last.offsetHeight > el.clientHeight * 0.8) {
+            el.scrollTop = last.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 8;
+        } else {
+            el.scrollTop = el.scrollHeight;
+        }
+    },
+
+    scrollToBottom: function (el) {
+        if (el) el.scrollTop = el.scrollHeight;
+    },
+
     registerOutsideClick: function (selector, dotNetObject, methodName) {
         const id = `outside-click-${++outsideClickSequence}`;
         outsideClickHandlers.set(id, { selector, dotNetObject, methodName });
@@ -514,4 +571,69 @@ new MutationObserver(scheduleTooltipRescan)
         setTimeout(() => armed.delete(form), 4000);
     }, true);
     window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
+})();
+
+// The Ask Nexa chat window can be dragged by its title bar (mouse or touch). The spot is remembered; double-click the bar to put it back.
+(function () {
+    const KEY = 'nexa.panel.pos';
+    const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; } };
+    const write = (v) => { try { v ? localStorage.setItem(KEY, JSON.stringify(v)) : localStorage.removeItem(KEY); } catch { /* storage blocked: the spot just isn't remembered */ } };
+
+    const clamp = (panel, left, top) => {
+        const maxL = Math.max(0, window.innerWidth - panel.offsetWidth);
+        const maxT = Math.max(0, window.innerHeight - 48);
+        return { left: Math.min(Math.max(0, left), maxL), top: Math.min(Math.max(0, top), maxT) };
+    };
+
+    const place = (panel, pos) => {
+        const p = clamp(panel, pos.left, pos.top);
+        panel.style.left = p.left + 'px';
+        panel.style.top = p.top + 'px';
+        panel.style.right = 'auto';
+        panel.style.bottom = 'auto';
+        return p;
+    };
+
+    const reset = (panel) => { panel.style.left = panel.style.top = panel.style.right = panel.style.bottom = ''; write(null); };
+
+    // The panel is created each time the chat opens: put it back where the user left it.
+    new MutationObserver(() => {
+        const panel = document.querySelector('.ai-fab-panel');
+        if (panel && !panel.dataset.dragReady) {
+            panel.dataset.dragReady = '1';
+            const saved = read();
+            if (saved) place(panel, saved);
+        }
+    }).observe(document.body, { childList: true, subtree: true });
+
+    let drag = null;
+    document.addEventListener('pointerdown', (e) => {
+        const head = e.target.closest && e.target.closest('.ai-fab-head');
+        if (!head || e.target.closest('a, button') || (e.pointerType === 'mouse' && e.button !== 0)) return;
+        const panel = head.closest('.ai-fab-panel');
+        if (!panel) return;
+        const r = panel.getBoundingClientRect();
+        drag = { panel, head, dx: e.clientX - r.left, dy: e.clientY - r.top, id: e.pointerId };
+        head.setPointerCapture(e.pointerId);
+        e.preventDefault();
+    });
+    document.addEventListener('pointermove', (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        drag.last = place(drag.panel, { left: e.clientX - drag.dx, top: e.clientY - drag.dy });
+    });
+    const end = (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        if (drag.last) write(drag.last);
+        drag = null;
+    };
+    document.addEventListener('pointerup', end);
+    document.addEventListener('pointercancel', end);
+    document.addEventListener('dblclick', (e) => {
+        const head = e.target.closest && e.target.closest('.ai-fab-head');
+        if (head && !e.target.closest('a, button')) reset(head.closest('.ai-fab-panel'));
+    });
+    window.addEventListener('resize', () => {
+        const panel = document.querySelector('.ai-fab-panel');
+        if (panel && panel.style.left) place(panel, { left: parseFloat(panel.style.left), top: parseFloat(panel.style.top) });
+    });
 })();

@@ -1,0 +1,470 @@
+@implements IDisposable
+@using System.Text.RegularExpressions
+@using GodrejWMS.Application.Common.Exceptions
+@using GodrejWMS.Application.Common.Interfaces
+@using GodrejWMS.Application.Features.Reports.Chat
+@using GodrejWMS.Application.Common.Permissions
+@using GodrejWMS.Application.Features.Reports.Commands
+@using GodrejWMS.Application.Features.Reports.Queries
+@using GodrejWMS.Infrastructure.Services
+@using Microsoft.Extensions.Options
+@inject IMediator Mediator
+@inject IAiDownloadStore Downloads
+@inject IAiUploadStore Uploads
+@inject IPermissionService Permissions
+@inject AiChatSession Session
+@inject ICurrentUserService CurrentUser
+@inject IOptions<AiOptions> AiConfig
+@inject IJSRuntime JsRuntime
+@inject ILogger<AiChat> Logger
+
+<div class="panel chat-panel @(Compact ? "chat-compact" : "")">
+        <div class="chat-thread" aria-live="polite" @ref="_thread">
+            @if (Session.Turns.Count == 0)
+            {
+                <div class="chat-empty">
+                    <i class="bi bi-stars"></i>
+                    <h2>What would you like to know?</h2>
+                    <div class="chat-suggestions">
+                        @foreach (var s in Suggestions)
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => AskAsync(s)">@s</button>
+                        }
+                    </div>
+                </div>
+            }
+
+            @foreach (var turn in Session.Turns)
+            {
+                @if (turn.Role == "user")
+                {
+                    <div class="chat-row chat-row-user"><div class="chat-bubble chat-bubble-user">@RenderUser(turn.Text)</div></div>
+                }
+                else
+                {
+                    <div class="chat-row chat-row-bot">
+                        <div class="chat-avatar" aria-hidden="true"><i class="bi bi-stars"></i></div>
+                        <div class="chat-bubble chat-bubble-bot @(turn.IsError ? "chat-bubble-error" : "")">
+                            <div class="md">@Render(turn.Text)</div>
+                            @foreach (var a in turn.Attachments)
+                            {
+                                @if (a.Type == "table" && a.Rows is not null && a.Columns is not null)
+                                {
+                                    <div class="chat-attachment">
+                                        <div class="chat-attachment-title">@a.Title</div>
+                                        <div class="table-responsive chat-table">
+                                            <table class="table table-sm table-hover align-middle mb-0">
+                                                <thead><tr>@foreach (var c in a.Columns) { <th>@c</th> }</tr></thead>
+                                                <tbody>
+                                                    @foreach (var r in a.Rows) { <tr>@foreach (var cell in r) { <td>@cell</td> }</tr> }
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                        <div class="chat-attachment-note">Showing @a.Rows.Count of @a.TotalCount row(s)</div>
+                                    </div>
+                                }
+                                else if (a.Type == "bar" && a.Points is { Count: > 0 })
+                                {
+                                    var max = a.Points.Max(p => p.Value);
+                                    <div class="chat-attachment">
+                                        <div class="chat-attachment-title">@a.Title</div>
+                                        @foreach (var p in a.Points)
+                                        {
+                                            <div class="chat-bar-row">
+                                                <span class="chat-bar-label" title="@p.Label">@p.Label</span>
+                                                <span class="chat-bar-track"><span class="chat-bar-fill" style="width:@(max > 0 ? Math.Round(p.Value / max * 100) : 0)%"></span></span>
+                                                <span class="chat-bar-value">@p.Value.ToString("#,0.##")</span>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                                else if (a.Type == "pie" && a.Points is { Count: > 0 })
+                                {
+                                    <div class="chat-attachment">
+                                        <div class="chat-attachment-title">@a.Title</div>
+                                        <div class="chat-pie-wrap">
+                                            <div class="chat-pie" style="background:@PieGradient(a.Points)"></div>
+                                            <ul class="chat-legend">
+                                                @for (var i = 0; i < a.Points.Count; i++)
+                                                {
+                                                    <li><span class="chat-swatch" style="background:@Color(i)"></span>@a.Points[i].Label <strong>@a.Points[i].Value.ToString("#,0.##")</strong></li>
+                                                }
+                                            </ul>
+                                        </div>
+                                    </div>
+                                }
+                                else if (a.Type == "confirm" && a.Columns is not null && a.Rows is not null)
+                                {
+                                    var state = a.ActionId is not null && Session.ActionState.TryGetValue(a.ActionId, out var st) ? st : "open";
+                                    <div class="chat-attachment chat-confirm">
+                                        <div class="chat-attachment-title"><i class="bi bi-shield-check"></i> @a.Title</div>
+                                        <div class="chat-attachment-note mb-1">Preview only - nothing has been saved yet. @(a.TotalCount > 0 ? $"{a.TotalCount} problem(s) found - review them before confirming." : "No problems found.")</div>
+                                        <ul class="chat-confirm-lines">
+                                            @foreach (var row in a.Rows) { <li>@row[0]</li> }
+                                        </ul>
+                                        @if (a.ActionId is not null && a.CanConfirm)
+                                        {
+                                            @if (state == "open")
+                                            {
+                                                <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="() => ConfirmAsync(a.ActionId, a.Title)"><i class="bi bi-check2"></i> @(a.TotalCount > 0 ? "Confirm anyway" : "Confirm and save")</button>
+                                                <button type="button" class="btn btn-outline-secondary btn-sm ms-1" disabled="@_busy" @onclick="() => CancelActionAsync(a.ActionId)">Cancel</button>
+                                            }
+                                            else if (state == "done") { <span class="badge text-bg-success">Saved</span> }
+                                            else { <span class="badge text-bg-secondary">Cancelled</span> }
+                                        }
+                                        else
+                                        {
+                                            <span class="badge text-bg-warning">Nothing can be saved from this file</span>
+                                        }
+                                    </div>
+                                }
+                                else if (a.Type == "download" && a.DownloadId is not null)
+                                {
+                                    <div class="chat-attachment">
+                                        <button type="button" class="btn btn-primary btn-sm" @onclick="() => DownloadAsync(a)">
+                                            <i class="bi bi-download"></i> @a.FileName
+                                        </button>
+                                        <span class="chat-attachment-note">@a.TotalCount row(s) - available for 15 minutes</span>
+                                    </div>
+                                }
+                            }
+                        </div>
+                    </div>
+                }
+            }
+
+            @if (!_busy && Session.Turns.Count > 0 && Session.Turns[^1] is { Role: "assistant", Suggestions: { Count: > 0 } next })
+            {
+                <div class="chat-next" aria-label="Suggested next questions">
+                    @foreach (var q in next)
+                    {
+                        <button type="button" class="chat-next-chip" @onclick="() => AskAsync(q)"><i class="bi bi-arrow-return-right"></i> @q</button>
+                    }
+                </div>
+            }
+
+            @if (_busy)
+            {
+                <div class="chat-row chat-row-bot"><div class="chat-avatar" aria-hidden="true"><i class="bi bi-stars"></i></div><div class="chat-bubble chat-bubble-bot"><span class="chat-typing"><i></i><i></i><i></i></span></div></div>
+            }
+        </div>
+
+        @if (_attached is not null)
+        {
+            <div class="chat-chip"><i class="bi bi-paperclip"></i> @_attached.Value.Name <button type="button" class="chat-chip-x" @onclick="() => _attached = null" aria-label="Remove file"><i class="bi bi-x"></i></button></div>
+        }
+        @if (_attachError is not null) { <div class="chat-chip chat-chip-error">@_attachError</div> }
+        <form class="chat-input" @onsubmit="SendAsync" @onsubmit:preventDefault>
+            <AntiforgeryToken />
+            @if (_canAttach)
+            {
+                <label class="btn btn-outline-secondary" for="@_fileInputId" title="Attach an Excel file to import"><i class="bi bi-paperclip"></i></label>
+                <InputFile id="@_fileInputId" class="visually-hidden" accept=".xlsx,.xlsm" OnChange="OnFilePicked" />
+            }
+            <textarea @ref="_input" class="form-control" rows="1" maxlength="2000" placeholder="Ask Nexa..."
+                      @bind="Session.Draft" @bind:event="oninput" @onkeydown="OnKeyDown" disabled="@_busy"></textarea>
+            <button type="submit" class="btn btn-primary" disabled="@(_busy || string.IsNullOrWhiteSpace(Session.Draft))"><i class="bi bi-send"></i> Send</button>
+        </form>
+        @if (!Compact)
+        {
+            <div class="chat-footnote">Nexa uses a hosted AI service and only sees what your role allows.</div>
+        }
+    </div>
+
+
+<style>
+    .chat-privacy { display:flex; gap:.6rem; align-items:center; margin:.75rem 0 1rem; padding:.6rem .85rem; border:1px solid #bfdbfe; border-radius:8px; background:#eff6ff; color:#1e3a8a; font-size:.9rem; max-width:58rem; }
+    .chat-panel { display:flex; flex-direction:column; min-height:60vh; }
+    .chat-thread { flex:1; padding:1rem; display:flex; flex-direction:column; gap:.75rem; overflow-y:auto; max-height:62vh; }
+    .chat-empty { text-align:center; padding:2rem 1rem; color:#475569; }
+    .chat-empty i { font-size:2rem; color:#4f46e5; }
+    .chat-suggestions { display:flex; flex-wrap:wrap; justify-content:center; gap:.5rem; margin-top:1rem; }
+    .chat-row { display:flex; } .chat-row-user { justify-content:flex-end; }
+    .chat-bubble { max-width:min(52rem,92%); padding:.7rem 1rem; border-radius:14px; line-height:1.55; font-size:.95rem; }
+    .chat-bubble-user { white-space:pre-wrap; }
+    .chat-bubble-user { background:#4f46e5; color:#fff; }
+    .chat-bubble-bot { background:#fff; color:#0f172a; border:1px solid #e2e8f0; box-shadow:0 1px 3px rgba(15,23,42,.05); border-top-left-radius:4px; }
+    .chat-row-bot { gap:.6rem; align-items:flex-start; }
+    .chat-avatar { flex:0 0 auto; width:1.9rem; height:1.9rem; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#fff; font-size:.95rem;
+                   background:linear-gradient(135deg,#4285f4,#9b72cb 55%,#d96570); box-shadow:0 2px 6px rgba(155,114,203,.35); margin-top:.1rem; }
+    .md > :first-child { margin-top:0; } .md > :last-child { margin-bottom:0; }
+    .md p { margin:0 0 .55rem; }
+    .md ul, .md ol { margin:.2rem 0 .65rem; padding-left:1.25rem; }
+    .md li { margin:.2rem 0; } .md li::marker { color:#7c6fe0; }
+    .md ul ul, .md ol ul, .md ul ol { margin:.15rem 0 .25rem; }
+    .md-h { font-weight:700; font-size:.98rem; margin:.7rem 0 .3rem; color:#1e1b4b; }
+    .md strong { font-weight:650; color:#111827; }
+    .md code { background:#eef2ff; color:#3730a3; padding:.05rem .35rem; border-radius:5px; font-size:.85em; }
+    .md-table { overflow:auto; margin:.35rem 0 .65rem; border:1px solid #e2e8f0; border-radius:8px; }
+    .md-table table { border-collapse:collapse; width:100%; font-size:.86rem; }
+    .md-table th { background:#f8fafc; text-align:left; font-weight:600; padding:.4rem .65rem; border-bottom:1px solid #e2e8f0; white-space:nowrap; }
+    .md-table td { padding:.38rem .65rem; border-bottom:1px solid #f1f5f9; }
+    .md-table tr:last-child td { border-bottom:0; }
+    .chat-typing { display:inline-flex; gap:.28rem; align-items:center; height:1.2rem; }
+    .chat-typing i { width:.42rem; height:.42rem; border-radius:50%; background:#9b72cb; opacity:.35; animation:chat-bounce 1.1s infinite ease-in-out; }
+    .chat-typing i:nth-child(2) { animation-delay:.15s; } .chat-typing i:nth-child(3) { animation-delay:.3s; }
+    @@keyframes chat-bounce { 0%,60%,100% { transform:translateY(0); opacity:.35; } 30% { transform:translateY(-4px); opacity:1; } }
+    .chat-bubble-error { background:#fffbeb; border-color:#fde68a; color:#92400e; }
+    .chat-attachment { margin-top:.75rem; white-space:normal; background:#fafbff; border:1px solid #e2e8f0; border-radius:8px; padding:.6rem; }
+    .chat-attachment-title { font-weight:600; margin-bottom:.4rem; }
+    .chat-attachment-note { color:#64748b; font-size:.8rem; margin-top:.35rem; }
+    .chat-table { max-height:20rem; }
+    .chat-bar-row { display:grid; grid-template-columns:minmax(6rem,12rem) 1fr auto; gap:.5rem; align-items:center; margin:.25rem 0; font-size:.88rem; }
+    .chat-bar-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .chat-bar-track { background:#e2e8f0; border-radius:6px; height:.8rem; overflow:hidden; display:block; }
+    .chat-bar-fill { display:block; height:100%; background:#4f46e5; border-radius:6px; }
+    .chat-pie-wrap { display:flex; gap:1rem; align-items:center; flex-wrap:wrap; }
+    .chat-pie { width:9rem; height:9rem; border-radius:50%; flex:0 0 auto; }
+    .chat-legend { list-style:none; margin:0; padding:0; font-size:.88rem; }
+    .chat-swatch { display:inline-block; width:.7rem; height:.7rem; border-radius:2px; margin-right:.4rem; }
+    .chat-input { display:flex; gap:.5rem; padding:.75rem; border-top:1px solid #e2e8f0; }
+    .chat-input { align-items:flex-end; }
+    .chat-input textarea { resize:none; overflow-y:hidden; min-height:2.5rem; max-height:10rem; line-height:1.4; }
+    .chat-compact .chat-input textarea { max-height:7rem; }
+    .chat-confirm { border-color:#c7d2fe; background:#f8f9ff; }
+    .chat-confirm-lines { margin:.3rem 0 .6rem; padding-left:1.1rem; font-size:.88rem; max-height:14rem; overflow:auto; }
+    .chat-chip { margin:.4rem .75rem 0; padding:.25rem .6rem; border-radius:999px; background:#eef2ff; color:#3730a3; font-size:.85rem; display:inline-flex; gap:.4rem; align-items:center; align-self:flex-start; }
+    .chat-chip-error { background:#fffbeb; color:#92400e; }
+    .chat-chip-x { background:none; border:0; padding:0; line-height:1; color:inherit; }
+    .chat-next { display:flex; flex-wrap:wrap; gap:.45rem; margin:-.1rem 0 .2rem 2.5rem; }
+    .chat-next-chip { border:1px solid #c7d2fe; background:#fff; color:#3730a3; border-radius:999px; padding:.32rem .8rem; font-size:.85rem; cursor:pointer; text-align:left; transition:background 120ms, border-color 120ms; }
+    .chat-next-chip:hover { background:#eef2ff; border-color:#818cf8; }
+    .chat-next-chip i { opacity:.6; margin-right:.15rem; }
+    .chat-compact .chat-next { margin-left:0; }
+    .chat-footnote { padding:0 .75rem .6rem; font-size:.75rem; color:#94a3b8; text-align:center; }
+    .chat-compact { min-height:0; height:100%; border:0; box-shadow:none; border-radius:0; }
+    .chat-compact .chat-thread { max-height:none; min-height:0; }
+    .chat-compact .chat-bubble { max-width:96%; font-size:.92rem; }
+    @@media (max-width: 640px) { .chat-bar-row { grid-template-columns:5rem 1fr auto; } }
+</style>
+
+@code {
+    [Parameter] public bool Compact { get; set; }
+    [Parameter] public string? InitialQuestion { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canAttach = await Permissions.HasPermissionAsync(PermissionKeys.Ai.Imports);
+        Session.Changed += OnRestored;
+    }
+
+    // The saved chat arrives a moment after the page loads: redraw and scroll to the latest message.
+    private void OnRestored() => InvokeAsync(() => { _scrollPending = true; StateHasChanged(); });
+
+    public void Dispose()
+    {
+        Session.Changed -= OnRestored;
+        _selfRef?.Dispose();
+    }
+
+    private DotNetObjectReference<AiChat>? _selfRef;
+
+    /// <summary>Rows copied from Excel and pasted into the box: kept as an attachment (like a file), so Nexa can preview them as an inward or outward upload.</summary>
+    [JSInvokable]
+    public async Task OnGridPasted(string text)
+    {
+        if (text.Length > AiUploadStore.MaxBytes / 2) { _attachError = "That paste is too large. Paste fewer rows or attach the Excel file instead."; await InvokeAsync(StateHasChanged); return; }
+        var rows = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length;
+        _attachError = null;
+        _attached = ($"Pasted data ({rows} rows).txt", System.Text.Encoding.UTF8.GetBytes(text));
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private Task SaveChatAsync() => Session.SaveAsync(JsRuntime, CurrentUser.UserId);
+
+    private async Task OnFilePicked(InputFileChangeEventArgs e)
+    {
+        _attachError = null;
+        try
+        {
+            await using var stream = e.File.OpenReadStream(AiUploadStore.MaxBytes);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            _attached = (e.File.Name, ms.ToArray());
+        }
+        catch (Exception)
+        {
+            _attached = null;
+            _attachError = "That file could not be read (Excel files up to 10 MB only).";
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Runs once the circuit is interactive (never during prerender), so a ?q= question is asked exactly once.
+        if (firstRender)
+        {
+            await JsRuntime.InvokeVoidAsync("godrejWms.attachAutosize", _input);
+            if (_canAttach)
+            {
+                _selfRef = DotNetObjectReference.Create(this);
+                await JsRuntime.InvokeVoidAsync("godrejWms.attachPaste", _input, _selfRef);
+            }
+            _scrollPending = true;
+            if (!string.IsNullOrWhiteSpace(InitialQuestion)) await AskAsync(InitialQuestion);
+        }
+
+        // Scrolling must wait until the new message is really in the page - calling it right after StateHasChanged runs too early.
+        if (_scrollPending)
+        {
+            _scrollPending = false;
+            await JsRuntime.InvokeVoidAsync("godrejWms.scrollThread", _thread);
+            if (firstRender) StateHasChanged();
+        }
+    }
+
+    private bool _scrollPending;
+
+    private static readonly string[] Palette = ["#4f46e5", "#0d9488", "#f59e0b", "#e11d48", "#0ea5e9", "#7c3aed", "#65a30d", "#db2777", "#475569", "#ea580c"];
+    private ElementReference _input;
+    private ElementReference _thread;
+    private bool _canAttach;
+    private readonly string _fileInputId = "chat-file-" + Guid.NewGuid().ToString("N");
+    private (string Name, byte[] Bytes)? _attached;
+    private string? _attachError;
+    private bool _busy;
+
+    private static readonly string[] Suggestions =
+    [
+        "How many boxes are in stock, by warehouse?",
+        "Show slow-moving stock older than 90 days as a chart",
+        "Which pullouts are waiting to be picked? Export to Excel",
+        "Draft a shift handover note from today's pending pullouts"
+    ];
+
+    private async Task NewChat()
+    {
+        Session.Clear();
+        await Session.ForgetAsync(JsRuntime, CurrentUser.UserId);
+    }
+
+    private Task SendAsync() => AskAsync(Session.Draft);
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !e.ShiftKey && !_busy && !string.IsNullOrWhiteSpace(Session.Draft)) await AskAsync(Session.Draft);
+    }
+
+    private async Task AskAsync(string text)
+    {
+        text = text.Trim();
+        if (text.Length == 0 || _busy) return;
+
+        // An attached file is stored server-side for this user; the message only carries its id (the AI never sees the contents).
+        if (_attached is { } file && !string.IsNullOrEmpty(CurrentUser.UserId))
+        {
+            var uploadId = Uploads.Put(CurrentUser.UserId, file.Name, file.Bytes);
+            text += $"\n[Attached file: {file.Name} | upload_id={uploadId}]";
+            _attached = null;
+        }
+
+        Session.Turns.Add(new AiChatTurn("user", text, []));
+        Session.Draft = "";
+        _busy = true;
+        _scrollPending = true;
+        StateHasChanged();
+        await SaveChatAsync();
+        try
+        {
+            // Only the text of earlier turns travels back; fetched rows are re-fetched if a follow-up needs them.
+            var history = Session.Turns.Where(t => !t.IsError).Select(t => new ChatMessage(t.Role, t.Text)).ToList();
+            var reply = await Mediator.Send(new AskAiChatQuery(history));
+            Session.Turns.Add(new AiChatTurn("assistant", reply.Text, reply.Attachments, false, reply.Suggestions));
+        }
+        catch (AiAssistantUnavailableException ex)
+        {
+            Session.Turns.Add(new AiChatTurn("assistant", ex.Message, [], true));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "AI chat failed");
+            Session.Turns.Add(new AiChatTurn("assistant", "Something went wrong while answering. Please try again.", [], true));
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        _scrollPending = true;
+        StateHasChanged();
+        await SaveChatAsync();
+        await JsRuntime.InvokeVoidAsync("godrejWms.autosize", _input, 160);
+        await _input.FocusAsync();
+    }
+
+    private async Task ConfirmAsync(string actionId, string title)
+    {
+        _busy = true;
+        StateHasChanged();
+        try
+        {
+            var done = await Mediator.Send(new ConfirmAiActionCommand(actionId));
+            Session.ActionState[actionId] = "done";
+            Session.Turns.Add(new AiChatTurn("assistant", $"Confirmed and saved - {done.Title}:\n" + string.Join("\n", done.Lines), []));
+        }
+        catch (Exception ex) when (ex is AiAssistantUnavailableException or GodrejWMS.Application.Common.Exceptions.ValidationException or InvalidOperationException)
+        {
+            Session.Turns.Add(new AiChatTurn("assistant", "Nothing was saved. " + ex.Message, [], true));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "AI import confirm failed");
+            Session.Turns.Add(new AiChatTurn("assistant", "Nothing was saved because something went wrong. Please try again.", [], true));
+        }
+        finally
+        {
+            _busy = false;
+            _scrollPending = true;
+        }
+
+        await SaveChatAsync();
+    }
+
+    private async Task CancelActionAsync(string actionId)
+    {
+        Session.ActionState[actionId] = "cancelled";
+        await Mediator.Send(new CancelAiActionCommand(actionId));
+        Session.Turns.Add(new AiChatTurn("assistant", "Cancelled - nothing was saved.", []));
+        await SaveChatAsync();
+    }
+
+    private static MarkupString RenderUser(string text)
+    {
+        var encoded = System.Net.WebUtility.HtmlEncode(text);
+        return new MarkupString(Regex.Replace(encoded, @"\[Attached file: (.+?) \| upload_id=\w+\]", "<i class=\"bi bi-paperclip\"></i> $1"));
+    }
+
+    private async Task DownloadAsync(ChatAttachment a)
+    {
+        var file = string.IsNullOrEmpty(CurrentUser.UserId) || a.DownloadId is null ? null : Downloads.Get(CurrentUser.UserId, a.DownloadId);
+        if (file is null)
+        {
+            Session.Turns.Add(new AiChatTurn("assistant", "That file has expired. Ask me to create it again.", [], true));
+            return;
+        }
+
+        await JsRuntime.InvokeVoidAsync("godrejWms.downloadFile", file.FileName, Convert.ToBase64String(file.Bytes), file.ContentType);
+    }
+
+    private static string Color(int i) => Palette[i % Palette.Length];
+
+    private static string PieGradient(IReadOnlyList<ChatPoint> points)
+    {
+        var total = points.Sum(p => p.Value);
+        if (total <= 0) return "#e2e8f0";
+        decimal acc = 0;
+        var stops = new List<string>();
+        for (var i = 0; i < points.Count; i++)
+        {
+            var from = acc / total * 100;
+            acc += points[i].Value;
+            var to = acc / total * 100;
+            stops.Add($"{Color(i)} {from.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}% {to.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}%");
+        }
+
+        return $"conic-gradient({string.Join(", ", stops)})";
+    }
+
+    /// <summary>Nexa's light markdown as safe HTML (the text is HTML-encoded first - see <see cref="ChatMarkdown"/>).</summary>
+    private static MarkupString Render(string text) => new(ChatMarkdown.Render(text));
+}

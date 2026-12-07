@@ -62,6 +62,11 @@ public interface IExcelService
     /// <see cref="InwardSheetUploadData.IsOrderSheet"/> false rather than treated as an error.</summary>
     IReadOnlyList<InwardSheetUploadData> ReadInwardWorkbook(Stream fileStream);
 
+    /// <summary>Turns cells copied out of Excel (tab-separated; Code, Description, Qty and optionally Pkd/Batch, with or without a header row) into an
+    /// in-memory workbook in exactly the layout <see cref="ReadInwardWorkbook"/> reads, so a pasted block goes through the same import and checks as a file.
+    /// <paramref name="Rows"/> is how many data rows were pasted.</summary>
+    (byte[] File, int Rows) BuildInwardWorkbookFromPaste(string pastedText);
+
     /// <summary>Sample workbook for the multi-sheet Inward upload - header row 8, LR No at D2,
     /// Vehicle No at D3, Received From at F5, a blank GRN Reference Number placeholder at E2, and a
     /// "Remark" footer marker - see <see cref="ReadInwardWorkbook"/> for what this layout must match.</summary>

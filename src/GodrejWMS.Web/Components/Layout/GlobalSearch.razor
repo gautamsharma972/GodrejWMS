@@ -2,17 +2,19 @@
 @inject NavigationManager NavigationManager
 @inject IJSRuntime JsRuntime
 @inject AuthenticationStateProvider AuthStateProvider
+@inject GodrejWMS.Web.Components.Shared.AiChatSession ChatSession
+@inject GodrejWMS.Application.Common.Permissions.IPermissionService Permissions
 
 <div class="global-search">
-    <div class="global-search-box">
-        <i class="bi bi-search" aria-hidden="true"></i>
+    <div class="global-search-box @(_canUseAi ? "global-search-nexa" : "")">
+        <i class="bi @(_canUseAi ? "bi-stars global-search-spark" : "bi-search")" aria-hidden="true"></i>
         <input class="global-search-input"
-               placeholder="Search pages, or ask a question..."
+               placeholder="@(_canUseAi ? "Ask Nexa or search pages..." : "Search pages...")"
                value="@_query"
                @oninput="OnInput"
                @onfocus="OnFocus"
                @onkeydown="OnKeyDown"
-               aria-label="Search the application or ask the AI assistant" />
+               aria-label="Search the application or ask Nexa" />
         <span class="global-search-kbd">/</span>
         @if (!string.IsNullOrEmpty(_query))
         {
@@ -69,10 +71,10 @@
 
                 @if (_aiVisible)
                 {
-                    <div class="global-search-section-label">AI Assistant</div>
+                    <div class="global-search-section-label">Ask Nexa</div>
                     <button type="button" class="global-search-item global-search-ai @(_highlighted == _matches.Count ? "highlighted" : "")" @onclick="AskAi">
                         <i class="bi bi-stars" aria-hidden="true"></i>
-                        <span class="global-search-item-title">Ask: "@_query"</span>
+                        <span class="global-search-item-title">Ask Nexa: "@_query"</span>
                     </button>
                 }
             }
@@ -100,7 +102,8 @@
         var state = await AuthStateProvider.GetAuthenticationStateAsync();
         var roles = new HashSet<string>(state.User.FindAll(System.Security.Claims.ClaimTypes.Role).Select(c => c.Value));
         _allowedEntries = [.. AppSearchCatalog.Entries.Where(e => AppSearchCatalog.IsVisibleTo(e, roles))];
-        _canUseAi = _allowedEntries.Any(e => e.Route == "reports/ai-assistant");
+        // Nexa is offered only when the organization has switched it on and the user's role has it.
+        _canUseAi = await Permissions.HasPermissionAsync(GodrejWMS.Application.Common.Permissions.PermissionKeys.Ai.Chat);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -138,7 +141,7 @@
         }
 
         _matches = [.. Rank(_query, _allowedEntries).Take(MatchLimit)];
-        _aiVisible = _query.Trim().Length >= 3 && _canUseAi;
+        _aiVisible = _query.Trim().Length >= 2 && _canUseAi;
     }
 
     private async Task LoadFrequentAsync()
@@ -224,7 +227,7 @@
                 }
                 else if (!string.IsNullOrWhiteSpace(_query) && _aiVisible)
                 {
-                    _ = AskAi();
+                    _ = AskAi();   // searching opens Nexa's page with the question
                 }
                 else if (visible.Count > 0)
                 {
@@ -245,9 +248,11 @@
     private Task AskAi()
     {
         var question = _query;
+        var here = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+        if (!here.StartsWith("assistant", StringComparison.OrdinalIgnoreCase)) ChatSession.ReturnUrl = here;
         _open = false;
         _query = "";
-        NavigationManager.NavigateTo($"reports/ai-assistant?q={Uri.EscapeDataString(question)}");
+        NavigationManager.NavigateTo($"assistant?q={Uri.EscapeDataString(question)}");
         return Task.CompletedTask;
     }
 

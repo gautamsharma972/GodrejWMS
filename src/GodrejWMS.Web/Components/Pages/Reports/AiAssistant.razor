@@ -2,7 +2,11 @@
 @attribute [Authorize(Policy = "Permission:" + GodrejWMS.Application.Common.Permissions.PermissionKeys.Menu.ViewReports)]
 @using GodrejWMS.Application.Features.Reports.Queries
 @using GodrejWMS.Application.Common.Exceptions
+@using GodrejWMS.Infrastructure.Services
+@using Microsoft.Extensions.Options
 @inject IMediator Mediator
+@inject NavigationManager Navigation
+@inject IOptions<AiOptions> AiConfig
 @inject ILogger<GodrejWMS.Web.Components.Pages.Reports.AiAssistant> Logger
 
 <PageTitle>AI Assistant - Godrej WMS</PageTitle>
@@ -21,8 +25,16 @@
                     <i class="bi bi-shield-check"></i>
                 </div>
                 <div class="ai-security-content">
-                    <strong>Your data stays secure</strong>
-                    <span>AI processing runs locally on this server using Ollama. Your questions and warehouse data never leave this environment.</span>
+                    @if (string.Equals(AiConfig.Value.Provider, "Claude", StringComparison.OrdinalIgnoreCase))
+                    {
+                        <strong>You only get what your role allows</strong>
+                        <span>Your question is sent to a hosted AI service to pick the right report. Reports your role can't open are never offered to it, and row-level data is not sent.</span>
+                    }
+                    else
+                    {
+                        <strong>Your data stays secure</strong>
+                        <span>AI processing runs locally on this server using Ollama. Your questions and warehouse data never leave this environment.</span>
+                    }
                 </div>
             </div>
         </div>
@@ -56,6 +68,10 @@
         else if (_error is not null)
         {
             <div class="alert alert-warning m-3">@_error</div>
+        }
+        else if (_answer is { Declined: true })
+        {
+            <div class="alert alert-info m-3">@_answer.Summary</div>
         }
         else if (_answer is not null)
         {
@@ -176,10 +192,8 @@
 
     protected override void OnInitialized()
     {
-        if (!string.IsNullOrWhiteSpace(InitialQuestion))
-        {
-            _question = InitialQuestion;
-        }
+        // The one-shot report picker is replaced by the AI Chat (it handles vague asks, charts and exports).
+        Navigation.NavigateTo(string.IsNullOrWhiteSpace(InitialQuestion) ? "assistant" : $"assistant?q={Uri.EscapeDataString(InitialQuestion)}", replace: true);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

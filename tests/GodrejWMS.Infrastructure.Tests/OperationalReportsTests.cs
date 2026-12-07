@@ -126,6 +126,23 @@ public class OperationalReportsTests
             Task.FromResult<IReadOnlyDictionary<string, string>>(userIds.Distinct().ToDictionary(id => id, id => $"User {id}"));
     }
 
+    [Fact]
+    public async Task Search_MatchesEveryWordInAnyOrder_SoAMaterialNameWithSpacesStillFinds()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        using var db = Create(new User("admin", true), dbName);
+        SeedStock(db);   // material 1001, description "SKU", in two locations
+        var handler = new GetOperationalReportHandler(db, new DisplayNames(), WarehouseAccess(new User("admin", true), dbName), new AlwaysGrantedPermissions());
+
+        async Task<int> Count(string search) => (await handler.Handle(new(ReportKind.CurrentStock, new(Search: search)), default)).TotalCount;
+
+        Assert.Equal(2, await Count("SKU"));          // one word: as before
+        Assert.Equal(2, await Count("1001 SKU"));     // words in any order: the description AND the number
+        Assert.Equal(1, await Count("SKU A-02"));     // a word from the name plus a word from the location narrows it
+        Assert.Equal(0, await Count("SKU 9999"));     // every word must match something
+        Assert.Equal(2, await Count("   "));          // blank = no filter
+    }
+
     private static void SeedStock(AppDbContext db)
     {
         db.Warehouses.AddRange(

@@ -1,0 +1,58 @@
+@page "/assistant"
+@inject NavigationManager Nav
+@inject GodrejWMS.Web.Components.Shared.AiChatSession Session
+@inject IJSRuntime Js
+@inject GodrejWMS.Application.Common.Interfaces.ICurrentUserService CurrentUser
+@attribute [Authorize(Policy = "Permission:" + GodrejWMS.Application.Common.Permissions.PermissionKeys.Ai.Chat)]
+
+<PageTitle>Ask Nexa - Godrej WMS</PageTitle>
+
+<div class="page-shell chat-page">
+    <div class="page-header">
+        <div>
+            <h1>Ask Nexa</h1>
+            <p class="page-kicker">Ask in English, हिन्दी, मराठी or Hinglish. Nothing is saved until you confirm.</p>
+        </div>
+        <button type="button" class="btn btn-outline-secondary chat-exit" @onclick="NewChat" title="Start a new chat" aria-label="New chat">
+            <i class="bi bi-plus-lg"></i> New chat
+        </button>
+        <a class="btn btn-outline-secondary chat-exit" href="scheduled-reports"><i class="bi bi-calendar-check"></i> Scheduled reports</a>
+        <button type="button" class="btn btn-outline-secondary chat-exit" @onclick="ExitFullScreen" title="Exit full screen" aria-label="Exit full screen">
+            <i class="bi bi-fullscreen-exit"></i> Exit full screen
+        </button>
+    </div>
+
+    <AiChat InitialQuestion="@Question" />
+</div>
+
+<style>
+    /* The chat fills the space between the page header and the footer: no gap below it, and only the message list scrolls. */
+    .page:has(.chat-page) { height:100vh; overflow:hidden; }
+    .page:has(.chat-page) .content { display:flex; flex-direction:column; min-height:0; overflow:hidden; padding-bottom:0; }
+    .chat-page .page-header { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; }
+    .chat-exit { white-space:nowrap; }
+    .chat-page { flex:1; min-height:0; display:flex; flex-direction:column; gap:.75rem; }
+    .chat-page .chat-panel { flex:1; min-height:0; margin-bottom:0; border-bottom-left-radius:0; border-bottom-right-radius:0; border-bottom:0; }
+    .chat-page .chat-thread { flex:1; min-height:0; max-height:none; }
+    @@media (max-height: 560px) {
+        .page:has(.chat-page) { height:auto; overflow:visible; }
+        .page:has(.chat-page) .content { overflow:visible; }
+        .chat-page .chat-panel { min-height:24rem; }
+    }
+</style>
+
+@code {
+    [SupplyParameterFromQuery(Name = "q")]
+    public string? Question { get; set; }
+
+    private Task NewChat() => Session.StartNewAsync(Js, CurrentUser.UserId);
+
+    /// <summary>Back to the page the user came from (or the dashboard), with the same chat open in the small window.</summary>
+    private void ExitFullScreen()
+    {
+        Session.WidgetOpen = true;
+        var target = Session.ReturnUrl;
+        Session.ReturnUrl = null;
+        Nav.NavigateTo(string.IsNullOrWhiteSpace(target) || target.StartsWith("assistant", StringComparison.OrdinalIgnoreCase) ? "" : target);
+    }
+}

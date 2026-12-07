@@ -1,3 +1,4 @@
+using GodrejWMS.Application.Features.Reports.Chat;
 using GodrejWMS.Application.Common.Interfaces;
 using GodrejWMS.Infrastructure.Identity;
 using GodrejWMS.Infrastructure.Persistence;
@@ -76,12 +77,44 @@ public static class DependencyInjection
         services.AddScoped<ILogArchiveReader, FileSystemLogArchiveReader>();
 
         services.Configure<AiOptions>(configuration.GetSection("Ai"));
-        services.AddHttpClient<IAiAssistantService, OllamaAiAssistantService>((sp, client) =>
+        services.AddMemoryCache();
+        // Ai:Provider picks the engine. Default stays "Ollama" (local, free, nothing leaves the server);
+        // "Claude" uses the hosted API and needs ANTHROPIC_API_KEY (or Ai:ApiKey from a secret store).
+        var provider = configuration["Ai:Provider"];
+        if (string.Equals(provider, "Claude", StringComparison.OrdinalIgnoreCase))
         {
-            var baseUrl = sp.GetRequiredService<IOptions<AiOptions>>().Value.OllamaBaseUrl;
-            client.BaseAddress = new Uri(baseUrl.EndsWith('/') ? baseUrl : baseUrl + "/");
-            client.Timeout = TimeSpan.FromSeconds(60);
-        });
+            services.AddScoped<IAiAssistantService, ClaudeAiAssistantService>();
+            services.AddScoped<IAiChatService, ClaudeChatService>();
+        }
+        else if (string.Equals(provider, "OpenAI", StringComparison.OrdinalIgnoreCase))
+        {
+            // Chat only: the one-shot report picker is replaced by AI Chat.
+            services.AddScoped<IAiAssistantService, UnavailableAssistantService>();
+            services.AddHttpClient<IAiChatService, OpenAiChatService>(client =>
+            {
+                client.BaseAddress = new Uri("https://api.openai.com/");
+                client.Timeout = TimeSpan.FromSeconds(120);
+            });
+        }
+        else
+        {
+            services.AddHttpClient<IAiAssistantService, OllamaAiAssistantService>((sp, client) =>
+            {
+                var baseUrl = sp.GetRequiredService<IOptions<AiOptions>>().Value.OllamaBaseUrl;
+                client.BaseAddress = new Uri(baseUrl.EndsWith('/') ? baseUrl : baseUrl + "/");
+                client.Timeout = TimeSpan.FromSeconds(60);
+            });
+            services.AddScoped<IAiChatService, UnavailableChatService>();
+        }
+
+        services.AddSingleton<IAiDownloadStore, AiDownloadStore>();
+        services.AddSingleton<IAiAnswerCache, AiAnswerCache>();
+        services.AddScoped<IAiUsageLimiter, AiUsageLimiter>();
+        services.AddScoped<IAiUsageRecorder, AiUsageRecorder>();
+        services.AddScoped<IAiActionLogger, AiActionLogger>();
+        services.AddSingleton<IAiScheduleClock, AiScheduleClock>();
+        services.AddSingleton<IAiUploadStore, AiUploadStore>();
+        services.AddSingleton<IAiActionStore, AiActionStore>();
 
         return services;
     }

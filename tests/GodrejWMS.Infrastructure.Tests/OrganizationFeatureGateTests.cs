@@ -109,6 +109,20 @@ public class OrganizationFeatureGateTests
             .Handle(new GatedRequest(), _ => Task.FromResult("ok"), default));
     }
 
+    [Fact]
+    public async Task AiOperationSwitches_AreSavedByThePlatformAdminCommand_AndReadBack()
+    {
+        await using var db = await SeedAsync(enabled: true);
+        var handler = new UpdateOrganizationFeaturesHandler(db, new PermissionRevision());
+
+        await handler.Handle(new UpdateOrganizationFeaturesCommand(true, true, true, ["inventory", "bogus", "cycle_count"]), default);
+
+        Assert.Equal(["cycle_count", "inventory"], (await GodrejWMS.Application.Features.Reports.Chat.AiOperations.DisabledAsync(db, default)).Order());
+
+        await handler.Handle(new UpdateOrganizationFeaturesCommand(true, true, true), default);
+        Assert.Empty(await GodrejWMS.Application.Features.Reports.Chat.AiOperations.DisabledAsync(db, default));
+    }
+
     private static readonly ConditionalWeakTable<AppDbContext, DbContextOptions<AppDbContext>> OptionsOf = new();
 
     private static async Task<AppDbContext> SeedAsync(bool enabled)

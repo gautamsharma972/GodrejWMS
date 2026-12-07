@@ -99,7 +99,7 @@
             var displayRows = IsSearching ? matchingRows : moduleGroup.ToList();
             <div class="panel mb-3">
                 <div class="panel-header accordion-toggle" role="button" tabindex="0" @onclick="() => ToggleModule(moduleGroup.Key)">
-                    <h2 class="panel-title">@moduleGroup.Key</h2>
+                    <h2 class="panel-title">@(ModuleTitle(moduleGroup.Key))</h2>
                     <i class="bi @(expanded ? "bi-chevron-up" : "bi-chevron-down") accordion-chevron" aria-hidden="true"></i>
                 </div>
                 @if (expanded)
@@ -130,7 +130,7 @@
                                 @foreach (var row in displayRows)
                                 {
                                     <tr>
-                                        <td>@row.Action</td>
+                                        <td>@ActionTitle(row.Module, row.Action)</td>
                                         @foreach (var role in _matrix.Roles)
                                         {
                                             <td class="text-center">
@@ -187,6 +187,17 @@
         }
     }
 
+    // The two Ask Nexa switches and the productivity report get plain names so the Superadmin can find them.
+    private static string ModuleTitle(string module) => module == "Ai" ? "Ask Nexa (AI chat)" : module;
+
+    private static string ActionTitle(string module, string action) => (module, action) switch
+    {
+        ("Ai", "Chat") => "Chat - can use Ask Nexa (answers, tables, charts, exports)",
+        ("Ai", "Imports") => "Changes - can make changes and uploads through Ask Nexa",
+        ("Reports", "Productivity") => "Productivity - can see the productivity analysis",
+        _ => action,
+    };
+
     private void ToggleModule(string module)
     {
         if (!_expandedModules.Add(module))
@@ -198,7 +209,9 @@
     private bool MatchesSearch(string module, string action) =>
         string.IsNullOrWhiteSpace(_searchTerm) ||
         module.Contains(_searchTerm, StringComparison.OrdinalIgnoreCase) ||
-        action.Contains(_searchTerm, StringComparison.OrdinalIgnoreCase);
+        action.Contains(_searchTerm, StringComparison.OrdinalIgnoreCase) ||
+        ModuleTitle(module).Contains(_searchTerm, StringComparison.OrdinalIgnoreCase) ||
+        ActionTitle(module, action).Contains(_searchTerm, StringComparison.OrdinalIgnoreCase);
 
     private bool IsGranted(string key, string role)
     {

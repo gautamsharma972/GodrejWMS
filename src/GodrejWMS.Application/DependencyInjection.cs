@@ -29,6 +29,9 @@ public static class DependencyInjection
         services.AddScoped<IWarehouseAccessService, WarehouseAccessService>();
         services.AddScoped<IInwardPlacementService, GodrejWMS.Application.Features.Inward.InwardPlacementService>();
 
+        services.AddScoped<GodrejWMS.Application.Features.Reports.Chat.IAiToolbox, GodrejWMS.Application.Features.Reports.Chat.AiToolbox>();
+        services.AddScoped<GodrejWMS.Application.Features.Reports.Chat.IAiImportService, GodrejWMS.Application.Features.Reports.Chat.AiImportService>();
+
         return services;
     }
 }

@@ -744,6 +744,59 @@ public class ClosedXmlExcelService : IExcelService
         return results;
     }
 
+    public (byte[] File, int Rows) BuildInwardWorkbookFromPaste(string pastedText)
+    {
+        var grid = ParseClipboardGrid(pastedText).Where(r => r.Any(c => !string.IsNullOrWhiteSpace(c))).ToList();
+        if (grid.Count == 0)
+        {
+            throw new InvalidOperationException("Nothing was pasted.");
+        }
+
+        // A header row is recognised by a first cell that is not a material number; columns are then found by their labels, otherwise by position
+        // (Code, Description, Qty, then Pkd/Batch when there is a fourth column).
+        var head = grid[0];
+        var hasHeader = !long.TryParse(head[0].Trim(), out _);
+        int Find(Func<string, bool> match, int fallback)
+        {
+            if (!hasHeader) return fallback;
+            for (var i = 0; i < head.Count; i++) if (match(head[i].Trim().ToLowerInvariant())) return i;
+            return fallback;
+        }
+
+        var codeCol = Find(h => h.Contains("code") || h.Contains("material") || h.Contains("sku"), 0);
+        var descCol = Find(h => h.Contains("desc"), 1);
+        var qtyCol = Find(h => h.Contains("qty") || h.Contains("quant") || h.Contains("box"), 2);
+        var pkmCol = Find(h => h.Contains("pkd") || h.Contains("batch") || h.Contains("pkm") || h.Contains("mfg"), hasHeader ? -1 : (grid.Max(r => r.Count) >= 4 ? 3 : -1));
+
+        string Cell(List<string> r, int c) => c >= 0 && c < r.Count ? r[c].Trim() : string.Empty;
+
+        using var workbook = new XLWorkbook();
+        var ws = workbook.Worksheets.Add("Pasted");
+        ws.Cell(InwardWorkbookHeaderRow, 1).Value = "Code";
+        ws.Cell(InwardWorkbookHeaderRow, 2).Value = "Description";
+        ws.Cell(InwardWorkbookHeaderRow, 3).Value = "Qty";
+        ws.Cell(InwardWorkbookHeaderRow, 6).Value = "Pkd/Batch";
+
+        var row = InwardWorkbookHeaderRow + 1;
+        foreach (var line in grid.Skip(hasHeader ? 1 : 0))
+        {
+            var code = Cell(line, codeCol);
+            if (long.TryParse(code, out var codeNumber)) ws.Cell(row, 1).Value = codeNumber; else ws.Cell(row, 1).Value = code;
+            ws.Cell(row, 2).Value = Cell(line, descCol);
+            var qty = Cell(line, qtyCol).Replace(",", "");
+            if (decimal.TryParse(qty, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var qtyNumber)) ws.Cell(row, 3).Value = qtyNumber; else ws.Cell(row, 3).Value = qty;
+            var pkm = Cell(line, pkmCol);
+            if (pkm.Length > 0) ws.Cell(row, 6).Value = pkm;
+            row++;
+        }
+
+        var dataRows = row - (InwardWorkbookHeaderRow + 1);
+        ws.Cell(row + 1, 1).Value = "Remark";
+        using var ms = new MemoryStream();
+        workbook.SaveAs(ms);
+        return (ms.ToArray(), dataRows);
+    }
+
     private static bool LooksLikeNonDataRow(string codeText) =>
         new[] { "code", "total", "remark", "sr", "s.no", "sum" }
             .Any(marker => codeText.Contains(marker, StringComparison.OrdinalIgnoreCase));

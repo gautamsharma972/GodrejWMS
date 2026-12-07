@@ -1,0 +1,90 @@
+@implements IDisposable
+@inject NavigationManager Nav
+@inject AiChatSession Session
+@inject IJSRuntime Js
+@inject GodrejWMS.Application.Common.Interfaces.ICurrentUserService CurrentUser
+
+@* Small chat bubble bottom-right on every page; hidden on the full AI Chat page itself. *@
+@if (!OnChatPage)
+{
+    @if (Session.WidgetOpen)
+    {
+        <section class="ai-fab-panel" aria-label="Ask Nexa">
+            <header class="ai-fab-head" title="Drag to move, double-click to reset">
+                <span><i class="bi bi-stars"></i> Ask Nexa</span>
+                <span>
+                    <button type="button" class="ai-fab-link" @onclick="NewChat" title="New chat" aria-label="New chat"><i class="bi bi-plus-lg"></i></button>
+                    <a class="ai-fab-link" href="scheduled-reports" title="Scheduled reports" aria-label="Scheduled reports"><i class="bi bi-calendar-check"></i></a>
+                    <button type="button" class="ai-fab-link" @onclick="Expand" title="Open full screen" aria-label="Open full screen"><i class="bi bi-arrows-angle-expand"></i></button>
+                    <button type="button" class="ai-fab-close" @onclick="Toggle" aria-label="Close chat"><i class="bi bi-x-lg"></i></button>
+                </span>
+            </header>
+            <div class="ai-fab-body"><AiChat Compact="true" /></div>
+        </section>
+    }
+
+    <button type="button" class="ai-fab" @onclick="Toggle" aria-label="@(Session.WidgetOpen ? "Close Ask Nexa" : "Open Ask Nexa")" title="Ask Nexa">
+        <i class="bi @(Session.WidgetOpen ? "bi-x-lg" : "bi-chat-dots-fill")"></i>
+    </button>
+}
+
+<style>
+    .ai-fab { position:fixed; right:1.25rem; bottom:1.25rem; z-index:1050; width:3.2rem; height:3.2rem; border-radius:50%; border:0;
+              background:#4f46e5; color:#fff; font-size:1.3rem; display:flex; align-items:center; justify-content:center;
+              box-shadow:0 6px 18px rgba(79,70,229,.4); cursor:pointer; }
+    .ai-fab:hover { background:#4338ca; }
+    .ai-fab-panel { position:fixed; right:1.25rem; bottom:5rem; z-index:1050; width:min(26rem, calc(100vw - 2rem)); height:min(34rem, 72vh);
+                    display:flex; flex-direction:column; background:#fff; border:1px solid #e2e8f0; border-radius:14px; overflow:hidden;
+                    box-shadow:0 16px 40px rgba(15,23,42,.22); }
+    .ai-fab-head { display:flex; justify-content:space-between; align-items:center; padding:.6rem .85rem; background:#4f46e5; color:#fff; font-weight:600; cursor:grab; touch-action:none; user-select:none; }
+    .ai-fab-head:active { cursor:grabbing; }
+    .ai-fab-link, .ai-fab-close { background:none; border:0; color:#fff; margin-left:.6rem; cursor:pointer; text-decoration:none; }
+    .ai-fab-body { flex:1; min-height:0; display:flex; flex-direction:column; }
+    .ai-fab-body > .chat-panel { flex:1; }
+</style>
+
+@code {
+    private bool OnChatPage => Nav.ToBaseRelativePath(Nav.Uri).StartsWith("assistant", StringComparison.OrdinalIgnoreCase);
+
+    protected override void OnInitialized() => Nav.LocationChanged += OnLocationChanged;
+
+    // The saved chat belongs to the signed-in user, so a different person on the same tab never sees it.
+    private string StoreKey => "nexa-chat:" + CurrentUser.UserId;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !Session.Restored && !string.IsNullOrEmpty(CurrentUser.UserId))
+        {
+            Session.Restore(await Js.InvokeAsync<string?>("godrejWms.chatLoad", StoreKey));
+            Session.Changed += OnSessionChanged;
+            StateHasChanged();
+        }
+    }
+
+    private void OnSessionChanged() => InvokeAsync(StateHasChanged);
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) => InvokeAsync(StateHasChanged);
+
+    private Task NewChat() => Session.StartNewAsync(Js, CurrentUser.UserId);
+
+    private async Task Toggle()
+    {
+        Session.WidgetOpen = !Session.WidgetOpen;
+        await Session.SaveAsync(Js, CurrentUser.UserId);
+    }
+
+    /// <summary>Full screen remembers the page you were on, so "exit full screen" can bring you back to it with the same chat.</summary>
+    private async Task Expand()
+    {
+        Session.ReturnUrl = Nav.ToBaseRelativePath(Nav.Uri);
+        Session.WidgetOpen = false;
+        await Session.SaveAsync(Js, CurrentUser.UserId);
+        Nav.NavigateTo("assistant");
+    }
+
+    public void Dispose()
+    {
+        Nav.LocationChanged -= OnLocationChanged;
+        Session.Changed -= OnSessionChanged;
+    }
+}

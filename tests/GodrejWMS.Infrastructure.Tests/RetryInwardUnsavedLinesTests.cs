@@ -95,6 +95,48 @@ public class RetryInwardUnsavedLinesTests
         Assert.Equal(1, with.PlacedLines);
         Assert.Equal(202609, db.InwardTransactionLines.Include(l => l.Material).Single(l => l.Material.MaterialNumber == 40064374).MfgMonth);
     }
+
+    [Fact]
+    public async Task Fix_PlacesTheLineWithTheCorrectedMaterialAndQuantity_AndClearsIt()
+    {
+        var (db, allocator) = await SeedAsync();
+        var grn = await SubmitAsync(db, allocator);
+        var unsaved = Assert.Single(db.InwardUnsavedLines);
+        db.Materials.Add(NewMaterial(50000001));          // the user's corrected code exists
+        await db.SaveChangesAsync();
+
+        var result = await new FixInwardUnsavedLineHandler(db, TestServices.Placement(db, allocator), TestServices.Uow(db))
+            .Handle(new FixInwardUnsavedLineCommand(unsaved.Id, 50000001, 30, null), default);
+
+        Assert.Equal(grn.Id, result.TransactionId);
+        Assert.Equal(30, result.PlacedBoxes);
+        Assert.Empty(db.InwardUnsavedLines);
+        var line = db.InwardTransactionLines.Include(l => l.Material).Single(l => l.Material.MaterialNumber == 50000001);
+        Assert.Equal(30, line.AllocatedQuantityBoxes);
+        Assert.Equal(202610, line.MfgMonth);              // the PKM captured from the upload is kept
+    }
+
+    [Fact]
+    public async Task Fix_WithAnUnknownMaterial_ChangesNothing()
+    {
+        var (db, allocator) = await SeedAsync();
+        await SubmitAsync(db, allocator);
+        var unsaved = Assert.Single(db.InwardUnsavedLines);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new FixInwardUnsavedLineHandler(db, TestServices.Placement(db, allocator), TestServices.Uow(db))
+            .Handle(new FixInwardUnsavedLineCommand(unsaved.Id, 99999999, 30, null), default));
+
+        Assert.Single(db.InwardUnsavedLines);              // still there to fix again
+    }
+
+    [Fact]
+    public async Task Fix_OfALineThatDoesNotExist_IsNotFound()
+    {
+        var (db, allocator) = await SeedAsync();
+
+        await Assert.ThrowsAsync<GodrejWMS.Application.Common.Exceptions.NotFoundException>(() => new FixInwardUnsavedLineHandler(db, TestServices.Placement(db, allocator), TestServices.Uow(db))
+            .Handle(new FixInwardUnsavedLineCommand(12345, 1, 5, null), default));
+    }
 }
 
 file sealed class RetryUser : ICurrentUserService

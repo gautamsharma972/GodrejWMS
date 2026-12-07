@@ -9,11 +9,63 @@ using Microsoft.Extensions.Options;
 
 namespace GodrejWMS.Infrastructure.Services;
 
-/// <summary>Bound from configuration section "Ai" ("Ai:OllamaBaseUrl", "Ai:Model").</summary>
+public sealed class ModelPrice
+{
+    public decimal Input { get; set; }
+    public decimal Output { get; set; }
+}
+
+/// <summary>Bound from configuration section "Ai". <see cref="Provider"/> picks the engine: "Ollama" (default, local,
+/// no key) or "Claude" (hosted; needs Ai:ApiKey / ANTHROPIC_API_KEY).</summary>
 public sealed class AiOptions
 {
+    public string Provider { get; set; } = "Ollama";
     public string OllamaBaseUrl { get; set; } = "http://localhost:11434";
     public string Model { get; set; } = "llama3.2:3b";
+
+    // ---- Claude (Provider = "Claude") ----
+    /// <summary>Prefer the ANTHROPIC_API_KEY environment variable; never commit a key.</summary>
+    public string? ApiKey { get; set; }
+    /// <summary>Picks the report and filters: accuracy matters (eval: Sonnet 98% vs Haiku 88%).</summary>
+    public string ClaudeRouteModel { get; set; } = "claude-sonnet-5-5";
+    /// <summary>Writes the short plain-language summary: cheap and fast is enough.</summary>
+    public string ClaudeSummaryModel { get; set; } = "claude-haiku-5-5";
+    /// <summary>false (default): the provider only sees counts, totals and a few aggregates - never row-level data.</summary>
+    public bool SendRowsToProvider { get; set; }
+    public int MaxRowsToProvider { get; set; } = 15;
+    /// <summary>Identical questions from the same role/permission set reuse the earlier routing (no API call).</summary>
+    public int PlanCacheMinutes { get; set; } = 15;
+
+    // ---- Chat (needs Provider = "Claude") ----
+    /// <summary>The chat reasons over several tools and tables, so it uses the stronger model.</summary>
+    public string ClaudeChatModel { get; set; } = "claude-sonnet-5-5";
+    /// <summary>low | medium | high - how hard the chat model thinks. Lower = cheaper and faster.</summary>
+    public string ClaudeChatEffort { get; set; } = "low";
+    /// <summary>Most tool calls one chat message may trigger before it stops (cost and loop guard).</summary>
+    public int ChatMaxToolRounds { get; set; } = 5;
+    /// <summary>Seconds a finished read-only chat answer is reused when the same user asks the identical question again. 0 turns it off.</summary>
+    public int ChatAnswerCacheSeconds { get; set; } = 120;
+
+    // ---- OpenAI (Provider = "OpenAI"): chat only ----
+    /// <summary>Prefer the OPENAI_API_KEY environment variable; never commit a key.</summary>
+    public string? OpenAiApiKey { get; set; }
+    public string OpenAiChatModel { get; set; } = "gpt-5.4";
+    /// <summary>none | low | medium | high - how much the model thinks before answering (more = slower and dearer).</summary>
+    public string OpenAiReasoningEffort { get; set; } = "low";
+
+    /// <summary>US-dollar prices per million tokens by model id, overriding the built-in list: <c>Ai:Prices:claude-sonnet-5-5:Input</c> etc.</summary>
+    public Dictionary<string, ModelPrice> Prices { get; set; } = [];
+
+    /// <summary>Proactive alerts (published as notifications to supervisors): a put-away or pullout waiting longer than this many hours. 0 turns the alert off.</summary>
+    public int AlertPutawayHours { get; set; } = 4;
+    public int AlertPulloutHours { get; set; } = 4;
+
+    /// <summary>The time zone scheduled reports run in (an IANA id such as Asia/Kolkata, or a Windows id).</summary>
+    public string ScheduleTimeZone { get; set; } = "Asia/Kolkata";
+
+    // ---- Daily caps per user (0 = unlimited) ----
+    public int DailyQuestionLimitPerUser { get; set; } = 100;
+    public int DailyChatLimitPerUser { get; set; } = 60;
 }
 
 /// <summary>
@@ -32,36 +84,7 @@ public sealed class OllamaAiAssistantService(HttpClient httpClient, IOptions<AiO
     private readonly AiOptions _options = options.Value;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    private static readonly (string Name, string Description)[] ReportCatalog =
-    [
-        (nameof(ReportKind.CurrentStock), "All current stock across all locations, unfiltered."),
-        (nameof(ReportKind.SkuStock), "Stock totals grouped by SKU/material (one row per SKU)."),
-        (nameof(ReportKind.LocationStock), "Stock grouped by storage location (one row per location)."),
-        (nameof(ReportKind.PkmStock), "Stock grouped by SKU and PKM (manufacturing month) together."),
-        (nameof(ReportKind.InwardTransactions), "Inward (GRN/goods receipt) transaction headers."),
-        (nameof(ReportKind.InwardDetails), "Inward transaction line-level detail (one row per material line on a GRN)."),
-        (nameof(ReportKind.InwardPutaway), "Inward requested quantity vs. quantity actually put away."),
-        (nameof(ReportKind.PutawayDetails), "Put-away allocation detail: which rack location each inward line's stock went to."),
-        (nameof(ReportKind.InwardExceptions), "Inward lines with a discrepancy: partially or fully failed allocation (short receipt)."),
-        (nameof(ReportKind.OutwardTransactions), "Outward/pullout transaction headers."),
-        (nameof(ReportKind.PickingDetails), "Picking line-level detail for pullouts (which locations stock was picked from)."),
-        (nameof(ReportKind.PendingPicking), "Pullout lines still waiting to be picked."),
-        (nameof(ReportKind.OutwardShortages), "Pullout lines with a shortage: partially or fully failed picking."),
-        (nameof(ReportKind.MovementRegister), "The internal stock-movement register: every location-to-location / SKU move."),
-        (nameof(ReportKind.LocationHistory), "Movement history filtered to one specific storage location."),
-        (nameof(ReportKind.SkuHistory), "Movement history filtered to one specific SKU."),
-        (nameof(ReportKind.Ledger), "The full inventory transaction audit ledger (every inward/outward/movement, combined)."),
-        (nameof(ReportKind.RackStock), "Stock grouped by rack."),
-        (nameof(ReportKind.ZoneStock), "Stock grouped by zone."),
-        (nameof(ReportKind.Capacity), "Detailed warehouse capacity utilization, broken down by warehouse/zone/rack/level."),
-        (nameof(ReportKind.AvailableLocations), "Empty / available storage locations with free capacity."),
-        (nameof(ReportKind.RackLevel), "Rack and level occupancy detail.")
-    ];
-
-    private static readonly (string Name, string Description)[] AnalyticsCatalog =
-        [.. AnalyticsToolCatalog.Tools.Select(t => (t.Name, t.Description))];
-
-    private const string DomainGlossary =
+    internal const string DomainGlossary =
         """
         Domain glossary (Godrej WMS warehouse management system):
         - SKU / Material: a sellable item, identified by "Material Number". Has a Design Type (mould/pattern
@@ -92,7 +115,7 @@ public sealed class OllamaAiAssistantService(HttpClient httpClient, IOptions<AiO
           BrandMaster, not CurrentStock or SkuStock.
         """;
 
-    private const string FewShotExamples =
+    internal const string FewShotExamples =
         """
         Worked examples (question -> target + filters):
         - "Show inward discrepancies from the last 7 days" -> target: InwardExceptions, fromDate/toDate
@@ -115,14 +138,15 @@ public sealed class OllamaAiAssistantService(HttpClient httpClient, IOptions<AiO
         - "List all configured brand codes" -> target: BrandMaster, no filters.
         """;
 
-    public async Task<AiReportPlan> PlanReportQueryAsync(string question, DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task<AiReportPlan> PlanReportQueryAsync(string question, DateTimeOffset now, IReadOnlyList<AiTarget> allowedTargets, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(question))
         {
             throw new AiAssistantUnavailableException("Please type a question first.");
         }
 
-        var catalogText = string.Join('\n', ReportCatalog.Concat(AnalyticsCatalog).Select(r => $"- {r.Name}: {r.Description}"));
+        var catalogText = string.Join('\n', allowedTargets.Select(r => $"- {r.Name}: {r.Description}"))
+            + $"\n- {AiTargetCatalog.Decline}: use when none of the above can answer the question or it is not a warehouse data question.";
 
         var systemPrompt =
             $"""
@@ -146,7 +170,7 @@ public sealed class OllamaAiAssistantService(HttpClient httpClient, IOptions<AiO
             ["model"] = _options.Model,
             ["stream"] = false,
             ["options"] = new JsonObject { ["temperature"] = 0 },
-            ["format"] = BuildPlanSchema(),
+            ["format"] = BuildPlanSchema(allowedTargets),
             ["messages"] = new JsonArray
             {
                 new JsonObject { ["role"] = "system", ["content"] = systemPrompt },
@@ -172,8 +196,8 @@ public sealed class OllamaAiAssistantService(HttpClient httpClient, IOptions<AiO
             throw new AiAssistantUnavailableException("The AI assistant couldn't match that question to a known report.");
         }
 
-        var isKnownTarget = ReportCatalog.Any(r => r.Name.Equals(parsed.Kind, StringComparison.OrdinalIgnoreCase))
-            || AnalyticsCatalog.Any(r => r.Name.Equals(parsed.Kind, StringComparison.OrdinalIgnoreCase));
+        var isKnownTarget = parsed.Kind.Equals(AiTargetCatalog.Decline, StringComparison.OrdinalIgnoreCase)
+            || allowedTargets.Any(r => r.Name.Equals(parsed.Kind, StringComparison.OrdinalIgnoreCase));
         if (!isKnownTarget)
         {
             throw new AiAssistantUnavailableException($"The AI assistant picked an unrecognized report (\"{parsed.Kind}\"). Try rephrasing the question.");
@@ -277,7 +301,7 @@ public sealed class OllamaAiAssistantService(HttpClient httpClient, IOptions<AiO
             : text;
     }
 
-    private static JsonObject BuildPlanSchema() => new()
+    private static JsonObject BuildPlanSchema(IReadOnlyList<AiTarget> allowedTargets) => new()
     {
         ["type"] = "object",
         ["properties"] = new JsonObject
@@ -285,7 +309,7 @@ public sealed class OllamaAiAssistantService(HttpClient httpClient, IOptions<AiO
             ["kind"] = new JsonObject
             {
                 ["type"] = "string",
-                ["enum"] = new JsonArray(ReportCatalog.Concat(AnalyticsCatalog).Select(r => (JsonNode)JsonValue.Create(r.Name)).ToArray())
+                ["enum"] = new JsonArray(allowedTargets.Select(r => r.Name).Append(AiTargetCatalog.Decline).Select(n => (JsonNode)JsonValue.Create(n)!).ToArray())
             },
             ["warehouseId"] = new JsonObject { ["type"] = new JsonArray("integer", "null") },
             ["search"] = new JsonObject { ["type"] = new JsonArray("string", "null") },

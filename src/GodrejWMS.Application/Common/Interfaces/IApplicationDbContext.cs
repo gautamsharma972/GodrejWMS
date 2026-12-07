@@ -17,6 +17,10 @@ public interface IApplicationDbContext : IAsyncDisposable
     DbSet<UserRegion> UserRegions { get; }
     DbSet<RolePermission> RolePermissions { get; }
     DbSet<OrganizationSettings> OrganizationSettings { get; }
+    DbSet<AiUsageLog> AiUsageLogs { get; }
+    DbSet<AiActionLog> AiActionLogs { get; }
+    DbSet<AiScheduledReport> AiScheduledReports { get; }
+    DbSet<AiScheduledRun> AiScheduledRuns { get; }
     DbSet<Material> Materials { get; }
     DbSet<Brand> Brands { get; }
     DbSet<AopDescriptionLocationPreference> AopDescriptionLocationPreferences { get; }

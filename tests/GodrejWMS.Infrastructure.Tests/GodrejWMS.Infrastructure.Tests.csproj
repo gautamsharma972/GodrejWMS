@@ -23,6 +23,7 @@
     <ProjectReference Include="..\..\src\GodrejWMS.Infrastructure\GodrejWMS.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\GodrejWMS.Application\GodrejWMS.Application.csproj" />
     <ProjectReference Include="..\..\src\GodrejWMS.Domain\GodrejWMS.Domain.csproj" />
+    <ProjectReference Include="..\..\src\GodrejWMS.Web\GodrejWMS.Web.csproj" />
   </ItemGroup>
 
 </Project>

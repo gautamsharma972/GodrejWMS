@@ -34,10 +34,15 @@ builder.Services.AddRazorComponents()
 
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<IdentityRedirectManager>();
+builder.Services.AddScoped<GodrejWMS.Web.Components.Shared.AiChatSession>();
 builder.Services.AddScoped<AuthenticationStateProvider, IdentityRevalidatingAuthenticationStateProvider>();
-builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
+// A background job (scheduled reports) can act as one specific user by setting AmbientUser first; every web request keeps using the signed-in user.
+builder.Services.AddScoped<GodrejWMS.Web.Services.AmbientUser>();
+builder.Services.AddScoped<ICurrentUserService>(sp =>
+    sp.GetRequiredService<GodrejWMS.Web.Services.AmbientUser>().User ?? ActivatorUtilities.CreateInstance<CurrentUserService>(sp));
 builder.Services.AddSingleton<IRealtimeNotificationService, RealtimeNotificationService>();
 builder.Services.AddHostedService<GodrejWMS.Web.Services.CycleCountAutoCloseService>();
+builder.Services.AddHostedService<GodrejWMS.Web.Services.AiScheduledReportService>();
 
 builder.Services.AddDataProtection()
     .SetApplicationName("GodrejWMS")

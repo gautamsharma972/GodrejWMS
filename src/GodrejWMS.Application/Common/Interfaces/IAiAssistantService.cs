@@ -12,7 +12,9 @@ namespace GodrejWMS.Application.Common.Interfaces;
 /// </summary>
 public interface IAiAssistantService
 {
-    Task<AiReportPlan> PlanReportQueryAsync(string question, DateTimeOffset now, CancellationToken cancellationToken);
+    /// <summary>Picks one of <paramref name="allowedTargets"/> (already filtered to what the current user may
+    /// use - the model never sees any other) or <see cref="AiTargetCatalog.Decline"/> when none fits.</summary>
+    Task<AiReportPlan> PlanReportQueryAsync(string question, DateTimeOffset now, IReadOnlyList<AiTarget> allowedTargets, CancellationToken cancellationToken);
 
     Task<string> SummarizeAsync(string question, string targetName, IReadOnlyList<IReadOnlyDictionary<string, string>> rows,
         int totalCount, string? extraContext, CancellationToken cancellationToken);

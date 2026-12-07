@@ -47,7 +47,6 @@ public static class AppSearchCatalog
         new("Inventory Reports", "reports/inventory", "Reports", "bi-bar-chart", ["aging", "valuation", "capacity", "slow moving"], ["Superadmin", "Supervisor", "Office Staff"]),
         new("Material Stock Report", "reports/material-stock", "Reports", "bi-box-seam", ["material code", "material description", "pkm", "mrp", "box quantity", "stock report"], ["Superadmin", "Supervisor", "Office Staff"]),
         new("Movement Reports", "reports/movement", "Reports", "bi-arrow-left-right", ["churn", "reasons"], ["Superadmin", "Supervisor", "Office Staff"]),
-        new("AI Assistant", "reports/ai-assistant", "Reports", "bi-stars", ["ask", "chat", "question", "assistant"], ["Superadmin", "Supervisor", "Office Staff"]),
         new("Knowledge Base", "knowledge-base", "Help", "bi-journal-text", ["help", "faq", "guide", "documentation", "manual", "product information", "glossary"])
     ];
 

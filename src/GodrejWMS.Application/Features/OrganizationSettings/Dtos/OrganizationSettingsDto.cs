@@ -5,4 +5,9 @@ public sealed record OrganizationSettingsDto(
     int? MaxWarehouses,
     int CurrentUserCount,
     int CurrentWarehouseCount,
-    bool ProductivityAnalysisEnabled = false);
+    bool ProductivityAnalysisEnabled = false,
+    bool AiChatEnabled = false,
+    bool AiImportsEnabled = false,
+    IReadOnlyList<string>? AiDisabledOperations = null,
+    IReadOnlyDictionary<string, int>? AiRoleHourlyLimits = null,
+    IReadOnlyList<string>? RoleNames = null);

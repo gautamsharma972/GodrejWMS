@@ -40,12 +40,16 @@ public sealed class UpdateRolePermissionsHandler(IApplicationDbContext db, Permi
         var byKey = await db.RolePermissions
             .ToDictionaryAsync(p => (p.RoleName, p.PermissionKey), cancellationToken);
 
-        var productivityEnabled = await db.OrganizationSettings.AsNoTracking().IsEnabledAsync(PermissionKeys.Reports.Productivity, cancellationToken);
+        var featureOn = new Dictionary<string, bool>();
+        foreach (var key in OrganizationFeatureGate.GatedKeys)
+        {
+            featureOn[key] = await db.OrganizationSettings.AsNoTracking().IsEnabledAsync(key, cancellationToken);
+        }
 
         foreach (var assignment in request.Assignments)
         {
             // A switched-off feature cannot be granted; its stored grants stay as they are.
-            if (OrganizationFeatureGate.IsGated(assignment.PermissionKey) && !productivityEnabled)
+            if (OrganizationFeatureGate.IsGated(assignment.PermissionKey) && !featureOn[assignment.PermissionKey])
             {
                 continue;
             }

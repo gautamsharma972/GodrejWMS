@@ -1,0 +1,240 @@
+{
+ "_note": "Mirror of the WMS assistant's routing targets (ReportKind, AnalyticsToolCatalog, queues). 'perm' is the permission key a user needs to be offered the target.",
+ "targets": [
+  {
+   "name": "CurrentStock",
+   "perm": [
+    "Menu.ViewReports"
+   ],
+   "desc": "All current stock across all locations, unfiltered."
+  },
+  {
+   "name": "SkuStock",
+   "perm": [
+    "Menu.ViewReports"
+   ],
+   "desc": "Stock totals grouped by SKU/material (one row per SKU)."
+  },
+  {
+   "name": "LocationStock",
+   "perm": [
+    "Menu.ViewReports"
+   ],
+   "desc": "Stock grouped by storage location (one row per location)."
+  },
+  {
+   "name": "PkmStock",
+   "perm": [
+    "Menu.ViewReports"
+   ],
+   "desc": "Stock grouped by SKU and PKM (manufacturing month) together."
+  },
+  {
+   "name": "InwardTransactions",
+   "perm": [
+    "Menu.ViewReports"
+   ],
+   "desc": "Inward (GRN/goods receipt) transaction headers."
+  },
+  {
+   "name": "InwardDetails",
+   "perm": [
+    "Menu.ViewReports"
+   ],
+   "desc": "Inward line-level detail (one row per material line on a GRN)."
+  },
+  {
+   "name": "InwardPutaway",
+   "perm": [
+    "Menu.ViewReports"
+   ],
+   "desc": "Inward requested quantity vs. quantity actually put away."
+  },
+  {
+   "name": "InwardExceptions",
+   "perm": [
+    "Menu.ViewReports"
+   ],
+   "desc": "Inward lines with a discrepancy: partially or fully failed allocation (short receipt)."
+  },
+  {
+   "name": "OutwardTransactions",
+   "perm": [
+    "Menu.ViewReports"
+   ],
+   "desc": "Outward/pullout transaction headers."
+  },
+  {
+   "name": "PickingDetails",
+   "perm": [
+    "Menu.ViewReports"
+   ],
+   "desc": "Picking line-level detail for pullouts (which locations stock was picked from)."
+  },
+  {
+   "name": "PendingPicking",
+   "perm": [
+    "Menu.ViewReports"
+   ],
+   "desc": "Pullout lines still waiting to be picked."
+  },
+  {
+   "name": "OutwardShortages",
+   "perm": [
+    "Menu.ViewReports"
+   ],
+   "desc": "Pullout lines with a shortage: partially or fully failed picking."
+  },
+  {
+   "name": "MovementRegister",
+   "perm": [
+    "Menu.ViewReports"
+   ],
+   "desc": "The internal stock-movement register: every location-to-location / SKU move."
+  },
+  {
+   "name": "LocationHistory",
+   "perm": [
+    "Menu.ViewReports"
+   ],
+   "desc": "Movement history filtered to one specific storage location."
+  },
+  {
+   "name": "SkuHistory",
+   "perm": [
+    "Menu.ViewReports"
+   ],
+   "desc": "Movement history filtered to one specific SKU."
+  },
+  {
+   "name": "Capacity",
+   "perm": [
+    "Menu.ViewReports"
+   ],
+   "desc": "Detailed warehouse capacity utilization by warehouse/zone/rack/level."
+  },
+  {
+   "name": "AvailableLocations",
+   "perm": [
+    "Menu.ViewReports"
+   ],
+   "desc": "Empty / available storage locations with free capacity."
+  },
+  {
+   "name": "BrandMaster",
+   "perm": [
+    "Menu.ViewReports"
+   ],
+   "desc": "The configured Brand Master list: brand counts and codes."
+  },
+  {
+   "name": "InventoryAging",
+   "perm": [
+    "Menu.ViewReports"
+   ],
+   "desc": "Stock bucketed by age since manufacture (0-30/31-60/61-90/90+ days) - slow-moving stock."
+  },
+  {
+   "name": "InventoryValuation",
+   "perm": [
+    "Menu.ViewReports"
+   ],
+   "desc": "Current stock valued at MRP per SKU: total boxes and total value."
+  },
+  {
+   "name": "WarehouseUtilizationByZone",
+   "perm": [
+    "Menu.ViewReports"
+   ],
+   "desc": "Zone-level percentage rollup of storage capacity utilization."
+  },
+  {
+   "name": "MovementReasonsBreakdown",
+   "perm": [
+    "Menu.ViewReports"
+   ],
+   "desc": "Internal stock movements grouped by reason."
+  },
+  {
+   "name": "MovementActivityByUser",
+   "perm": [
+    "Menu.ViewReports"
+   ],
+   "desc": "Internal stock movements grouped by which user performed them."
+  },
+  {
+   "name": "PulloutStockAgeAtPick",
+   "perm": [
+    "Menu.ViewReports"
+   ],
+   "desc": "How old stock was when picked for a pullout - FIFO-compliance check."
+  },
+  {
+   "name": "InwardPutawayTurnaround",
+   "perm": [
+    "Menu.ViewReports"
+   ],
+   "desc": "Hours between GRN received and put-away confirmed - SLA metric."
+  },
+  {
+   "name": "InwardRejectionReasons",
+   "perm": [
+    "Menu.ViewReports"
+   ],
+   "desc": "Rejected GRNs grouped by rejection reason."
+  },
+  {
+   "name": "StockAgeing",
+   "perm": [
+    "Menu.ViewDashboard"
+   ],
+   "desc": "Dashboard stock ageing by brand/AOP code/material in four age buckets."
+  },
+  {
+   "name": "PendingInwardPutaways",
+   "perm": [
+    "Menu.ViewInwardNoPkm",
+    "Inward.Confirm"
+   ],
+   "desc": "Inward (GRN without PKM) putaways still open: reference, date, status, lines and boxes. For a picker their own inward work; for a floor supervisor the putaway queue awaiting confirmation."
+  },
+  {
+   "name": "PendingPulloutQueue",
+   "perm": [
+    "Pullout.Confirm",
+    "Pullout.View"
+   ],
+   "desc": "Outward / pullout orders not yet confirmed or rejected that have picks - the queue a floor supervisor confirms."
+  }
+ ],
+ "roles": {
+  "picker": [
+   "Inward.Create",
+   "Menu.ViewInwardNoPkm"
+  ],
+  "floor_supervisor": [
+   "Inward.Confirm",
+   "Pullout.Confirm",
+   "Pullout.View",
+   "Inward.View"
+  ],
+  "office_staff": [
+   "Menu.ViewReports"
+  ],
+  "head_supervisor": [
+   "Menu.ViewReports",
+   "Menu.ViewDashboard",
+   "Inward.Confirm",
+   "Pullout.Confirm"
+  ],
+  "superadmin": [
+   "Menu.ViewReports",
+   "Menu.ViewDashboard",
+   "Reports.Productivity",
+   "Inward.Confirm",
+   "Pullout.Confirm",
+   "Inward.Create",
+   "Menu.ViewInwardNoPkm"
+  ]
+ }
+}

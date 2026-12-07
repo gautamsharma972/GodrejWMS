@@ -97,6 +97,15 @@ public static class PermissionKeys
         public const string Productivity = "Reports.Productivity";
     }
 
+    /// <summary>Separately priced AI features. Each exists only while a Platform Admin has switched it on for the organization.</summary>
+    public static class Ai
+    {
+        /// <summary>The AI Chat: questions, tables, charts, exports, drafts. It never saves data on its own.</summary>
+        public const string Chat = "Ai.Chat";
+        /// <summary>Uploads run from the chat (inward, materials, pullout) - each previewed and confirmed by the user.</summary>
+        public const string Imports = "Ai.Imports";
+    }
+
     public static class AuditTrail
     {
         public const string View = "AuditTrail.View";
@@ -124,6 +133,7 @@ public static class PermissionKeys
         Masters.View, Masters.Create, Masters.Edit, Masters.Deactivate, Masters.Delete,
         CycleCount.Schedule, CycleCount.ManageSchedule, CycleCount.Perform, CycleCount.Submit, CycleCount.Review, CycleCount.Reports,
         Reports.View, Reports.Export, Reports.Productivity,
+        Ai.Chat, Ai.Imports,
         AuditTrail.View,
         Users.View, Users.ManageAccounts, Users.Edit, Users.Delete, Users.AssignRoleAndScope, Users.ConfigurePermissions, Users.ResetPassword
     ];

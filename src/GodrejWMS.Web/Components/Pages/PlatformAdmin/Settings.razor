@@ -3,6 +3,7 @@
 @using GodrejWMS.Application.Features.OrganizationSettings.Commands
 @using GodrejWMS.Application.Features.OrganizationSettings.Dtos
 @using GodrejWMS.Application.Features.OrganizationSettings.Queries
+@using GodrejWMS.Application.Features.Reports.Chat
 @inject IMediator Mediator
 @inject ILogger<Settings> Logger
 
@@ -84,6 +85,54 @@
                     Turnaround time dashboard (page and dashboard card, web and mobile). When on, only the organization's
                     Superadmin can open it and grant it to other roles. When off it is hidden for everyone; role grants are kept.
                 </div>
+                <div class="form-check form-switch mt-3">
+                    <input class="form-check-input" type="checkbox" role="switch" id="feature-ai-chat"
+                           checked="@_aiChatEnabled" @onchange="e => { _aiChatEnabled = (bool)(e.Value ?? false); if (!_aiChatEnabled) _aiImportsEnabled = false; }" />
+                    <label class="form-check-label" for="feature-ai-chat">Ask Nexa (AI chat)</label>
+                </div>
+                <div class="form-text">
+                    Ask questions in English, Hindi, Marathi or Hinglish; tables, charts, Excel/CSV exports and drafted notes (web chat bubble and mobile).
+                    Uses a hosted AI service. When on, the organization's Superadmin chooses which roles get it. When off it is hidden for everyone.
+                </div>
+                <div class="form-check form-switch mt-3">
+                    <input class="form-check-input" type="checkbox" role="switch" id="feature-ai-imports"
+                           checked="@_aiImportsEnabled" disabled="@(!_aiChatEnabled)" @onchange="e => _aiImportsEnabled = (bool)(e.Value ?? false)" />
+                    <label class="form-check-label" for="feature-ai-imports">Ask Nexa uploads and changes</label>
+                </div>
+                <div class="form-text">
+                    Lets users upload inward, material and pullout Excel files in the chat, review a preview and confirm before anything is saved.
+                    Needs Ask Nexa. Granted to roles separately by the Superadmin.
+                </div>
+                <div class="mt-3 ps-4 border-start" style="@(_aiChatEnabled && _aiImportsEnabled ? "" : "opacity:.5")">
+                    <div class="fw-semibold small mb-1">What Ask Nexa may change</div>
+                    @foreach (var op in AiOperations.All)
+                    {
+                        var key = op.Key;
+                        <div class="form-check form-switch mb-1">
+                            <input class="form-check-input" type="checkbox" role="switch" id="@($"feature-ai-op-{key}")"
+                                   checked="@(!_aiDisabledOperations.Contains(key))" disabled="@(!(_aiChatEnabled && _aiImportsEnabled))"
+                                   @onchange="e => ToggleOperation(key, (bool)(e.Value ?? false))" />
+                            <label class="form-check-label" for="@($"feature-ai-op-{key}")">@op.Label</label>
+                            <div class="form-text mt-0">@op.Help</div>
+                        </div>
+                    }
+                </div>
+                <div class="mt-3 ps-4 border-start" style="@(_aiChatEnabled ? "" : "opacity:.5")">
+                    <div class="fw-semibold small mb-1">Ask Nexa messages per hour, by role</div>
+                    <div class="form-text mt-0 mb-2">The most one user of that role can send in any 60 minutes. Leave blank to use the default of @AiRoleLimits.DefaultPerHour per hour; enter 0 for no limit. A user with several roles gets the most generous one.</div>
+                    @foreach (var role in _roleNames)
+                    {
+                        var roleName = role;
+                        <div class="d-flex align-items-center gap-2 mb-1">
+                            <label class="small" style="min-width:11rem" for="@($"ai-limit-{roleName}")">@roleName</label>
+                            <input id="@($"ai-limit-{roleName}")" type="number" min="0" max="@AiRoleLimits.Max" class="form-control form-control-sm" style="max-width:8rem"
+                                   placeholder="@($"Default ({AiRoleLimits.DefaultPerHour})")" disabled="@(!_aiChatEnabled)"
+                                   value="@(_roleLimits.TryGetValue(roleName, out var current) ? current.ToString() : "")"
+                                   @onchange="e => SetRoleLimit(roleName, e.Value?.ToString())" />
+                            <span class="small text-muted">per hour</span>
+                        </div>
+                    }
+                </div>
                 @if (_featuresError is not null)
                 {
                     <div class="alert alert-danger mt-3 mb-0">@_featuresError</div>
@@ -111,6 +160,22 @@
     private bool _settingsSaved;
     private string? _settingsError;
     private bool _productivityEnabled;
+    private bool _aiChatEnabled;
+    private bool _aiImportsEnabled;
+    private readonly HashSet<string> _aiDisabledOperations = [];
+    private readonly Dictionary<string, int> _roleLimits = new(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyList<string> _roleNames = [];
+
+    private void SetRoleLimit(string role, string? text)
+    {
+        if (int.TryParse(text, out var n) && n >= 0) _roleLimits[role] = Math.Min(n, AiRoleLimits.Max);
+        else _roleLimits.Remove(role);
+    }
+
+    private void ToggleOperation(string key, bool enabled)
+    {
+        if (enabled) _aiDisabledOperations.Remove(key); else _aiDisabledOperations.Add(key);
+    }
     private bool _savingFeatures;
     private bool _featuresSaved;
     private string? _featuresError;
@@ -123,6 +188,13 @@
         _maxUsersInput = _settings.MaxUsers?.ToString() ?? string.Empty;
         _maxWarehousesInput = _settings.MaxWarehouses?.ToString() ?? string.Empty;
         _productivityEnabled = _settings.ProductivityAnalysisEnabled;
+        _aiChatEnabled = _settings.AiChatEnabled;
+        _aiImportsEnabled = _settings.AiImportsEnabled;
+        _roleNames = _settings.RoleNames ?? [];
+        _roleLimits.Clear();
+        foreach (var (role, limit) in _settings.AiRoleHourlyLimits ?? new Dictionary<string, int>()) _roleLimits[role] = limit;
+        _aiDisabledOperations.Clear();
+        foreach (var op in _settings.AiDisabledOperations ?? []) _aiDisabledOperations.Add(op);
     }
 
     private async Task SaveFeaturesAsync()
@@ -132,7 +204,7 @@
         _featuresSaved = false;
         try
         {
-            await Mediator.Send(new UpdateOrganizationFeaturesCommand(_productivityEnabled));
+            await Mediator.Send(new UpdateOrganizationFeaturesCommand(_productivityEnabled, _aiChatEnabled, _aiImportsEnabled, [.. _aiDisabledOperations], _roleLimits));
             await LoadSettingsAsync();
             _featuresSaved = true;
         }

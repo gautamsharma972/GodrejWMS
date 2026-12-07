@@ -39,7 +39,20 @@ internal sealed class OrderTiming
     public bool Involves(string userName) =>
         Same(UploadedBy, userName) || Same(CompletedBy, userName) || Same(RejectedBy, userName) || Work.Any(w => Same(w.UserName, userName));
 
-    public static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+    /// <summary>Same person? Forgiving on purpose, because people (and the AI assistant) type "picker 6" or "picker6" for "picker6@godrejwms":
+    /// ignores case, spaces and punctuation, and lets the part before the @ stand for the whole user name. Whole names only, so picker1 never matches picker10.</summary>
+    public static bool Same(string? a, string? b)
+    {
+        if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) return true;
+        if (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b)) return false;
+        var x = Key(a);
+        var y = Key(b);
+        return x.Length > 0 && (x == y || Key(Local(a)) == y || x == Key(Local(b)) || Key(Local(a)) == Key(Local(b)));
+    }
+
+    private static string Local(string name) => name.Contains('@') ? name[..name.IndexOf('@')] : name;
+
+    private static string Key(string name) => new([.. name.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant)]);
 }
 
 /// <summary>Reads the orders uploaded in a period with the times the app already records. Read only.</summary>

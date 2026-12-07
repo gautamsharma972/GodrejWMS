@@ -37,6 +37,11 @@ public static class ApiExceptionMapping
             // Report handlers reject bad filters / paging with this.
             return Results.BadRequest(new { message = ex.Message });
         }
+        catch (AiAssistantUnavailableException ex)
+        {
+            // The AI provider is down, not configured, or couldn't understand the question - a plain message the app can show.
+            return Results.Json(new { message = ex.Message }, statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
         catch (DbUpdateException)
         {
             // Another user changed the same stock or location at the same moment (concurrency token / unique key).
