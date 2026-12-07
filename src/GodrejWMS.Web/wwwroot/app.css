@@ -8548,3 +8548,8 @@ button.cpl-card:hover, .cpl-card.cpl-clickable:hover { border-color: #2563eb; }
 .kb-faq{border:1px solid rgba(100,116,139,.25);border-radius:10px;padding:.6rem .9rem;margin:.5rem 0}
 .kb-faq summary{cursor:pointer;font-weight:600}.kb-faq p{margin:.5rem 0 0;color:#64748b}
 @media (max-width:900px){.kb-layout{grid-template-columns:1fr}.kb-toc{position:static;flex-direction:row;flex-wrap:wrap}}
+
+/* Chat voice input */
+.chat-voice-lang { width: auto; flex: 0 0 auto; padding-right: 1.6rem; }
+.chat-mic.is-listening { background: #dc2626; border-color: #dc2626; color: #fff; animation: chat-mic-pulse 1.2s ease-in-out infinite; }
+@keyframes chat-mic-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, .45); } 50% { box-shadow: 0 0 0 8px rgba(220, 38, 38, 0); } }

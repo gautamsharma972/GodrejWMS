@@ -8,36 +8,60 @@
 <PageTitle>Ask Nexa - Godrej WMS</PageTitle>
 
 <div class="page-shell chat-page">
-    <div class="page-header">
-        <div>
-            <h1>Ask Nexa</h1>
-            <p class="page-kicker">Ask in English, हिन्दी, मराठी or Hinglish. Nothing is saved until you confirm.</p>
+    <header class="chat-page-header">
+        <div class="chat-page-identity">
+            <span class="chat-page-mark" aria-hidden="true"><i class="bi bi-stars"></i></span>
+            <div>
+                <h1>Ask Nexa</h1>
+                <p>Godrej WMS assistant</p>
+            </div>
         </div>
-        <button type="button" class="btn btn-outline-secondary chat-exit" @onclick="NewChat" title="Start a new chat" aria-label="New chat">
-            <i class="bi bi-plus-lg"></i> New chat
-        </button>
-        <a class="btn btn-outline-secondary chat-exit" href="scheduled-reports"><i class="bi bi-calendar-check"></i> Scheduled reports</a>
-        <button type="button" class="btn btn-outline-secondary chat-exit" @onclick="ExitFullScreen" title="Exit full screen" aria-label="Exit full screen">
-            <i class="bi bi-fullscreen-exit"></i> Exit full screen
-        </button>
-    </div>
+        <div class="chat-page-actions">
+            <a class="btn btn-outline-secondary" href="scheduled-reports" title="Scheduled reports" aria-label="Scheduled reports">
+                <i class="bi bi-calendar-check" aria-hidden="true"></i><span>Scheduled reports</span>
+            </a>
+            <button type="button" class="btn btn-outline-secondary chat-exit" @onclick="ExitFullScreen" title="Exit full screen" aria-label="Exit full screen">
+                <i class="bi bi-fullscreen-exit" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="btn btn-primary" @onclick="NewChat" title="Start a new chat" aria-label="New chat">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i><span>New chat</span>
+            </button>
+        </div>
+    </header>
 
     <AiChat InitialQuestion="@Question" />
 </div>
 
 <style>
-    /* The chat fills the space between the page header and the footer: no gap below it, and only the message list scrolls. */
-    .page:has(.chat-page) { height:100vh; overflow:hidden; }
-    .page:has(.chat-page) .content { display:flex; flex-direction:column; min-height:0; overflow:hidden; padding-bottom:0; }
-    .chat-page .page-header { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; }
-    .chat-exit { white-space:nowrap; }
+    .page:has(.chat-page) { height:100dvh; min-height:0; overflow:hidden; }
+    .page:has(.chat-page) .workspace { min-height:0; }
+    .page:has(.chat-page) .content { display:flex; flex-direction:column; min-height:0; overflow:hidden; padding-bottom:1rem; }
     .chat-page { flex:1; min-height:0; display:flex; flex-direction:column; gap:.75rem; }
-    .chat-page .chat-panel { flex:1; min-height:0; margin-bottom:0; border-bottom-left-radius:0; border-bottom-right-radius:0; border-bottom:0; }
+    .chat-page-header {
+        display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.75rem;
+        padding:.65rem .85rem; border:1px solid var(--wms-border); border-radius:12px; background:var(--wms-surface);
+    }
+    .chat-page-identity, .chat-page-actions { display:flex; align-items:center; gap:.65rem; }
+    .chat-page-identity h1 { font-size:1.2rem; line-height:1.2; }
+    .chat-page-identity p { margin:.15rem 0 0; font-size:.8rem; color:var(--wms-muted); }
+    .chat-page-mark {
+        display:grid; place-items:center; flex:none; width:2.65rem; height:2.65rem; border-radius:10px;
+        color:#fff; background:var(--wms-primary); font-size:1.25rem;
+    }
+    .chat-page-actions { gap:.4rem; }
+    .chat-page-actions .btn { min-height:2.5rem; white-space:nowrap; }
+    .chat-page-actions .chat-exit { width:2.5rem; padding:0; }
+    .chat-page .chat-panel { flex:1; min-height:0; margin:0; border-radius:14px; overflow:hidden; }
     .chat-page .chat-thread { flex:1; min-height:0; max-height:none; }
+    @@media (max-width: 640px) {
+        .chat-page-header { padding:.55rem; }
+        .chat-page-actions .btn { width:2.5rem; padding:0; }
+        .chat-page-actions .btn span { display:none; }
+    }
     @@media (max-height: 560px) {
-        .page:has(.chat-page) { height:auto; overflow:visible; }
+        .page:has(.chat-page) { height:auto; min-height:100dvh; overflow:visible; }
         .page:has(.chat-page) .content { overflow:visible; }
-        .chat-page .chat-panel { min-height:24rem; }
+        .chat-page .chat-thread { min-height:16rem; max-height:24rem; }
     }
 </style>
 

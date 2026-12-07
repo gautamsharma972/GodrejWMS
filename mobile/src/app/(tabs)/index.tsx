@@ -106,15 +106,6 @@ function WorkerHome() {
   ].filter(Boolean) as StatTile[];
 
   const actionTiles: ActionTile[] = [
-    permissions.includes("Ai.Chat") && {
-      key: "assistant",
-      icon: "sparkles-outline",
-      color: colors.primaryLink,
-      softColor: colors.primarySoft,
-      title: "Ask Nexa",
-      subtitle: "Ask in English, हिन्दी or मराठी",
-      route: "/assistant",
-    },
     canReports && {
       key: "reports",
       icon: "bar-chart-outline",

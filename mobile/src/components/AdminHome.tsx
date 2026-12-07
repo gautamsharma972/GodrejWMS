@@ -209,7 +209,6 @@ export function AdminHome() {
   const quickReports = QUICK_REPORT_KEYS.map((k) => REPORTS.find((r) => r.key === k)).filter(Boolean) as typeof REPORTS;
 
   const quickActions: QuickAction[] = [
-    permissions.includes("Ai.Chat") && { key: "assistant", label: "Ask Nexa", icon: "sparkles-outline" as const, onPress: () => go("/assistant") },
     canInventory && { key: "inventory", label: "Inventory", icon: "layers-outline" as const, onPress: () => openReport("material-stock") },
     canConsolidated && { key: "picklist", label: "Pick-list", icon: "list-outline" as const, onPress: () => go("/consolidated-picklist") },
     // Productivity analysis when the organisation has it switched on and the user may open it; otherwise the reports list.

@@ -322,6 +322,38 @@ window.godrejWms = {
         });
     },
 
+    // Voice input for the chat box using the browser's built-in speech recognition (Chrome, Edge, Safari). Nothing is installed or
+    // stored here; the browser sends the audio to its own speech service. The mic button is hidden where the API is missing.
+    attachVoice: function (input, button, langSelect) {
+        if (!input || !button || button.__voice) return;
+        button.__voice = true;
+        const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!Rec) { button.style.display = "none"; if (langSelect) langSelect.style.display = "none"; return; }
+        let rec = null;
+        let base = "";
+        const setText = (t) => { input.value = t; input.dispatchEvent(new Event("input", { bubbles: true })); };
+        const stop = () => { if (rec) { try { rec.stop(); } catch (e) { } } };
+        button.addEventListener("click", () => {
+            if (rec) { stop(); return; }
+            rec = new Rec();
+            rec.lang = (langSelect && langSelect.value) || "en-IN";
+            rec.interimResults = true;
+            rec.continuous = false;
+            base = input.value ? input.value.trimEnd() + " " : "";
+            rec.onstart = () => { button.classList.add("is-listening"); button.setAttribute("aria-pressed", "true"); button.title = "Listening - click to stop"; };
+            rec.onresult = (e) => {
+                let t = "";
+                for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
+                setText((base + t).slice(0, 2000));
+            };
+            rec.onerror = (e) => {
+                if (e.error === "not-allowed" || e.error === "service-not-allowed") button.title = "Microphone blocked - allow it in the browser's site settings";
+            };
+            rec.onend = () => { rec = null; button.classList.remove("is-listening"); button.setAttribute("aria-pressed", "false"); input.focus(); };
+            try { rec.start(); } catch (e) { rec = null; }
+        });
+    },
+
     attachAutosize: function (el) {
         if (!el || el.__autosize) return;
         el.__autosize = true;
@@ -335,7 +367,9 @@ window.godrejWms = {
         if (!el) return;
         const rows = el.querySelectorAll(".chat-row");
         const last = rows[rows.length - 1];
-        if (last && last.classList.contains("chat-row-bot") && !last.querySelector(".chat-typing") && last.offsetHeight > el.clientHeight * 0.8) {
+        if (!last) {
+            el.scrollTop = 0;
+        } else if (last.classList.contains("chat-row-bot") && !last.querySelector(".chat-typing") && last.offsetHeight > el.clientHeight * 0.8) {
             el.scrollTop = last.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 8;
         } else {
             el.scrollTop = el.scrollHeight;
