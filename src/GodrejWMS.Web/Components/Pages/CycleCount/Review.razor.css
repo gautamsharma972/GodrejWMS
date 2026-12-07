@@ -121,6 +121,52 @@
     list-style: none;
 }
 
+.cycle-review-bulk,
+.cycle-review-bulk-confirm,
+.cycle-review-bulk-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.cycle-review-bulk {
+    padding: 0 0.85rem 0.65rem;
+}
+
+.cycle-review-bulk-mark {
+    margin-inline-start: auto;
+}
+
+.cycle-review-bulk-confirm {
+    justify-content: space-between;
+    margin: 0 0.85rem 0.65rem;
+}
+
+.cycle-review-columns-line,
+.cycle-review-results > li {
+    display: flex;
+    align-items: stretch;
+}
+
+.cycle-review-columns-line > .cycle-review-columns,
+.cycle-review-results > li > .cycle-review-row {
+    flex: 1;
+    min-width: 0;
+}
+
+.cycle-review-check {
+    display: flex;
+    flex: 0 0 2.5rem;
+    align-items: center;
+    justify-content: center;
+}
+
+.cycle-review-columns-line > .cycle-review-check {
+    border-block: 1px solid var(--wms-border);
+    background: var(--wms-surface-muted);
+}
+
 .cycle-review-results > li + li,
 .cycle-review-footer,
 .cycle-review-state {
@@ -211,7 +257,7 @@
 }
 
 @container (max-width: 49rem) {
-    .cycle-review-columns {
+    .cycle-review-columns-line {
         display: none;
     }
 

@@ -63,14 +63,46 @@
             }
             else
             {
-                <div class="cycle-review-columns" aria-hidden="true">
-                    <span>Rack / Batch</span><span>Submitted by</span><span>Count summary</span><span>Net difference</span><span>Review status</span>
+                <div class="cycle-review-bulk" role="group" aria-label="Review several racks">
+                    <button type="button" class="btn btn-sm btn-outline-primary" @onclick="SelectAllAsync" disabled="@_busy">
+                        <i class="bi bi-check2-square" aria-hidden="true"></i> Select all
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="DeselectAll" disabled="@(_busy || _selected.Count == 0)">
+                        <i class="bi bi-square" aria-hidden="true"></i> Deselect all
+                    </button>
+                    <span class="cycle-review-meta" role="status"><strong>@_selected.Count.ToString("N0")</strong> selected</span>
+                    <button type="button" class="btn btn-sm btn-success cycle-review-bulk-mark" @onclick="() => _confirming = true" disabled="@(_busy || _selected.Count == 0)">
+                        <i class="bi bi-check2-circle" aria-hidden="true"></i> Mark as reviewed
+                    </button>
+                </div>
+                @if (_confirming && _selected.Count > 0)
+                {
+                    <div class="alert alert-warning cycle-review-bulk-confirm" role="alertdialog" aria-label="Confirm review">
+                        <span>Mark <strong>@_selected.Count.ToString("N0")</strong> @(_selected.Count == 1 ? "rack" : "racks") as reviewed? When every rack of a cycle count is reviewed, it closes and the counts are applied to stock. This cannot be undone.</span>
+                        <span class="cycle-review-bulk-actions">
+                            <button type="button" class="btn btn-sm btn-success" @onclick="MarkSelectedAsync" disabled="@_busy">
+                                @if (_busy) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> <span>Reviewing...</span> } else { <span>Yes, mark as reviewed</span> }
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => _confirming = false" disabled="@_busy">Cancel</button>
+                        </span>
+                    </div>
+                }
+                <div class="cycle-review-columns-line" aria-hidden="true">
+                    <span class="cycle-review-check"></span>
+                    <div class="cycle-review-columns">
+                        <span>Rack / Batch</span><span>Submitted by</span><span>Count summary</span><span>Net difference</span><span>Review status</span>
+                    </div>
                 </div>
                 <ul class="cycle-review-results">
                     @foreach (var i in _page.Items)
                     {
                         var reviewed = i.ReviewStatus == CycleCountReviewStatus.Reviewed;
                         <li @key="(i.BatchId, i.RackCode)">
+                            <label class="cycle-review-check">
+                                <input type="checkbox" class="form-check-input" aria-label="Select rack @i.RackCode of @i.BatchNumber"
+                                       checked="@_selected.Contains((i.BatchId, i.RackCode))" disabled="@(reviewed || _busy)"
+                                       @onchange="e => Toggle((i.BatchId, i.RackCode), e.Value is true)" />
+                            </label>
                             <button type="button" class="cycle-review-row" @onclick="() => OpenAsync(i)">
                                 <span class="cycle-review-identity">
                                     <span class="visually-hidden">Open review for </span>
@@ -311,6 +343,8 @@
     private string? _error;
     private string? _message;
     private bool _busy;
+    private bool _confirming;
+    private readonly HashSet<(int BatchId, string RackCode)> _selected = [];
     private string? _remarks;
     private string _fLocation = string.Empty;
     private string _fMaterial = string.Empty;
@@ -320,9 +354,14 @@
 
     protected override Task OnInitializedAsync() => LoadAsync(1);
 
-    private Task ReloadAsync() => LoadAsync(1);
+    private Task ReloadAsync()
+    {
+        // A selection belongs to what was on screen: never review racks a new filter has hidden.
+        DeselectAll();
+        return LoadAsync(1);
+    }
 
-    private async Task OnSearchKeyUp(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e) => await LoadAsync(1);
+    private async Task OnSearchKeyUp(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e) => await ReloadAsync();
 
     private async Task LoadAsync(int page)
     {
@@ -333,6 +372,73 @@
             _page = await Mediator.Send(new GetCycleCountReviewsQuery(null, Enum.TryParse<CycleCountReviewStatus>(_statusText, out var s) ? s : null, _search, page, 15));
         }
         catch (Exception ex) { Logger.LogWarning(ex, "Unable to load cycle count reviews"); _error = ex.Message; }
+    }
+
+    private void Toggle((int BatchId, string RackCode) rack, bool selected)
+    {
+        if (selected) _selected.Add(rack); else _selected.Remove(rack);
+        _confirming = false;
+    }
+
+    private void DeselectAll()
+    {
+        _selected.Clear();
+        _confirming = false;
+    }
+
+    /// <summary>Every rack still waiting for review that matches the search and status filter, on all pages.</summary>
+    private async Task SelectAllAsync()
+    {
+        _error = _message = null;
+        _confirming = false;
+        if (_statusText == nameof(CycleCountReviewStatus.Reviewed))
+        {
+            _message = "These racks are already reviewed. Choose \"All statuses\" or \"Pending Review\" to select racks.";
+            return;
+        }
+        try
+        {
+            for (var page = 1; ; page++)
+            {
+                var result = await Mediator.Send(new GetCycleCountReviewsQuery(null, CycleCountReviewStatus.PendingReview, _search, page, 100));
+                foreach (var i in result.Items) _selected.Add((i.BatchId, i.RackCode));
+                if (!result.HasNextPage) break;
+            }
+            if (_selected.Count == 0) _message = "No racks are waiting for review.";
+        }
+        catch (Exception ex) { Logger.LogWarning(ex, "Unable to select cycle count reviews"); _error = ex.Message; }
+    }
+
+    private async Task MarkSelectedAsync()
+    {
+        if (_busy || _selected.Count == 0) return;
+        _busy = true;
+        _error = _message = null;
+        var done = 0;
+        var failed = new List<string>();
+        try
+        {
+            foreach (var rack in _selected.OrderBy(r => r.BatchId).ThenBy(r => r.RackCode).ToList())
+            {
+                try
+                {
+                    if (await Mediator.Send(new MarkCycleCountReviewedCommand(rack.BatchId, rack.RackCode))) done++;
+                    _selected.Remove(rack);
+                }
+                catch (Exception ex)
+                {
+                    // Stop at the first failure: the racks not reached stay selected.
+                    Logger.LogWarning(ex, "Unable to mark rack {Rack} of cycle count {BatchId} as reviewed", rack.RackCode, rack.BatchId);
+                    failed.Add($"Rack {rack.RackCode}: {ex.Message}");
+                    break;
+                }
+            }
+            if (done > 0) _message = $"{done:N0} {(done == 1 ? "rack" : "racks")} marked as reviewed.";
+            if (failed.Count > 0) _error = $"{failed[0]} {_selected.Count:N0} selected rack(s) were not marked.";
+            _confirming = false;
+            await LoadAsync(_pageNumber);
+        }
+        finally { _busy = false; }
     }
 
     private async Task OpenAsync(CycleCountReviewListItemDto item)
