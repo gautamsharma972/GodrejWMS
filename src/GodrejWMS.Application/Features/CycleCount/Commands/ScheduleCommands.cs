@@ -364,7 +364,11 @@ internal static class CycleCountWarnings
             .CountAsync(t => t.WarehouseId == warehouseId && !t.IsRejected
                 && t.Lines.Any(l => l.Putaways.Any(p => !p.IsPickerPlaced && p.ExcludedLocation == null)), cancellationToken);
         var pullouts = await db.PulloutTransactions.AsNoTracking()
-            .CountAsync(t => t.WarehouseId == warehouseId && !t.IsRejected && t.IsConfirmed && t.ConfirmedAt == null, cancellationToken);
+            // Only a pullout that still has a pick the picker has not confirmed can move stock. One whose picks are all
+            // confirmed is just waiting for "Loading Completed", and one with no pick at all (nothing could be allocated)
+            // can never be worked or closed, so neither blocks a count.
+            .CountAsync(t => t.WarehouseId == warehouseId && !t.IsRejected && t.IsConfirmed && t.ConfirmedAt == null
+                && t.Lines.Any(l => l.Picks.Any(pk => pk.PickedAt == null)), cancellationToken);
         var messages = new List<string>();
         if (inward > 0) messages.Add($"{inward} inward order(s) still have put-aways the picker has not placed.");
         if (pullouts > 0) messages.Add($"{pullouts} pullout(s) are still being picked; their picks can move stock that is being counted.");
