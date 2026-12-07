@@ -66,6 +66,7 @@ function RootNavigator() {
       <Stack.Screen name="consolidated-picklist/[key]" options={{ title: "Consolidated Pick-list" }} />
       <Stack.Screen name="cycle-count-queue" options={{ title: "Cycle Count" }} />
       <Stack.Screen name="cycle-count/[id]" options={{ title: "Cycle Count" }} />
+      <Stack.Screen name="assistant" options={{ title: "Ask Nexa" }} />
       <Stack.Screen name="reports/index" options={{ title: "Reports" }} />
       <Stack.Screen name="reports/[key]" options={{ title: "Report" }} />
     </Stack>

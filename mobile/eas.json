@@ -13,6 +13,16 @@
         "EXPO_PUBLIC_API_BASE_URL": "https://gcplapi.logivue.in"
       }
     },
+    "playstore": {
+      "distribution": "store",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://gcplapi.logivue.in"
+      }
+    },
     "production": {
       "distribution": "internal",
       "android": {

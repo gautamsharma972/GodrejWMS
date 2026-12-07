@@ -1,6 +1,9 @@
 import { apiDownload, apiRequest, apiUpload } from "./client";
 import type {
   StockAgingRowDto,
+  AssistantAnswerDto,
+  ChatMessageDto,
+  ChatReplyDto,
   StockSummaryDto,
   AopLocationOptionDto,
   AssignInwardPutawayPkmRequest,
@@ -412,4 +415,18 @@ export function getReport<T>(token: string, path: string, query: ReportQuery): P
 /** The same report as an Excel file (needs the Reports.Export permission on the server). */
 export function downloadReport(token: string, path: string, query: ReportQuery) {
   return apiDownload(`/api/reports/${path}`, token, { ...query, export: true });
+}
+
+// --- AI assistant (every role; the server limits what it can reach to the caller's permissions) ---
+
+export function askAssistant(token: string, question: string): Promise<AssistantAnswerDto> {
+  return apiRequest<AssistantAnswerDto>("/api/assistant/ask", { method: "POST", token, body: { question } });
+}
+
+export function chatWithAssistant(token: string, messages: ChatMessageDto[]): Promise<ChatReplyDto> {
+  return apiRequest<ChatReplyDto>("/api/assistant/chat", { method: "POST", token, body: { messages } });
+}
+
+export function downloadAssistantFile(token: string, id: string) {
+  return apiDownload(`/api/assistant/download/${id}`, token);
 }

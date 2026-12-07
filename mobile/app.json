@@ -18,8 +18,8 @@
       }
     },
     "android": {
-      "package": "in.logivue.gcpl.wms.pickers",
-      "versionCode": 11,
+      "package": "com.nexspire.wms",
+      "versionCode": 15,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -57,6 +57,13 @@
           "ios": {
             "enableSceneSupport": true
           }
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Allow Godrej WMS to use the microphone so you can speak your questions to Ask Nexa.",
+          "speechRecognitionPermission": "Allow Godrej WMS to turn your speech into text for Ask Nexa."
         }
       ]
     ],

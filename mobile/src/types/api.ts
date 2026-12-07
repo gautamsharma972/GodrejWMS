@@ -864,3 +864,41 @@ export interface StockSummaryDto {
   virtualStockBoxes: number;
   bySeason: SeasonBreakdownDto[];
 }
+
+/** Answer from the role-aware AI assistant. `declined` means nothing in the user's role could answer
+ * (the text is in `summary`); otherwise `columns`/`rows` hold the table behind the summary. */
+export interface AssistantAnswerDto {
+  target: string;
+  reasoning: string;
+  summary: string;
+  columns: string[];
+  rows: Record<string, string>[];
+  totalCount: number;
+  declined: boolean;
+}
+
+/** Something rich the chat produced next to its text. `type` is table | bar | pie | download. */
+export interface ChatAttachmentDto {
+  type: "table" | "bar" | "pie" | "download" | "confirm";
+  title: string;
+  columns?: string[] | null;
+  rows?: string[][] | null;
+  totalCount: number;
+  points?: { label: string; value: number }[] | null;
+  downloadId?: string | null;
+  fileName?: string | null;
+  actionId?: string | null;
+  canConfirm?: boolean;
+}
+
+export interface ChatReplyDto {
+  text: string;
+  attachments: ChatAttachmentDto[];
+  /** Up to three follow-up questions to offer as one-tap chips. */
+  suggestions?: string[] | null;
+}
+
+export interface ChatMessageDto {
+  role: "user" | "assistant";
+  text: string;
+}
