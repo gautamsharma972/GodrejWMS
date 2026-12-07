@@ -26,6 +26,15 @@ public sealed class AskAiChatHandler(IAiChatService chat, IAiToolbox toolbox, ID
             .Select(m => new ChatMessage(m.Role, m.Text.Length > MaxCharsPerMessage ? m.Text[..MaxCharsPerMessage] : m.Text))
             .ToList();
 
+        // Images cost far more than text, so only the most recent message that carried any keeps them: enough for follow-ups
+        // ("now prepare it as an inward") without paying for every photo of the chat on every turn.
+        var window = request.Messages.Where(m => !string.IsNullOrWhiteSpace(m.Text) && m.Role is "user" or "assistant").TakeLast(MaxMessages).ToList();
+        var withImages = window.FindLastIndex(m => m.Role == "user" && m.Images is { Count: > 0 });
+        if (withImages >= 0)
+        {
+            messages[withImages] = messages[withImages] with { Images = ChatImages.Validate(window[withImages].Images!) };
+        }
+
         // The conversation must start and end with the user.
         while (messages.Count > 0 && messages[0].Role != "user") messages.RemoveAt(0);
         if (messages.Count == 0 || messages[^1].Role != "user")
@@ -35,7 +44,7 @@ public sealed class AskAiChatHandler(IAiChatService chat, IAiToolbox toolbox, ID
 
         // The same question asked again moments later is answered from memory: no model call, so no tokens and no message used.
         // Only a fresh single-message question qualifies; a follow-up depends on the conversation. "refresh" asks for a new look.
-        var cacheable = answerCache is not null && messages.Count == 1 && !messages[0].Text.Contains("refresh", StringComparison.OrdinalIgnoreCase)
+        var cacheable = answerCache is not null && messages.Count == 1 && messages[0].Images is null && !messages[0].Text.Contains("refresh", StringComparison.OrdinalIgnoreCase)
             && !messages[0].Text.Contains("[Attached file:", StringComparison.Ordinal);
         if (cacheable && answerCache!.TryGet(user.UserId, messages[0].Text, out var age) is { } saved)
         {

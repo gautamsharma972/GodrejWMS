@@ -1,5 +1,6 @@
 using GodrejWMS.Application.Common.Interfaces;
 using GodrejWMS.Application.Features.Reports.Chat;
+using GodrejWMS.Application.Features.Reports.Commands;
 using GodrejWMS.Application.Features.Reports.Queries;
 using MediatR;
 using Microsoft.Extensions.Caching.Memory;
@@ -40,6 +41,19 @@ public static class AssistantEndpoints
                 return Results.Ok(await mediator.Send(new AskAiChatQuery(body.Messages), ct));
             }))
             .RequireAuthorization(Policy).WithName("AssistantChat");
+
+        // The user's own tap on Confirm for a change Nexa prepared; the command checks the import permission again.
+        g.MapPost("/actions/{id}/confirm", (string id, IMediator mediator, CancellationToken ct) =>
+            ApiExceptionMapping.RunAsync(async () => Results.Ok(await mediator.Send(new ConfirmAiActionCommand(id), ct))))
+            .RequireAuthorization(Policy).WithName("AssistantConfirm");
+
+        g.MapPost("/actions/{id}/cancel", (string id, IMediator mediator, CancellationToken ct) =>
+            ApiExceptionMapping.RunAsync(async () =>
+            {
+                await mediator.Send(new CancelAiActionCommand(id), ct);
+                return Results.NoContent();
+            }))
+            .RequireAuthorization(Policy).WithName("AssistantCancel");
 
         // Files the chat generated; only the user who asked can fetch them.
         g.MapGet("/download/{id}", (string id, IAiDownloadStore store, ICurrentUserService user) =>

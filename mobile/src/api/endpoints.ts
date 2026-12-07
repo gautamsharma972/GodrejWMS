@@ -2,6 +2,7 @@ import { apiDownload, apiRequest, apiUpload } from "./client";
 import type {
   StockAgingRowDto,
   AssistantAnswerDto,
+  AiImportResultDto,
   ChatMessageDto,
   ChatReplyDto,
   StockSummaryDto,
@@ -425,6 +426,15 @@ export function askAssistant(token: string, question: string): Promise<Assistant
 
 export function chatWithAssistant(token: string, messages: ChatMessageDto[]): Promise<ChatReplyDto> {
   return apiRequest<ChatReplyDto>("/api/assistant/chat", { method: "POST", token, body: { messages } });
+}
+
+/** The user's own tap on Confirm: only this saves a change Nexa prepared. */
+export function confirmAssistantAction(token: string, id: string): Promise<AiImportResultDto> {
+  return apiRequest<AiImportResultDto>(`/api/assistant/actions/${id}/confirm`, { method: "POST", token });
+}
+
+export function cancelAssistantAction(token: string, id: string): Promise<void> {
+  return apiRequest<void>(`/api/assistant/actions/${id}/cancel`, { method: "POST", token });
 }
 
 export function downloadAssistantFile(token: string, id: string) {

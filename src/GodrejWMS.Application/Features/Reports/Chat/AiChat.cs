@@ -1,7 +1,7 @@
 namespace GodrejWMS.Application.Features.Reports.Chat;
 
 /// <summary>One turn of the conversation. <see cref="Role"/> is "user" or "assistant".</summary>
-public sealed record ChatMessage(string Role, string Text);
+public sealed record ChatMessage(string Role, string Text, IReadOnlyList<ChatImage>? Images = null);
 
 public sealed record ChatPoint(string Label, decimal Value);
 

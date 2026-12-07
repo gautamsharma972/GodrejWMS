@@ -93,6 +93,7 @@ export function InwardLocationChangeModal({ putawayId, token, onClose, onSubmit 
               <View style={styles.rowHeader}>
                 <Text style={styles.rowLocation}>{item.locationCode}</Text>
                 {item.isCurrent && <Text style={styles.currentTag}>Current</Text>}
+                {item.hasOpenPick && <Text style={styles.gitOutTag}>GIT-OUT</Text>}
               </View>
               <Text style={styles.rowMeta}>
                 {item.zoneTypeName} · {item.freeBoxes} free of {item.capacityBoxes} boxes
@@ -108,6 +109,9 @@ export function InwardLocationChangeModal({ putawayId, token, onClose, onSubmit 
         <View style={styles.form}>
           <Text style={styles.selectedLabel}>New location</Text>
           <Text style={styles.selectedValue}>{selected.locationCode}</Text>
+          {selected.hasOpenPick && (
+            <Text style={styles.gitOutWarning}>GIT-OUT: boxes here are still waiting to be picked. Apply only if the space is really free.</Text>
+          )}
 
           <TextField
             label="Reason"
@@ -154,6 +158,8 @@ const styles = themed(() => ({
   rowHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   rowLocation: { ...typography.subtitle, color: colors.textPrimary },
   currentTag: { fontSize: 11, color: colors.primaryLink, fontWeight: "700" },
+  gitOutTag: { fontSize: 11, color: colors.danger, fontWeight: "700" },
+  gitOutWarning: { color: colors.danger, marginBottom: spacing.md, fontSize: 13, fontWeight: "600" },
   rowMeta: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
   empty: { textAlign: "center", color: colors.textMuted, marginTop: spacing.xxxl },
   form: { paddingTop: spacing.md },

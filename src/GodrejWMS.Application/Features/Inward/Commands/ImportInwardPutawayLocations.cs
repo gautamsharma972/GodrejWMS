@@ -7,6 +7,7 @@ using GodrejWMS.Application.Common.Permissions;
 using GodrejWMS.Domain.Entities;
 using GodrejWMS.Domain.Enums;
 using GodrejWMS.Domain.Services;
+using GodrejWMS.Application.Features.StockMaster;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,7 +19,8 @@ public sealed record ImportInwardPutawayLocationsCommand(
     Stream FileStream,
     string Reason) : IRequest<ImportInwardPutawayLocationsResult>;
 
-public sealed record ImportInwardPutawayLocationsResult(int UpdatedLocations, int UpdatedQuantities);
+public sealed record ImportInwardPutawayLocationsResult(
+    int UpdatedLocations, int UpdatedQuantities, IReadOnlyList<string>? PickPendingWarnings = null);
 
 public sealed class ImportInwardPutawayLocationsValidator : AbstractValidator<ImportInwardPutawayLocationsCommand>
 {
@@ -356,6 +358,14 @@ public sealed class ImportInwardPutawayLocationsHandler(IApplicationDbContext db
             }
         }
 
-        return new ImportInwardPutawayLocationsResult(updatedLocations, updatedQuantities);
+        // Locations typed by the user are applied, but the ones still waiting to be picked (GIT-OUT) are reported back.
+        var pickPending = await StockFlowStatus.PickPendingPositionsAsync(db, null, cancellationToken);
+        var warnings = changed
+            .Select(p => plan[p.Id].Position)
+            .DistinctBy(p => p.Id)
+            .Where(p => pickPending.ContainsKey(p.Id))
+            .Select(p => StockFlowStatus.PickPendingText(p.LocationCode, pickPending[p.Id]))
+            .ToList();
+        return new ImportInwardPutawayLocationsResult(updatedLocations, updatedQuantities, warnings);
     }
 }

@@ -3,6 +3,7 @@ using GodrejWMS.Application.Common.Interfaces;
 using GodrejWMS.Application.Features.Inward.Dtos;
 using GodrejWMS.Domain.Entities;
 using GodrejWMS.Domain.Services;
+using GodrejWMS.Application.Features.StockMaster;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -108,6 +109,8 @@ public sealed class GetInwardPalletChangeOptionsHandler(IApplicationDbContext db
             })
             .ToListAsync(cancellationToken);
 
+        var pickPending = await StockFlowStatus.PickPendingPositionsAsync(db, null, cancellationToken);
+
         var options = positions
             .Select(p =>
             {
@@ -120,7 +123,7 @@ public sealed class GetInwardPalletChangeOptionsHandler(IApplicationDbContext db
                 return new InwardPalletChangeOptionDto(
                     p.Id, p.LocationCode, p.LocationSubtypeId, p.LocationSubtypeCode, p.LocationSubtypeName,
                     p.ZoneTypeId, p.ZoneTypeCode, p.ZoneTypeName, p.DistancePriority,
-                    (int)effectiveCapacity, occupied, free, isCurrent);
+                    (int)effectiveCapacity, occupied, free, isCurrent, pickPending.ContainsKey(p.Id));
             })
             .Where(o => o.IsCurrent || (o.LocationSubtypeId == putaway.PalletPosition.LocationSubtypeId && o.FreeBoxes > 0
                 && !blockedByOtherMaterial.Contains(o.Id) && !blockedByDifferentPkm.Contains(o.Id)

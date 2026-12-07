@@ -67,6 +67,30 @@ public static class StockFlowStatus
             .ToListAsync(cancellationToken);
     }
 
+    /// <summary>Locations that still hold boxes waiting to be picked (shown as GIT-OUT), with the pullout references waiting there. Put-away
+    /// must not be suggested into them until the picker submits the pick: the books show room that is not physically free yet.</summary>
+    public static async Task<Dictionary<int, IReadOnlyList<string>>> PickPendingPositionsAsync(
+        IApplicationDbContext db, int? warehouseId, CancellationToken cancellationToken)
+    {
+        var picks = await OpenPicksAsync(db, warehouseId, cancellationToken);
+        if (picks.Count == 0)
+        {
+            return [];
+        }
+
+        var pickIds = picks.Select(p => p.PickId).ToList();
+        var references = await db.PulloutPicks.AsNoTracking()
+            .Where(p => pickIds.Contains(p.Id))
+            .Select(p => new { p.PalletPositionId, p.PulloutTransactionLine.PulloutTransaction.ReferenceNumber })
+            .ToListAsync(cancellationToken);
+        return references.GroupBy(r => r.PalletPositionId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g.Select(r => r.ReferenceNumber).Distinct().Order().ToList());
+    }
+
+    /// <summary>The sentence used wherever a user chooses such a location by hand.</summary>
+    public static string PickPendingText(string locationCode, IReadOnlyList<string> pulloutReferences) =>
+        $"{locationCode} is GIT-OUT: boxes are still waiting to be picked for {string.Join(", ", pulloutReferences)}.";
+
     /// <summary>Splits a book quantity into (in stock, git-in) given the pending put-away boxes of the same cell.</summary>
     public static (decimal InStock, decimal GitIn) Split(decimal bookQuantity, decimal pendingPutaway)
     {

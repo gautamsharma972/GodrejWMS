@@ -716,6 +716,10 @@
                                                         {
                                                             <span class="putaway-current-badge">Current</span>
                                                         }
+                                                        @if (option.HasOpenPick)
+                                                        {
+                                                            <span class="badge text-bg-warning" title="Boxes here are still waiting to be picked">GIT-OUT</span>
+                                                        }
                                                     </div>
                                                     <div class="putaway-location-meta">
                                                         <span>Rack @RackCodeOf(option.LocationCode)</span>
@@ -742,6 +746,10 @@
                         }
                     </div>
 
+                    @if ((_changeOptions ?? []).Any(o => o.HasOpenPick && !o.IsCurrent && _selectedChangePositionIds.Contains(o.Id)))
+                    {
+                        <div class="alert alert-warning mb-0" role="alert">A selected location is GIT-OUT: boxes there are still waiting to be picked. Apply only if the space is really free.</div>
+                    }
                     <div class="slide-over-footer putaway-change-footer">
                         <div class="putaway-selection-summary">
                             <strong>@SelectedChangeQuantity.ToString("0.###") / @_changeMaximumQuantityBoxes.ToString("0.###") boxes</strong>
@@ -1596,6 +1604,10 @@
                 updatedParts.Count == 0
                     ? "Workbook validated. No allocations were changed."
                     : $"Updated {string.Join(" and ", updatedParts)} from Excel.");
+            if (result.PickPendingWarnings is { Count: > 0 } pickPending)
+            {
+                await JsRuntime.InvokeVoidAsync("godrejWms.showToast", $"Check these: {string.Join(" ", pickPending)}", "danger");
+            }
         }
         catch (Exception ex)
         {

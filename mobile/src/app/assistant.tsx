@@ -1,10 +1,10 @@
 import { Stack } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Animated, KeyboardAvoidingView, Platform, ScrollView, Share, Text, TextInput, TouchableOpacity, View } from "react-native";
-import { downloadAssistantFile } from "../api/endpoints";
+import { Alert, Animated, Image, KeyboardAvoidingView, Platform, ScrollView, Share, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { cancelAssistantAction, confirmAssistantAction, downloadAssistantFile } from "../api/endpoints";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
-import { addNotice, clearChat, loadChat, retry, sendMessage, useChat, type Turn } from "../chat/assistantStore";
+import { addNotice, clearChat, finishAction, loadChat, retry, sendMessage, useChat, type Turn } from "../chat/assistantStore";
 import { AppIcon } from "../components/ui/AppIcon";
 import { BarRow } from "../components/ui/BarRow";
 import { FadeInUp } from "../components/ui/FadeInUp";
@@ -12,7 +12,7 @@ import { HeaderAccountButton } from "../components/ui/HeaderAccountButton";
 import { PieChart } from "../components/ui/PieChart";
 import { RichText } from "../components/ui/RichText";
 import { Screen } from "../components/ui/Screen";
-import type { ChatAttachmentDto } from "../types/api";
+import type { ChatAttachmentDto, ChatImageDto } from "../types/api";
 import { colors, radius, shadow, spacing, typography, themed } from "../theme";
 import { lightTap, successPulse } from "../utils/haptics";
 import { saveAndShareFile } from "../utils/saveAndShare";
@@ -29,6 +29,35 @@ try {
 }
 // Always the same function between renders (module scope), so the hook order never changes.
 const useSpeechEvent: SpeechModule["useSpeechRecognitionEvent"] = Speech?.useSpeechRecognitionEvent ?? ((() => undefined) as never);
+
+/** Photos need native modules too, so the same rule: the camera button only appears in a build that has them. */
+type PickerModule = typeof import("expo-image-picker");
+type ManipulatorModule = typeof import("expo-image-manipulator");
+let Picker: PickerModule | null = null;
+let Manipulator: ManipulatorModule | null = null;
+try {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  Picker = require("expo-image-picker") as PickerModule;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  Manipulator = require("expo-image-manipulator") as ManipulatorModule;
+} catch {
+  Picker = null;
+}
+
+const MAX_PHOTOS = 3;
+/** Long edge sent to the server: enough to read a printed sheet, small enough to upload on warehouse Wi-Fi. */
+const PHOTO_EDGE = 1600;
+
+async function toChatImage(uri: string, width: number, height: number): Promise<ChatImageDto | null> {
+  if (!Manipulator) return null;
+  const context = Manipulator.ImageManipulator.manipulate(uri);
+  if (Math.max(width, height) > PHOTO_EDGE) context.resize(width >= height ? { width: PHOTO_EDGE } : { height: PHOTO_EDGE });
+  const rendered = await context.renderAsync();
+  const saved = await rendered.saveAsync({ format: Manipulator.SaveFormat.JPEG, compress: 0.8, base64: true });
+  return saved.base64 ? { mediaType: "image/jpeg", data: saved.base64 } : null;
+}
+
+const photoUri = (p: ChatImageDto) => `data:${p.mediaType};base64,${p.data}`;
 
 /** Languages offered for speaking: the phone's engine decides which are actually available. */
 const VOICE_LANGUAGES = [
@@ -100,12 +129,66 @@ export default function AssistantScreen() {
   };
   const suggestions = suggestionsFor(permissions);
 
-  const send = (text: string) => {
-    if (!token || !text.trim() || busy) return;
+  const [photos, setPhotos] = useState<ChatImageDto[]>([]);
+  const addPhotos = async (source: "camera" | "gallery") => {
+    if (!Picker) return;
+    setVoiceNote(null);
+    try {
+      if (source === "camera" && !(await Picker.requestCameraPermissionsAsync()).granted) {
+        setVoiceNote("Allow the camera in Settings to take a photo.");
+        return;
+      }
+      const result =
+        source === "camera"
+          ? await Picker.launchCameraAsync({ mediaTypes: ["images"], quality: 1 })
+          : await Picker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1, allowsMultipleSelection: true, selectionLimit: MAX_PHOTOS });
+      if (result.canceled) return;
+      const ready: ChatImageDto[] = [];
+      for (const asset of result.assets.slice(0, MAX_PHOTOS)) {
+        const photo = await toChatImage(asset.uri, asset.width, asset.height);
+        if (photo) ready.push(photo);
+      }
+      setPhotos((current) => [...current, ...ready].slice(0, MAX_PHOTOS));
+    } catch {
+      setVoiceNote("Could not read that photo. Try another one.");
+    }
+  };
+
+  const choosePhoto = () =>
+    Alert.alert("Add a photo", "Nexa reads the photo to answer, or to prepare an entry for you to confirm.", [
+      { text: "Take photo", onPress: () => void addPhotos("camera") },
+      { text: "Choose from gallery", onPress: () => void addPhotos("gallery") },
+      { text: "Cancel", style: "cancel" },
+    ]);
+
+  const send = (text: string, withPhotos: ChatImageDto[] = []) => {
+    if (!token || (!text.trim() && withPhotos.length === 0) || busy) return;
     lightTap();
     setDraft("");
+    setPhotos([]);
     atBottom.current = true;
-    void sendMessage(token, text).then(() => successPulse());
+    void sendMessage(token, text, withPhotos).then(() => successPulse());
+  };
+
+  const [acting, setActing] = useState(false);
+  const decide = async (turnId: number, actionId: string, confirm: boolean) => {
+    if (!token || acting) return;
+    setActing(true);
+    atBottom.current = true;
+    try {
+      if (confirm) {
+        const done = await confirmAssistantAction(token, actionId);
+        finishAction(turnId, "confirmed", `Confirmed and saved - ${done.title}:\n${done.lines.join("\n")}`);
+        successPulse();
+      } else {
+        await cancelAssistantAction(token, actionId);
+        finishAction(turnId, "cancelled", "Cancelled - nothing was saved.");
+      }
+    } catch (e) {
+      addNotice(e instanceof ApiError ? e.message : "Could not reach the server. Check the entry in the app before trying again.");
+    } finally {
+      setActing(false);
+    }
   };
 
   const saveFile = async (a: ChatAttachmentDto) => {
@@ -181,6 +264,13 @@ export default function AssistantScreen() {
           {turns.map((t, i) =>
             t.role === "user" ? (
               <View key={t.id} style={styles.bubbleUser}>
+                {t.images?.length ? (
+                  <View style={styles.photoRow}>
+                    {t.images.map((p, pi) => (
+                      <Image key={pi} source={{ uri: photoUri(p) }} style={styles.sentPhoto} accessibilityLabel="Photo you sent" />
+                    ))}
+                  </View>
+                ) : null}
                 <Text style={styles.bubbleUserText} selectable>
                   {t.text}
                 </Text>
@@ -191,6 +281,8 @@ export default function AssistantScreen() {
                 turn={t}
                 isLast={i === lastIndex}
                 onDownload={saveFile}
+                acting={acting}
+                onDecide={(actionId, confirm) => void decide(t.id, actionId, confirm)}
                 onRetry={() => token && retry(token, t.id, false)}
                 onRefresh={() => token && retry(token, t.id, true)}
               />
@@ -214,7 +306,24 @@ export default function AssistantScreen() {
         ) : null}
 
         {voiceNote ? <Text style={styles.voiceNote}>{voiceNote}</Text> : null}
+        {photos.length > 0 ? (
+          <View style={styles.pendingPhotos}>
+            {photos.map((p, i) => (
+              <TouchableOpacity key={i} onPress={() => setPhotos((all) => all.filter((_, x) => x !== i))} accessibilityLabel="Remove photo">
+                <Image source={{ uri: photoUri(p) }} style={styles.pendingPhoto} />
+                <View style={styles.removePhoto}>
+                  <AppIcon name="close" size={12} color={colors.textOnPrimary} />
+                </View>
+              </TouchableOpacity>
+            ))}
+          </View>
+        ) : null}
         <View style={styles.inputBar}>
+          {Picker ? (
+            <TouchableOpacity style={styles.mic} onPress={choosePhoto} disabled={busy} accessibilityRole="button" accessibilityLabel="Add a photo">
+              <AppIcon name="camera-outline" size={20} color={colors.primary} />
+            </TouchableOpacity>
+          ) : null}
           {Speech ? (
             <>
               <TouchableOpacity
@@ -239,13 +348,13 @@ export default function AssistantScreen() {
             multiline
             blurOnSubmit
             returnKeyType="send"
-            onSubmitEditing={() => send(draft)}
+            onSubmitEditing={() => send(draft, photos)}
             maxLength={2000}
           />
           <TouchableOpacity
-            style={[styles.send, (!draft.trim() || busy) && styles.sendDisabled]}
-            disabled={!draft.trim() || busy}
-            onPress={() => send(draft)}
+            style={[styles.send, ((!draft.trim() && photos.length === 0) || busy) && styles.sendDisabled]}
+            disabled={(!draft.trim() && photos.length === 0) || busy}
+            onPress={() => send(draft, photos)}
             accessibilityRole="button"
             accessibilityLabel="Send question"
           >
@@ -297,12 +406,16 @@ function AnswerCard({
   onDownload,
   onRetry,
   onRefresh,
+  acting,
+  onDecide,
 }: {
   turn: Turn;
   isLast: boolean;
   onDownload: (a: ChatAttachmentDto) => void;
   onRetry: () => void;
   onRefresh: () => void;
+  acting: boolean;
+  onDecide: (actionId: string, confirm: boolean) => void;
 }) {
   return (
     <View style={styles.answerRow}>
@@ -316,7 +429,11 @@ function AnswerCard({
           <>
             <RichText text={turn.text} color={turn.isError ? colors.warningText : undefined} />
             {turn.attachments.map((a, i) => (
-              <Attachment key={i} a={a} onDownload={() => onDownload(a)} />
+              a.type === "confirm" ? (
+                <ConfirmCard key={i} a={a} done={turn.action} acting={acting} onDecide={onDecide} />
+              ) : (
+                <Attachment key={i} a={a} onDownload={() => onDownload(a)} />
+              )
             ))}
             {turn.savedMinutes != null ? (
               <View style={styles.savedRow}>
@@ -352,6 +469,45 @@ function AnswerCard({
           </>
         )}
       </View>
+    </View>
+  );
+}
+
+/** A change Nexa prepared. Nothing is saved until the user taps Confirm. */
+function ConfirmCard({
+  a,
+  done,
+  acting,
+  onDecide,
+}: {
+  a: ChatAttachmentDto;
+  done?: "confirmed" | "cancelled";
+  acting: boolean;
+  onDecide: (actionId: string, confirm: boolean) => void;
+}) {
+  return (
+    <View style={styles.attachment}>
+      <Text style={styles.attachTitle}>{a.title}</Text>
+      <Text style={styles.footer}>
+        Preview only - nothing has been saved yet. {a.totalCount > 0 ? `${a.totalCount} problem(s) found - review them before confirming.` : "No problems found."}
+      </Text>
+      {(a.rows ?? []).map((row, i) => (
+        <Text key={i} style={styles.confirmLine}>
+          • {row[0]}
+        </Text>
+      ))}
+      {done ? (
+        <Text style={styles.confirmDone}>{done === "confirmed" ? "Confirmed" : "Cancelled"}</Text>
+      ) : a.actionId && a.canConfirm ? (
+        <View style={styles.confirmActions}>
+          <TouchableOpacity style={[styles.confirmBtn, acting && styles.sendDisabled]} disabled={acting} onPress={() => onDecide(a.actionId!, true)} accessibilityRole="button">
+            <Text style={styles.downloadText}>{acting ? "Working…" : "Confirm"}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity disabled={acting} onPress={() => onDecide(a.actionId!, false)} hitSlop={8} accessibilityRole="button">
+            <Text style={styles.savedAction}>Cancel</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -562,4 +718,13 @@ const styles = themed(() => ({
   },
   send: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
   sendDisabled: { opacity: 0.4 },
+  photoRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xs, marginBottom: spacing.xs },
+  sentPhoto: { width: 110, height: 110, borderRadius: radius.lg },
+  pendingPhotos: { flexDirection: "row", gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, backgroundColor: colors.surface },
+  pendingPhoto: { width: 60, height: 60, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border },
+  removePhoto: { position: "absolute", top: -4, right: -4, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.danger, alignItems: "center", justifyContent: "center" },
+  confirmLine: { ...typography.body, color: colors.textPrimary, marginTop: spacing.xs },
+  confirmActions: { flexDirection: "row", alignItems: "center", gap: spacing.md, marginTop: spacing.md },
+  confirmBtn: { backgroundColor: colors.primary, borderRadius: radius.pill, paddingVertical: spacing.sm, paddingHorizontal: spacing.lg },
+  confirmDone: { ...typography.subtitle, color: colors.textMuted, marginTop: spacing.md },
 }));

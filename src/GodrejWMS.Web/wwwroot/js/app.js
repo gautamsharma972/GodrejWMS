@@ -322,6 +322,24 @@ window.godrejWms = {
         });
     },
 
+    // A screenshot pasted into the chat box is handed to the photo picker, so it is resized and sent like a chosen file.
+    attachImagePaste: function (el, inputId) {
+        if (!el || el.__imagePaste) return;
+        el.__imagePaste = true;
+        el.addEventListener("paste", (e) => {
+            const data = e.clipboardData;
+            if (!data || data.getData("text/plain")) return;
+            const files = Array.from(data.files || []).filter((f) => f.type.startsWith("image/"));
+            const input = document.getElementById(inputId);
+            if (!files.length || !input) return;
+            e.preventDefault();
+            const transfer = new DataTransfer();
+            files.forEach((f) => transfer.items.add(f));
+            input.files = transfer.files;
+            input.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+    },
+
     // Voice input for the chat box using the browser's built-in speech recognition (Chrome, Edge, Safari). Nothing is installed or
     // stored here; the browser sends the audio to its own speech service. The mic button is hidden where the API is missing.
     attachVoice: function (input, button, langSelect) {

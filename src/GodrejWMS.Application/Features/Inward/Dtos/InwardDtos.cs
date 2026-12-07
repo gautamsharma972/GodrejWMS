@@ -243,4 +243,6 @@ public sealed record InwardPalletChangeOptionDto(
     int CapacityBoxes,
     decimal OccupiedBoxes,
     decimal FreeBoxes,
-    bool IsCurrent);
+    bool IsCurrent,
+    // GIT-OUT: a pick here is not submitted yet. Still selectable, but the screens warn.
+    bool HasOpenPick = false);

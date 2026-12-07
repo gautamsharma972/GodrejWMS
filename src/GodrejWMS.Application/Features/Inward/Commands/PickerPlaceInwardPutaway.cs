@@ -6,6 +6,7 @@ using GodrejWMS.Application.Common.Permissions;
 using GodrejWMS.Application.Features.Inward;
 using GodrejWMS.Domain.Entities;
 using GodrejWMS.Domain.Enums;
+using GodrejWMS.Application.Features.StockMaster;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -495,9 +496,11 @@ public sealed class PickerPlaceInwardPutawayHandler(
                 && !p.InwardTransactionLine.InwardTransaction.IsRejected)
             .Select(p => new { p.InwardTransactionLine.InwardTransaction.ReferenceNumber, p.IsConfirmed })
             .ToListAsync(cancellationToken);
+        var pickPending = await StockFlowStatus.PickPendingPositionsAsync(db, line.InwardTransaction.WarehouseId, cancellationToken);
+        var pending = pickPending.TryGetValue(target.Id, out var pullouts) ? StockFlowStatus.PickPendingText(target.LocationCode, pullouts) : null;
         if (stock.Count == 0 && otherGrns.Count == 0)
         {
-            return null;
+            return pending is null ? null : $"{pending} Submit again to put it away here anyway.";
         }
 
         var parts = new List<string>();
@@ -512,6 +515,6 @@ public sealed class PickerPlaceInwardPutawayHandler(
             parts.Add($"is already used by {string.Join(", ", grns)}");
         }
 
-        return $"Location {target.LocationCode} {string.Join(" and ", parts)}. Submit again to put it away here anyway.";
+        return $"{(pending is null ? "" : pending + " ")}Location {target.LocationCode} {string.Join(" and ", parts)}. Submit again to put it away here anyway.";
     }
 }

@@ -38,6 +38,12 @@
       "expo-router",
       "expo-status-bar",
       "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Godrej WMS to choose a photo to ask Nexa about."
+        }
+      ],
       "expo-sharing",
       [
         "expo-camera",

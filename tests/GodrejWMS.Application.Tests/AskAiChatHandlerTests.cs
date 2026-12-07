@@ -48,6 +48,68 @@ public class AskAiChatHandlerTests
         }
     }
 
+    private sealed class Seen : IAiChatService
+    {
+        public IReadOnlyList<ChatMessage> Messages { get; private set; } = [];
+        public Task<ChatReply> ChatAsync(IReadOnlyList<ChatMessage> messages, IAiToolbox toolbox, DateTimeOffset now, CancellationToken ct)
+        {
+            Messages = messages;
+            return Task.FromResult(new ChatReply("answer", []));
+        }
+    }
+
+    private sealed class Cache : IAiAnswerCache
+    {
+        public int Puts { get; private set; }
+        public ChatReply? TryGet(string? userId, string question, out TimeSpan age) { age = default; return null; }
+        public void Put(string? userId, string question, ChatReply reply) => Puts++;
+    }
+
+    private static ChatImage Png() => new("image/png", Convert.ToBase64String([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]));
+
+    [Fact]
+    public async Task OnlyTheNewestPhotos_GoToTheModel()
+    {
+        var chat = new Seen();
+        var older = Png();
+        var newer = Png();
+
+        await new AskAiChatHandler(chat, new SharedToolbox(), new Clock(), new Limiter(), new User()).Handle(new AskAiChatQuery(
+        [
+            new ChatMessage("user", "first photo", [older]),
+            new ChatMessage("assistant", "a"),
+            new ChatMessage("user", "second photo", [newer]),
+            new ChatMessage("assistant", "b"),
+            new ChatMessage("user", "now prepare it"),
+        ]), default);
+
+        Assert.Null(chat.Messages[0].Images);
+        Assert.Same(newer, Assert.Single(chat.Messages[2].Images!));
+        Assert.Null(chat.Messages[4].Images);
+    }
+
+    [Fact]
+    public async Task AQuestionAboutAPhoto_IsNeverServedFromTheAnswerCache()
+    {
+        var cache = new Cache();
+
+        await new AskAiChatHandler(new Seen(), new SharedToolbox(), new Clock(), new Limiter(), new User(), cache)
+            .Handle(new AskAiChatQuery([new ChatMessage("user", "what is this", [Png()])]), default);
+
+        Assert.Equal(0, cache.Puts);
+    }
+
+    [Fact]
+    public void Images_AreRefused_WhenTheContentIsNotThatKindOfImage_OrThereAreTooMany()
+    {
+        Assert.Single(ChatImages.Validate([Png()]));
+        Assert.Throws<ArgumentException>(() => ChatImages.Validate([new ChatImage("image/png", Convert.ToBase64String("%PDF-1.7"u8.ToArray()))]));
+        Assert.Throws<ArgumentException>(() => ChatImages.Validate([Png() with { MediaType = "image/jpeg" }]));
+        Assert.Throws<ArgumentException>(() => ChatImages.Validate([new ChatImage("image/png", "not base64!")]));
+        Assert.Throws<ArgumentException>(() => ChatImages.Validate([Png(), Png(), Png(), Png()]));
+        Assert.Throws<ArgumentException>(() => ChatImages.Validate([new ChatImage("image/png", new string('A', ChatImages.MaxBytes * 2))]));
+    }
+
     [Fact]
     public async Task EachReply_KeepsItsOwnAttachments_WhenTheToolboxIsReusedForLaterMessages()
     {

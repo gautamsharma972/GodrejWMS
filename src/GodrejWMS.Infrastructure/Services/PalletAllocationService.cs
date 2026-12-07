@@ -1,5 +1,6 @@
 using GodrejWMS.Application.Common;
 using GodrejWMS.Application.Common.Interfaces;
+using GodrejWMS.Application.Features.StockMaster;
 using GodrejWMS.Domain.Entities;
 using GodrejWMS.Domain.Enums;
 using GodrejWMS.Domain.Services;
@@ -116,6 +117,10 @@ public class PalletAllocationService(
             .AsNoTracking()
             .ToListAsync(cancellationToken);
 
+        // A location with a pick the picker has not submitted yet (GIT-OUT) is not physically free: never suggest it, in any tier.
+        var pickPending = await StockFlowStatus.PickPendingPositionsAsync(db, warehouseId, cancellationToken);
+        var pickPendingSkipped = candidatePositions.RemoveAll(p => pickPending.ContainsKey(p.Id));
+
         var preferredPositionIds = await GetAopPreferredPositionIdsAsync(
             material, warehouseId, candidatePositions, cancellationToken);
         var oldestMfgMonth = await db.StockBatches
@@ -183,6 +188,10 @@ public class PalletAllocationService(
             : requiredZoneTypeId.HasValue
                 ? $"No eligible capacity in this SKU's required zone - {remaining:0.###} box(es) could not be reserved in a matching {stockSubtypeCode} location."
                 : $"Warehouse at capacity - {remaining:0.###} box(es) could not be reserved in a matching {stockSubtypeCode} location.";
+        if (remarks is not null && pickPendingSkipped > 0)
+        {
+            remarks += $" {pickPendingSkipped} location(s) skipped: pick pending (GIT-OUT).";
+        }
 
         return new InwardAllocationResult(status, allocated, lines, remarks, overflowChunks);
     }

@@ -49,7 +49,12 @@
             {
                 @if (turn.Role == "user")
                 {
-                    <div class="chat-row chat-row-user"><div class="chat-bubble chat-bubble-user">@RenderUser(turn.Text)</div></div>
+                    <div class="chat-row chat-row-user"><div class="chat-bubble chat-bubble-user">
+                        @foreach (var image in turn.Images ?? [])
+                        {
+                            <img class="chat-photo" src="data:@image.MediaType;base64,@image.Data" alt="Attached photo" />
+                        }
+                        @RenderUser(turn.Text)</div></div>
                 }
                 else
                 {
@@ -174,6 +179,18 @@
                 {
                     <div class="chat-chip"><i class="bi bi-paperclip" aria-hidden="true"></i><span>@_attached.Value.Name</span><button type="button" class="chat-chip-x" @onclick="() => _attached = null" aria-label="Remove file"><i class="bi bi-x" aria-hidden="true"></i></button></div>
                 }
+                @if (_images.Count > 0)
+                {
+                    <div class="chat-photos">
+                        @foreach (var image in _images)
+                        {
+                            <span class="chat-photo-pending">
+                                <img src="data:@image.Image.MediaType;base64,@image.Image.Data" alt="@image.Name" />
+                                <button type="button" class="chat-chip-x" @onclick="() => _images.Remove(image)" aria-label="Remove photo"><i class="bi bi-x" aria-hidden="true"></i></button>
+                            </span>
+                        }
+                    </div>
+                }
                 @if (_attachError is not null)
                 {
                     <div class="chat-chip chat-chip-error" role="alert">@_attachError</div>
@@ -181,6 +198,10 @@
                 <textarea @ref="_input" class="form-control" rows="1" maxlength="2000" placeholder="Ask Nexa a question…" aria-label="Message Nexa"
                           @bind="Session.Draft" @bind:event="oninput" @onkeydown="OnKeyDown" disabled="@_busy"></textarea>
                 <div class="chat-input-toolbar">
+                    <span class="chat-file-control">
+                        <InputFile id="@_photoInputId" class="visually-hidden" aria-label="Attach a photo" accept="image/*" multiple OnChange="OnPhotosPicked" />
+                        <label class="btn btn-outline-secondary" for="@_photoInputId" title="Attach a photo or paste a screenshot"><i class="bi bi-image" aria-hidden="true"></i><span>Photo</span></label>
+                    </span>
                     @if (_canAttach)
                     {
                         <span class="chat-file-control">
@@ -195,7 +216,7 @@
                             <option value="mr-IN">मराठी</option>
                         </select>
                         <button @ref="_micButton" type="button" class="btn btn-outline-secondary chat-mic" aria-label="Speak your question" aria-pressed="false" title="Speak your question" disabled="@_busy"><i class="bi bi-mic" aria-hidden="true"></i></button>
-                        <button type="submit" class="btn btn-primary" disabled="@(_busy || string.IsNullOrWhiteSpace(Session.Draft))"><i class="bi bi-send" aria-hidden="true"></i> Send</button>
+                        <button type="submit" class="btn btn-primary" disabled="@(_busy || (string.IsNullOrWhiteSpace(Session.Draft) && _images.Count == 0))"><i class="bi bi-send" aria-hidden="true"></i> Send</button>
                     </div>
                 </div>
             </form>
@@ -249,6 +270,10 @@
         min-width:0; padding:.75rem 1rem; border-radius:12px; line-height:1.55;
         font-size:.95rem; overflow-wrap:anywhere;
     }
+    .chat-photo { display:block; max-width:min(220px, 100%); max-height:220px; border-radius:8px; margin-bottom:.4rem; }
+    .chat-photos { display:flex; gap:.5rem; flex-wrap:wrap; margin-bottom:.4rem; }
+    .chat-photo-pending { display:inline-flex; align-items:flex-start; gap:.1rem; }
+    .chat-photo-pending img { width:64px; height:64px; object-fit:cover; border-radius:8px; border:1px solid #e2e8f0; }
     .chat-bubble-user {
         max-width:85%; white-space:pre-wrap; background:#eaf2ff; color:var(--wms-ink);
         border:1px solid #dbeafe; border-top-right-radius:4px;
@@ -395,6 +420,36 @@
         }
     }
 
+    // The browser shrinks each photo before it is sent (long side 1600 px, JPEG): readable for documents and quick on a phone.
+    private async Task OnPhotosPicked(InputFileChangeEventArgs e)
+    {
+        _attachError = null;
+        if (_images.Count + e.FileCount > ChatImages.MaxPerMessage)
+        {
+            _attachError = $"Attach at most {ChatImages.MaxPerMessage} images in one message.";
+            return;
+        }
+
+        foreach (var file in e.GetMultipleFiles(ChatImages.MaxPerMessage))
+        {
+            try
+            {
+                var small = await file.RequestImageFileAsync("image/jpeg", 1600, 1600);
+                await using var stream = small.OpenReadStream(ChatImages.MaxBytes);
+                using var ms = new MemoryStream();
+                await stream.CopyToAsync(ms);
+                var bytes = ms.ToArray();
+                var type = ChatImages.TypeOf(bytes) ?? throw new InvalidOperationException("Not an image.");
+                _images.Add((file.Name, new ChatImage(type, Convert.ToBase64String(bytes))));
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Chat photo could not be read");
+                _attachError = "That photo could not be read. Use a JPEG or PNG image.";
+            }
+        }
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         // Runs once the circuit is interactive (never during prerender), so a ?q= question is asked exactly once.
@@ -402,6 +457,7 @@
         {
             await JsRuntime.InvokeVoidAsync("godrejWms.attachAutosize", _input);
             await JsRuntime.InvokeVoidAsync("godrejWms.attachVoice", _input, _micButton, _voiceLang);
+            await JsRuntime.InvokeVoidAsync("godrejWms.attachImagePaste", _input, _photoInputId);
             if (_canAttach)
             {
                 _selfRef = DotNetObjectReference.Create(this);
@@ -430,6 +486,8 @@
     private bool _canAttach;
     private readonly string _fileInputId = "chat-file-" + Guid.NewGuid().ToString("N");
     private (string Name, byte[] Bytes)? _attached;
+    private readonly string _photoInputId = "chat-photo-" + Guid.NewGuid().ToString("N");
+    private readonly List<(string Name, ChatImage Image)> _images = [];
     private string? _attachError;
     private bool _busy;
 
@@ -451,13 +509,21 @@
 
     private async Task OnKeyDown(KeyboardEventArgs e)
     {
-        if (e.Key == "Enter" && !e.ShiftKey && !_busy && !string.IsNullOrWhiteSpace(Session.Draft)) await AskAsync(Session.Draft);
+        if (e.Key == "Enter" && !e.ShiftKey && !_busy && (!string.IsNullOrWhiteSpace(Session.Draft) || _images.Count > 0)) await AskAsync(Session.Draft);
     }
 
     private async Task AskAsync(string text)
     {
         text = text.Trim();
-        if (text.Length == 0 || _busy) return;
+        if (_busy || (text.Length == 0 && _images.Count == 0)) return;
+        if (text.Length == 0) text = "What is in this image?";
+        var photos = _images.Select(i => i.Image).ToList();
+        if (photos.Count > 0)
+        {
+            // The marker stays in the history after the photo itself is no longer re-sent.
+            text += $"\n[Attached image: {string.Join(", ", _images.Select(i => i.Name))}]";
+            _images.Clear();
+        }
 
         // An attached file is stored server-side for this user; the message only carries its id (the AI never sees the contents).
         if (_attached is { } file && !string.IsNullOrEmpty(CurrentUser.UserId))
@@ -467,7 +533,7 @@
             _attached = null;
         }
 
-        Session.Turns.Add(new AiChatTurn("user", text, []));
+        Session.Turns.Add(new AiChatTurn("user", text, []) { Images = photos.Count > 0 ? photos : null });
         Session.Draft = "";
         _busy = true;
         _scrollPending = true;
@@ -476,7 +542,7 @@
         try
         {
             // Only the text of earlier turns travels back; fetched rows are re-fetched if a follow-up needs them.
-            var history = Session.Turns.Where(t => !t.IsError).Select(t => new ChatMessage(t.Role, t.Text)).ToList();
+            var history = Session.Turns.Where(t => !t.IsError).Select(t => new ChatMessage(t.Role, t.Text, t.Images)).ToList();
             var reply = await Mediator.Send(new AskAiChatQuery(history));
             Session.Turns.Add(new AiChatTurn("assistant", reply.Text, reply.Attachments, false, reply.Suggestions));
         }
@@ -540,7 +606,8 @@
     private static MarkupString RenderUser(string text)
     {
         var encoded = System.Net.WebUtility.HtmlEncode(text);
-        return new MarkupString(Regex.Replace(encoded, @"\[Attached file: (.+?) \| upload_id=\w+\]", "<i class=\"bi bi-paperclip\"></i> $1"));
+        var shown = Regex.Replace(encoded, @"\[Attached file: (.+?) \| upload_id=\w+\]", "<i class=\"bi bi-paperclip\"></i> $1");
+        return new MarkupString(Regex.Replace(shown, @"\[Attached image: (.+?)\]", "<i class=\"bi bi-image\"></i> $1"));
     }
 
     private async Task DownloadAsync(ChatAttachment a)

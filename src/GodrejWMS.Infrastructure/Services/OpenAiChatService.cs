@@ -84,7 +84,20 @@ public sealed class OpenAiChatService(HttpClient http, IOptions<AiOptions> optio
         for (var i = 0; i < messages.Count; i++)
         {
             var text = i == messages.Count - 1 ? $"[Now: {Local(now)}]\n{messages[i].Text}" : messages[i].Text;
-            input.Add(new JsonObject { ["role"] = messages[i].Role, ["content"] = text });
+            JsonNode content = text;
+            if (messages[i].Images is { Count: > 0 } images)
+            {
+                var parts = new JsonArray();
+                foreach (var image in images)
+                {
+                    parts.Add(new JsonObject { ["type"] = "input_image", ["image_url"] = $"data:{image.MediaType};base64,{image.Data}" });
+                }
+
+                parts.Add(new JsonObject { ["type"] = "input_text", ["text"] = text });
+                content = parts;
+            }
+
+            input.Add(new JsonObject { ["role"] = messages[i].Role, ["content"] = content });
         }
 
         string? previousId = null;

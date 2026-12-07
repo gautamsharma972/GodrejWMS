@@ -2,7 +2,7 @@ import { Directory, File, Paths } from "expo-file-system";
 import { useSyncExternalStore } from "react";
 import { ApiError } from "../api/client";
 import { chatWithAssistant } from "../api/endpoints";
-import type { ChatAttachmentDto } from "../types/api";
+import type { ChatAttachmentDto, ChatImageDto } from "../types/api";
 
 export interface Turn {
   id: number;
@@ -16,6 +16,10 @@ export interface Turn {
   savedMinutes?: number;
   /** The question this answer belongs to, so "Try again" / "Refresh" know what to ask. */
   question?: string;
+  /** Photos sent with a question. Kept in memory only (never written to the saved chat). */
+  images?: ChatImageDto[];
+  /** What the user did with a prepared change on this answer. */
+  action?: "confirmed" | "cancelled";
 }
 
 interface State {
@@ -48,7 +52,7 @@ async function persist() {
     if (!dir().exists) dir().create({ intermediates: true });
     const file = fileFor(state.userId);
     if (!file.exists) file.create();
-    const turns = state.turns.filter((t) => !t.pending).slice(-MAX_SAVED_TURNS);
+    const turns = state.turns.filter((t) => !t.pending).slice(-MAX_SAVED_TURNS).map((t) => ({ ...t, images: undefined }));
     file.write(JSON.stringify({ savedAt: Date.now(), turns }));
   } catch {
     // Saving is a convenience; the chat still works without it.
@@ -108,13 +112,18 @@ function splitSavedNote(text: string): { text: string; savedMinutes?: number } {
 }
 
 /** Asks Nexa. Runs in the store, not in the screen, so leaving the screen mid-answer never loses the reply. */
-export async function sendMessage(token: string, text: string) {
-  const q = text.trim();
+export async function sendMessage(token: string, text: string, images?: ChatImageDto[]) {
+  const q = text.trim() || (images?.length ? "What is in this image?" : "");
   if (!q || state.busy) return;
-  const userTurn: Turn = { id: nextId++, role: "user", text: q, attachments: [] };
+  const userTurn: Turn = { id: nextId++, role: "user", text: q, attachments: [], images: images?.length ? images : undefined };
   const pendingId = nextId++;
   // Only earlier turns' text goes back to the server; anything fetched is re-fetched if a follow-up needs it.
-  const history = [...state.turns, userTurn].filter((t) => !t.isError && !t.pending).map((t) => ({ role: t.role, text: t.text }));
+  const history = [...state.turns, userTurn].filter((t) => !t.isError && !t.pending).map((t) => ({ role: t.role, text: t.text, images: t.images }));
+  // Only the newest photos go to the server (it reads no older ones), so a follow-up never uploads them all again.
+  const newest = history.map((m) => !!m.images).lastIndexOf(true);
+  history.forEach((m, i) => {
+    if (i !== newest) m.images = undefined;
+  });
   set({ turns: [...state.turns, userTurn, { id: pendingId, role: "assistant", text: "", attachments: [], pending: true }], busy: true });
   void persist();
   const replace = (turn: Turn) => set({ turns: state.turns.map((x) => (x.id === pendingId ? turn : x)), busy: false });
@@ -134,9 +143,17 @@ export async function retry(token: string, turnId: number, fresh: boolean) {
   const index = state.turns.findIndex((t) => t.id === turnId);
   const turn = state.turns[index];
   if (!turn?.question || state.busy) return;
+  const images = state.turns[index - 1]?.images;
   // Drop the failed/saved answer and the question before it; sendMessage adds both again.
   set({ turns: state.turns.filter((_, i) => i < index - 1 || i > index) });
-  await sendMessage(token, fresh ? `${turn.question} (refresh)` : turn.question);
+  await sendMessage(token, fresh ? `${turn.question} (refresh)` : turn.question, images);
+}
+
+/** Records the Confirm/Cancel on an answer's prepared change, so its buttons never come back, and says what happened. */
+export function finishAction(turnId: number, action: "confirmed" | "cancelled", message: string) {
+  const turns = state.turns.map((t) => (t.id === turnId ? { ...t, action } : t));
+  set({ turns: [...turns, { id: nextId++, role: "assistant", text: message, attachments: [] }] });
+  void persist();
 }
 
 /** Adds an assistant-side notice (e.g. a failed download) without calling the server. */

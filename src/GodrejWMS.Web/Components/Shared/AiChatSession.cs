@@ -3,7 +3,12 @@ using GodrejWMS.Application.Features.Reports.Chat;
 
 namespace GodrejWMS.Web.Components.Shared;
 
-public sealed record AiChatTurn(string Role, string Text, IReadOnlyList<ChatAttachment> Attachments, bool IsError = false, IReadOnlyList<string>? Suggestions = null);
+public sealed record AiChatTurn(string Role, string Text, IReadOnlyList<ChatAttachment> Attachments, bool IsError = false, IReadOnlyList<string>? Suggestions = null)
+{
+    /// <summary>Photos sent with this message. Not saved in the browser tab: they are too large for it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<ChatImage>? Images { get; init; }
+}
 
 /// <summary>The conversation, kept for the whole browser session (one per circuit). The chat window, the full-screen page and the search bar all
 /// share it, so opening full screen, closing the window or navigating never loses the chat. "New chat" clears it.</summary>

@@ -300,6 +300,7 @@ export interface InwardPalletChangeOptionDto {
   occupiedBoxes: number;
   freeBoxes: number;
   isCurrent: boolean;
+  hasOpenPick?: boolean;
 }
 
 export interface ChangeInwardPutawayLocationRequest {
@@ -898,7 +899,20 @@ export interface ChatReplyDto {
   suggestions?: string[] | null;
 }
 
+export interface ChatImageDto {
+  mediaType: string;
+  /** Plain base64, no "data:" prefix. */
+  data: string;
+}
+
 export interface ChatMessageDto {
   role: "user" | "assistant";
   text: string;
+  images?: ChatImageDto[];
+}
+
+export interface AiImportResultDto {
+  title: string;
+  lines: string[];
+  problems: number;
 }

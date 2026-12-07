@@ -6,6 +6,7 @@ using GodrejWMS.Application.Common.Permissions;
 using GodrejWMS.Application.Features.Inward.Dtos;
 using GodrejWMS.Domain.Entities;
 using GodrejWMS.Domain.Services;
+using GodrejWMS.Application.Features.StockMaster;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -393,6 +394,12 @@ public sealed class RecordExcessMaterialHandler(
 
     private async Task<string?> BuildWarningAsync(PalletPosition position, Material material, int mfgMonth, decimal quantity, CancellationToken cancellationToken)
     {
+        var pickPending = await StockFlowStatus.PickPendingPositionsAsync(db, null, cancellationToken);
+        if (pickPending.TryGetValue(position.Id, out var pullouts))
+        {
+            return $"{StockFlowStatus.PickPendingText(position.LocationCode, pullouts)} Save the excess here anyway?";
+        }
+
         var stock = await db.StockBatches.AsNoTracking()
             .Where(b => b.PalletPositionId == position.Id && b.QuantityBoxes > 0)
             .Select(b => new { b.MaterialId, b.Material.MaterialNumber, b.QuantityBoxes })

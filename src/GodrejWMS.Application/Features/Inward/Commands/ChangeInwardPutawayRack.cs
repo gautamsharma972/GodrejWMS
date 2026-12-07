@@ -4,6 +4,7 @@ using GodrejWMS.Application.Common;
 using GodrejWMS.Application.Common.Interfaces;
 using GodrejWMS.Application.Common.Permissions;
 using GodrejWMS.Application.Features.Inward.Dtos;
+using GodrejWMS.Application.Features.StockMaster;
 using GodrejWMS.Domain.Entities;
 using GodrejWMS.Domain.Services;
 using MediatR;
@@ -87,6 +88,9 @@ public sealed class ChangeInwardPutawayRackHandler(IApplicationDbContext db, IPe
             .OrderBy(p => p.DistancePriority)
             .ThenBy(p => p.LocationCode)
             .ToListAsync(cancellationToken);
+        // The system chooses the cells here, so locations with a pick still pending (GIT-OUT) are skipped, as in automatic put-away.
+        var pickPending = await StockFlowStatus.PickPendingPositionsAsync(db, rack.WarehouseId, cancellationToken);
+        positions.RemoveAll(p => pickPending.ContainsKey(p.Id));
 
         var otherReservations = await db.InwardPutaways
             .AsNoTracking()
