@@ -132,6 +132,14 @@
         padding-right: 0.75rem;
     }
 
+    .sidebar-state-control:checked + .page .sidebar:not(:hover) ::deep .brand-logo-full {
+        display: none;
+    }
+
+    .sidebar-state-control:checked + .page .sidebar:not(:hover) ::deep .brand-logo-mark {
+        display: block;
+    }
+
     .sidebar-state-control:checked + .page .sidebar:not(:hover) ::deep .brand-name,
     .sidebar-state-control:checked + .page .sidebar:not(:hover) ::deep .brand-subtitle,
     .sidebar-state-control:checked + .page .sidebar:not(:hover) ::deep .nav-section-label,
