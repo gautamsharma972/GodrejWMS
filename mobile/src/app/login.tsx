@@ -111,7 +111,7 @@ export default function LoginScreen() {
         >
           <FadeInUp style={styles.brandBlock}>
             <Image
-              source={require("../../assets/logivue-warehouse-mark.png")}
+              source={require("../../assets/app-logo.png")}
               style={styles.brandLogo}
               resizeMode="contain"
               accessibilityLabel="Godrej WMS"
@@ -245,7 +245,7 @@ const styles = themed(() => ({
     backgroundColor: colors.authGlowB,
   },
   brandBlock: { alignItems: "center", justifyContent: "center", marginBottom: spacing.lg },
-  brandLogo: { width: 108, height: 98 },
+  brandLogo: { width: 112, height: 112, borderRadius: 26 },
   brandTitle: {
     ...typography.display,
     fontSize: 26,

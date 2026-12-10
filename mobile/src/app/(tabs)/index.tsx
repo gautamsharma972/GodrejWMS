@@ -194,10 +194,10 @@ function WorkerHome() {
         <FadeInUp delay={0} style={styles.header}>
           <View style={styles.headerTop}>
             <Image
-              source={require("../../../assets/logivue-warehouse-mark.png")}
+              source={require("../../../assets/app-logo.png")}
               style={styles.brandLogo}
               resizeMode="contain"
-              accessibilityLabel="LogiVue warehouse mark"
+              accessibilityLabel="Godrej WMS"
             />
             <View style={styles.greetingCopy}>
               <Text style={styles.eyebrow}>WELCOME BACK</Text>
@@ -360,7 +360,7 @@ const styles = themed(() => ({
     borderBottomColor: colors.border,
   },
   headerTop: { flexDirection: "row", alignItems: "center" },
-  brandLogo: { width: 58, height: 54 },
+  brandLogo: { width: 54, height: 54, borderRadius: 13 },
   avatar: {
     width: 42,
     height: 42,
