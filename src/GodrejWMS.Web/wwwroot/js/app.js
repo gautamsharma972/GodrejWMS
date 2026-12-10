@@ -689,3 +689,17 @@ new MutationObserver(scheduleTooltipRescan)
         if (panel && panel.style.left) place(panel, { left: parseFloat(panel.style.left), top: parseFloat(panel.style.top) });
     });
 })();
+
+// Login page: the eye button in the password field shows or hides the typed password.
+document.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('[data-toggle-password]');
+    if (!btn) return;
+    const input = document.getElementById(btn.getAttribute('data-toggle-password'));
+    if (!input) return;
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+    btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    const icon = btn.querySelector('i');
+    if (icon) icon.className = show ? 'bi bi-eye' : 'bi bi-eye-slash';
+});

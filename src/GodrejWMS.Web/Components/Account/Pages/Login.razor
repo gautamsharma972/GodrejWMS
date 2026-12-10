@@ -19,107 +19,90 @@
 
 <div class="login-page">
     <section class="login-brand">
-        <a class="login-brand-lockup" href="">
-            <span class="login-brand-mark">G</span>
-            <span>
-                <span class="login-brand-name">Godrej WMS</span>
-                <span class="login-brand-subtitle">Enterprise Warehouse Platform</span>
-            </span>
+        <a class="login-logo" href="" aria-label="Godrej WMS - Warehouse Management System">
+            <img src="images/godrej-wms-logo.png" alt="Godrej WMS - Warehouse Management System" />
         </a>
 
-        <div class="login-brand-content">
-            <div class="login-eyebrow"><i class="bi bi-shield-check" aria-hidden="true"></i> Secure operations access</div>
-            <h1>Warehouse control,<br />from one secure place.</h1>
-            <p>
-                Keep stock, inward, put-away, and pullout workflows moving with one connected operations console.
-            </p>
-
-            <div class="login-workflow-visual" aria-hidden="true">
-                <div class="workflow-node is-active">
-                    <span><i class="bi bi-box-arrow-in-down"></i></span>
-                    <small>Inward</small>
-                </div>
-                <div class="workflow-line"><span></span></div>
-                <div class="workflow-node">
-                    <span><i class="bi bi-grid-3x3-gap"></i></span>
-                    <small>Put-away</small>
-                </div>
-                <div class="workflow-line"><span></span></div>
-                <div class="workflow-node">
-                    <span><i class="bi bi-box-arrow-up"></i></span>
-                    <small>Pullout</small>
-                </div>
-            </div>
+        <div class="login-hero">
+            <h1>Smarter Warehouse<br />Operations</h1>
+            <span class="login-hero-rule" aria-hidden="true"></span>
+            <p>Manage inventory, inward, put-away, pick, pack and dispatch with a unified, real-time platform.</p>
         </div>
 
-        <div class="login-assurance-grid" aria-label="Platform assurances">
-            <div>
-                <i class="bi bi-shield-check" aria-hidden="true"></i>
-                <span>Role-based access</span>
-            </div>
-            <div>
-                <i class="bi bi-broadcast-pin" aria-hidden="true"></i>
-                <span>Realtime session</span>
-            </div>
-            <div>
-                <i class="bi bi-database-lock" aria-hidden="true"></i>
-                <span>Protected data</span>
-            </div>
-        </div>
+        <ul class="login-features" aria-label="Platform capabilities">
+            <li>
+                <span class="login-feature-icon"><i class="bi bi-box-seam" aria-hidden="true"></i></span>
+                <span>Inventory<br />Control</span>
+            </li>
+            <li>
+                <span class="login-feature-icon"><i class="bi bi-truck" aria-hidden="true"></i></span>
+                <span>Inward &amp;<br />Put-away</span>
+            </li>
+            <li>
+                <span class="login-feature-icon"><i class="bi bi-upc-scan" aria-hidden="true"></i></span>
+                <span>Pick, Pack<br />&amp; Dispatch</span>
+            </li>
+            <li>
+                <span class="login-feature-icon"><i class="bi bi-bar-chart-fill" aria-hidden="true"></i></span>
+                <span>Reports &amp;<br />Visibility</span>
+            </li>
+        </ul>
     </section>
 
     <section class="login-panel" aria-labelledby="login-title">
-        <div class="login-panel-inner">
-            <div class="login-card">
-                <div class="login-card-header">
-                    <div>
-                        <div class="eyebrow">Authorized personnel</div>
-                        <h2 id="login-title">Welcome back</h2>
-                        <p>Sign in with your assigned warehouse account.</p>
-                    </div>
-                    <span class="login-status"><span class="live-dot"></span> System online</span>
+        <div class="login-card">
+            <div class="login-card-header">
+                <div>
+                    <div class="eyebrow">Authorized personnel</div>
+                    <h2 id="login-title">Welcome back</h2>
+                    <p>Sign in to your warehouse account.</p>
                 </div>
-
-                <StatusMessage Message="@errorMessage" />
-
-                <EditForm EditContext="editContext" method="post" OnSubmit="LoginUser" FormName="login">
-                    <DataAnnotationsValidator />
-                    <ValidationSummary class="text-danger" role="alert" />
-
-                    <div class="login-field form-floating mb-3">
-                        <InputText @bind-Value="Input.Email" id="Input.Email" class="form-control auth-input" autocomplete="username" aria-required="true" placeholder="name@example.com" />
-                        <label for="Input.Email" class="form-label"><i class="bi bi-envelope" aria-hidden="true"></i> Email address</label>
-                        <ValidationMessage For="() => Input.Email" class="text-danger" />
-                    </div>
-
-                    <div class="login-field form-floating mb-3">
-                        <InputText type="password" @bind-Value="Input.Password" id="Input.Password" class="form-control auth-input" autocomplete="current-password" aria-required="true" placeholder="password" />
-                        <label for="Input.Password" class="form-label"><i class="bi bi-lock" aria-hidden="true"></i> Password</label>
-                        <ValidationMessage For="() => Input.Password" class="text-danger" />
-                    </div>
-
-                    <div class="login-options">
-                        <label class="form-check-label">
-                            <InputCheckbox @bind-Value="Input.RememberMe" class="darker-border-checkbox form-check-input" />
-                            Remember this device
-                        </label>
-                    </div>
-
-                    <button type="submit" class="w-100 btn btn-lg btn-primary login-submit">
-                        <span>Sign in securely</span>
-                        <i class="bi bi-arrow-right" aria-hidden="true"></i>
-                    </button>
-
-                </EditForm>
-
-                <div class="login-security-note">
-                    <i class="bi bi-lock-fill" aria-hidden="true"></i>
-                    <span>Your session is encrypted and access is role-controlled.</span>
-                </div>
+                <span class="login-status"><span class="live-dot"></span> System Online</span>
             </div>
 
-            <p class="login-support-copy">Need access assistance? Contact your warehouse administrator.</p>
+            <StatusMessage Message="@errorMessage" />
+
+            <EditForm EditContext="editContext" method="post" OnSubmit="LoginUser" FormName="login">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger" role="alert" />
+
+                <div class="login-field">
+                    <i class="bi bi-envelope login-field-icon" aria-hidden="true"></i>
+                    <InputText @bind-Value="Input.Email" id="Input.Email" class="form-control auth-input" autocomplete="username" aria-required="true" placeholder=" " />
+                    <label for="Input.Email">Email address</label>
+                    <ValidationMessage For="() => Input.Email" class="text-danger" />
+                </div>
+
+                <div class="login-field">
+                    <i class="bi bi-lock login-field-icon" aria-hidden="true"></i>
+                    <InputText type="password" @bind-Value="Input.Password" id="Input.Password" class="form-control auth-input" autocomplete="current-password" aria-required="true" placeholder=" " />
+                    <label for="Input.Password">Password</label>
+                    <button type="button" class="login-eye" data-toggle-password="Input.Password" aria-label="Show password" aria-pressed="false">
+                        <i class="bi bi-eye-slash" aria-hidden="true"></i>
+                    </button>
+                    <ValidationMessage For="() => Input.Password" class="text-danger" />
+                </div>
+
+                <div class="login-options">
+                    <label class="form-check-label">
+                        <InputCheckbox @bind-Value="Input.RememberMe" class="darker-border-checkbox form-check-input" />
+                        Remember this device
+                    </label>
+                </div>
+
+                <button type="submit" class="w-100 btn btn-lg btn-primary login-submit">
+                    <span>Sign in securely</span>
+                    <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                </button>
+            </EditForm>
+
+            <div class="login-security-note">
+                <i class="bi bi-shield-fill-check" aria-hidden="true"></i>
+                <span>Your session is encrypted and access is role-controlled.</span>
+            </div>
         </div>
+
+        <p class="login-copyright">&copy; 2026 Nexspire Tech LLP. All Rights Reserved.</p>
     </section>
 </div>
 

@@ -41,43 +41,41 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="nexa"
-        options={{
-          title: "Nexa",
+        options={
           // Hidden entirely (no gap in the bar) for roles without the Ai.Chat permission.
-          // Expo Router refuses `href` and `tabBarButton` together (even `href: undefined`), so only one is ever set.
-          ...(canChat
-            ? {
-                tabBarButton: () => (
-              <View style={{ flex: 1, alignItems: "center" }}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Ask Nexa"
-                  onPress={() => router.push("/assistant")}
-                  style={({ pressed }) => ({
-                    marginTop: -18,
-                    width: 58,
-                    height: 58,
-                    borderRadius: 29,
-                    backgroundColor: colors.primaryLink,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    borderWidth: 4,
-                    borderColor: colors.surface,
-                    opacity: pressed ? 0.85 : 1,
-                    shadowColor: "#000",
-                    shadowOpacity: 0.18,
-                    shadowRadius: 6,
-                    shadowOffset: { width: 0, height: 3 },
-                    elevation: 6,
-                  })}
-                >
-                  <AppIcon name="chatbubble-ellipses" color="#ffffff" size={26} />
-                </Pressable>
-              </View>
-            ),
-              }
-            : { href: null }),
-        }}
+          // Expo Router refuses `href` and `tabBarButton` together (even `href: undefined`), so they are never both present.
+          !canChat ? { title: "Nexa", href: null } : {
+          title: "Nexa",
+          tabBarButton: () => (
+            <View style={{ flex: 1, alignItems: "center" }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Ask Nexa"
+                onPress={() => router.push("/assistant")}
+                style={({ pressed }) => ({
+                  marginTop: -18,
+                  width: 58,
+                  height: 58,
+                  borderRadius: 29,
+                  backgroundColor: colors.primaryLink,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderWidth: 4,
+                  borderColor: colors.surface,
+                  opacity: pressed ? 0.85 : 1,
+                  shadowColor: "#000",
+                  shadowOpacity: 0.18,
+                  shadowRadius: 6,
+                  shadowOffset: { width: 0, height: 3 },
+                  elevation: 6,
+                })}
+              >
+                <AppIcon name="chatbubble-ellipses" color="#ffffff" size={26} />
+              </Pressable>
+            </View>
+          ),
+        }
+        }
       />
       <Tabs.Screen
         name="account"
