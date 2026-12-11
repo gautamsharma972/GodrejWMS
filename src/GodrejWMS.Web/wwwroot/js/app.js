@@ -77,6 +77,14 @@ window.godrejWms = {
         return Math.max(12, Math.min(rect.top, window.innerHeight - 240));
     },
 
+    // Narrow screens: the menu is a drop-down held open by a checkbox; close it once a screen has been chosen.
+    closeMobileNav: function () {
+        const toggler = document.querySelector('.sidebar .navbar-toggler');
+        if (toggler && toggler.checked) {
+            toggler.checked = false;
+        }
+    },
+
     revealActiveSidebarItem: function () {
         window.requestAnimationFrame(() => {
             const scroller = document.querySelector('.sidebar .nav-scrollable');
@@ -702,4 +710,12 @@ document.addEventListener('click', (e) => {
     btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
     const icon = btn.querySelector('i');
     if (icon) icon.className = show ? 'bi bi-eye' : 'bi bi-eye-slash';
+});
+
+// Choosing a menu link closes the mobile menu straight away (group buttons that only expand a section stay open).
+document.addEventListener('click', (e) => {
+    const link = e.target.closest && e.target.closest('.sidebar .nav-scrollable a[href]');
+    if (link && window.godrejWms && window.godrejWms.closeMobileNav) {
+        window.godrejWms.closeMobileNav();
+    }
 });

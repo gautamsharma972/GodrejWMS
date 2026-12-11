@@ -712,7 +712,13 @@
         _inventoryMovementMenuExpanded = null;
         _cycleCountMenuExpanded = null;
         _revealActiveItemPending = true;
-        _ = InvokeAsync(StateHasChanged);
+        _ = InvokeAsync(async () =>
+        {
+            StateHasChanged();
+            try { await JsRuntime.InvokeVoidAsync("godrejWms.closeMobileNav"); }
+            catch (JSDisconnectedException) { }
+            catch (InvalidOperationException) { }
+        });
     }
 
     private bool IsInwardSection()

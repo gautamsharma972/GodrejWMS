@@ -78,6 +78,28 @@ public class SupervisorConfirmTests
     }
 
     [Fact]
+    public async Task PutawayQueue_CanBeFilteredByBrandCode()
+    {
+        var (db, _) = await SeedAsync();
+        using var _d = db;
+        var brand = new Brand { Code = "HIT" };
+        db.Brands.Add(brand);
+        await db.SaveChangesAsync();
+        db.Materials.Single().BrandId = brand.Id;
+        await db.SaveChangesAsync();
+
+        var handler = new GetPickerPendingInwardHandler(db, Picker);
+        Assert.Single((await handler.Handle(new GetPickerPendingInwardQuery(BrandCodes: ["HIT", "OTHER"]), default)).Items);
+        Assert.Empty((await handler.Handle(new GetPickerPendingInwardQuery(BrandCodes: ["OTHER"]), default)).Items);
+        Assert.Single((await handler.Handle(new GetPickerPendingInwardQuery(BrandCodes: []), default)).Items);
+
+        // The filter only offers brands that have a GRN waiting, not every brand in the master.
+        db.Brands.Add(new Brand { Code = "ZAP" });
+        await db.SaveChangesAsync();
+        Assert.Equal(["HIT"], await new GetPickerPendingBrandsHandler(db, Picker).Handle(new GetPickerPendingBrandsQuery(), default));
+    }
+
+    [Fact]
     public async Task ASubmittedGrn_LeavesThePickersList_ButStaysOnTheSupervisorsUntilConfirmed()
     {
         var (db, positions) = await SeedAsync();

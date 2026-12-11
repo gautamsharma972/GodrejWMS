@@ -129,7 +129,9 @@ public class ConsolidatedPickListTests
 
         var racks = await new GetConsolidatedRackListHandler(db, Picker, new SvcUser()).Handle(new GetConsolidatedRackListQuery(), default);
         Assert.Equal(["A", "B"], racks.Racks.Select(r => r.RackCode));
+        Assert.Equal(("A-01-01", "A-03-01"), (racks.Racks[0].FromLocation, racks.Racks[0].ToLocation));   // the whole rack, not only what is open
         var b = racks.Racks[1];
+        Assert.Equal(("B-01-01", "B-03-01"), (b.FromLocation, b.ToLocation));
         Assert.Equal((26m, 8m, 4), (b.TotalBoxes, b.DoneBoxes, b.LocationCount));      // the finished pick still counts towards progress
 
         var cards = await new GetConsolidatedPickCardsHandler(db, Picker, new SvcUser()).Handle(new GetConsolidatedPickCardsQuery(null, null, "b"), default);

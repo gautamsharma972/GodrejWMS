@@ -40,6 +40,24 @@
                 </button>
             </div>
         </div>
+        @if (_brands.Count > 0)
+        {
+            <div class="brand-filter" role="group" aria-label="Filter by brand code">
+                <span class="brand-filter-label">Brand</span>
+                <div class="brand-filter-chips">
+                    @foreach (var brand in _brands)
+                    {
+                        var on = _selectedBrands.Contains(brand);
+                        <button type="button" class="brand-chip @(on ? "is-on" : null)" aria-pressed="@(on ? "true" : "false")"
+                                @onclick="() => ToggleBrandAsync(brand)">@brand</button>
+                    }
+                    @if (_selectedBrands.Count > 0)
+                    {
+                        <button type="button" class="brand-chip-clear" @onclick="ClearBrandsAsync">Clear</button>
+                    }
+                </div>
+            </div>
+        }
         <div class="toolbar-panel panel-toolbar history-toolbar">
             <div class="toolbar-group">
                 <div class="input-group search-control">
@@ -208,6 +226,7 @@
                                             disabled="@(row.Putaway.IsExcludedLocked || (!row.Posted && row.Putaway.IsConfirmed && !row.Putaway.IsPickerPlaced && row.Putaway.ExcludedLocation is null))" @onclick="() => SelectRow(row)">
                                         <span>
                                             <strong class="fs-5 @(row.Done ? "picker-location-code-done" : null)">@row.Putaway.LocationCode</strong><br />
+                                            <span class="small fw-semibold">@row.Line.MaterialDescription</span><br />
                                             <span class="small text-muted">@row.Line.MaterialNumber &middot; @row.Putaway.QuantityBoxes.ToString("0.###") boxes &middot; @row.Line.MfgMonthLabel</span>
                                         </span>
                                         <span class="status-pill @(row.Done ? "success" : "warning")">@(row.Putaway.ExcludedLocation == "PICK-RESERVED" ? (row.Putaway.PlannedLocationCode ?? "Picked") : row.Putaway.ExcludedLocation is not null ? row.Putaway.ExcludedLocation : row.Putaway.IsPickerPlaced ? "Submitted" : row.Putaway.IsConfirmed && !row.Posted ? "Confirmed" : "To do")</span>
@@ -666,6 +685,8 @@
     private PaginatedList<InwardHistoryDto>? _history;
     private int _pageNumber = 1;
     private string _search = string.Empty;
+    private IReadOnlyList<string> _brands = [];
+    private readonly HashSet<string> _selectedBrands = new(StringComparer.OrdinalIgnoreCase);
     private bool _loading;
     private bool _reloadQueued;
 
@@ -750,7 +771,9 @@
             do
             {
                 _reloadQueued = false;
-                _history = await SendAsync(new GetPickerPendingInwardQuery(_search, _pageNumber, 10));
+                _brands = await SendAsync(new GetPickerPendingBrandsQuery());
+                _selectedBrands.RemoveWhere(b => !_brands.Contains(b, StringComparer.OrdinalIgnoreCase));
+                _history = await SendAsync(new GetPickerPendingInwardQuery(_search, _pageNumber, 10, _selectedBrands.ToList()));
             }
             while (_reloadQueued);
         }
@@ -758,6 +781,18 @@
         {
             _loading = false;
         }
+    }
+
+    private async Task ToggleBrandAsync(string brand)
+    {
+        if (!_selectedBrands.Remove(brand)) _selectedBrands.Add(brand);
+        await LoadPageAsync(1);
+    }
+
+    private async Task ClearBrandsAsync()
+    {
+        _selectedBrands.Clear();
+        await LoadPageAsync(1);
     }
 
     private async Task OnSearchKeyUp(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e) => await LoadPageAsync(1);

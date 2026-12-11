@@ -48,7 +48,10 @@ public sealed record ConsolidatedPickCardDto(
     IReadOnlyList<ConsolidatedPickVehicleDto> Vehicles);
 
 /// <summary>One rack code (the location-code prefix, e.g. "H1") with what is still to be picked in it, for a forklift driver working rack by rack.</summary>
-public sealed record ConsolidatedRackGroupDto(string RackCode, decimal TotalBoxes, decimal DoneBoxes, int PercentDone, int LocationCount, int VehicleCount);
+/// <param name="FromLocation">First and last location of the whole rack (not only of what is open), e.g. "A-01-01" to "A-10-05".</param>
+public sealed record ConsolidatedRackGroupDto(
+    string RackCode, decimal TotalBoxes, decimal DoneBoxes, int PercentDone, int LocationCount, int VehicleCount,
+    string? FromLocation = null, string? ToLocation = null);
 
 public sealed record ConsolidatedRackListDto(
     IReadOnlyList<ConsolidatedRackGroupDto> Racks, decimal TotalBoxes, decimal DoneBoxes, int PercentDone, int OrderCount,
@@ -91,6 +94,18 @@ public sealed class GetConsolidatedRackListHandler(IApplicationDbContext db, IPe
                 g.Select(ConsolidatedPicks.DeliveryKey).Distinct().Count()))
             .OrderBy(r => r.RackCode, StringComparer.OrdinalIgnoreCase)
             .ToList();
+
+        // The range a rack covers: its first and last location in walking order.
+        var codes = racks.Select(r => r.RackCode.ToUpper()).ToList();
+        var warehouseIds = picks.Select(p => p.WarehouseId).Distinct().ToList();
+        var positions = await db.PalletPositions.AsNoTracking()
+            .Where(p => !p.IsVirtual && p.IsActive && warehouseIds.Contains(p.Rack.WarehouseId) && codes.Contains(p.Rack.Code.ToUpper()))
+            .Select(p => new { RackCode = p.Rack.Code, p.Column, p.Level, p.LocationCode })
+            .ToListAsync(cancellationToken);
+        var ranges = positions.GroupBy(p => p.RackCode.ToUpperInvariant()).ToDictionary(
+            g => g.Key,
+            g => (From: g.OrderBy(p => p.Column).ThenBy(p => p.Level).First().LocationCode, To: g.OrderBy(p => p.Column).ThenBy(p => p.Level).Last().LocationCode));
+        racks = racks.Select(r => ranges.TryGetValue(r.RackCode.ToUpperInvariant(), out var range) ? r with { FromLocation = range.From, ToLocation = range.To } : r).ToList();
 
         var total = picks.Sum(p => p.Boxes);
         var done = picks.Where(p => p.Done).Sum(p => p.Boxes);

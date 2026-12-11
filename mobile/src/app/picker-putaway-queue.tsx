@@ -1,7 +1,7 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, RefreshControl, Text, View } from "react-native";
-import { getPickerPutawayQueue } from "../api/endpoints";
+import { ActivityIndicator, FlatList, RefreshControl, Text, TouchableOpacity, View } from "react-native";
+import { getPickerPutawayBrands, getPickerPutawayQueue } from "../api/endpoints";
 import { useAuth } from "../auth/AuthContext";
 import { Card } from "../components/ui/Card";
 import { AppIcon } from "../components/ui/AppIcon";
@@ -59,6 +59,11 @@ export default function PickerPutawayQueueScreen() {
   const [error, setError] = useState<string | null>(null);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const pageRef = useRef(1);
+  const [brands, setBrands] = useState<string[]>([]);
+  const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
+
+  const toggleBrand = (brand: string) =>
+    setSelectedBrands((prev) => (prev.includes(brand) ? prev.filter((b) => b !== brand) : [...prev, brand]));
 
   const load = useCallback(
     async (refreshing = false) => {
@@ -68,7 +73,12 @@ export default function PickerPutawayQueueScreen() {
       else setIsLoading(true);
       try {
         setError(null);
-        const page = await getPickerPutawayQueue(token, { search: search.trim() || undefined, pageNumber: 1, pageSize: PAGE_SIZE });
+        const page = await getPickerPutawayQueue(token, { search: search.trim() || undefined, brands: selectedBrands, pageNumber: 1, pageSize: PAGE_SIZE });
+        // Only brands that have a GRN waiting; refreshed with every load so a finished brand drops off.
+        getPickerPutawayBrands(token).then((list) => {
+          setBrands(list);
+          setSelectedBrands((prev) => (prev.every((b) => list.includes(b)) ? prev : prev.filter((b) => list.includes(b))));
+        }).catch(() => {});
         setItems(page.items);
         setTotalCount(page.totalCount);
         setHasNextPage(page.hasNextPage);
@@ -79,7 +89,7 @@ export default function PickerPutawayQueueScreen() {
         else setIsLoading(false);
       }
     },
-    [token, search],
+    [token, search, selectedBrands],
   );
 
   const loadMore = useCallback(async () => {
@@ -88,7 +98,7 @@ export default function PickerPutawayQueueScreen() {
     try {
       setError(null);
       const nextPage = pageRef.current + 1;
-      const page = await getPickerPutawayQueue(token, { search: search.trim() || undefined, pageNumber: nextPage, pageSize: PAGE_SIZE });
+      const page = await getPickerPutawayQueue(token, { search: search.trim() || undefined, brands: selectedBrands, pageNumber: nextPage, pageSize: PAGE_SIZE });
       pageRef.current = nextPage;
       setItems((prev) => [...prev, ...page.items]);
       setHasNextPage(page.hasNextPage);
@@ -97,13 +107,13 @@ export default function PickerPutawayQueueScreen() {
     } finally {
       setIsLoadingMore(false);
     }
-  }, [token, search, isLoadingMore, hasNextPage]);
+  }, [token, search, selectedBrands, isLoadingMore, hasNextPage]);
 
   useEffect(() => {
     const timer = setTimeout(() => load(), 300);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, token]);
+  }, [search, token, selectedBrands]);
 
   // Re-pull when returning from a GRN's detail screen, since a put-away placed there changes this list's counts.
   // The search effect above already loads on first open; only reload when returning to the list (e.g. from a detail screen).
@@ -131,8 +141,27 @@ export default function PickerPutawayQueueScreen() {
           <View style={styles.countPill}><Text style={styles.countText}>{totalCount}</Text></View>
         </View>
       </View>
-      <SearchField placeholder="Search reference, vehicle, LR, material" value={search} onChangeText={setSearch} />
+      {brands.length > 0 ? (
+        <View style={styles.brandWrap}>
+          <View style={styles.brandRow}>
+            <Text style={styles.brandLabel}>Brand</Text>
+            {brands.map((b) => {
+              const on = selectedBrands.includes(b);
+              return (
+                <TouchableOpacity key={b} onPress={() => toggleBrand(b)} accessibilityRole="button" accessibilityState={{ selected: on }}
+                  style={[styles.brandChip, on && styles.brandChipOn]}>
+                  <Text style={[styles.brandChipText, on && styles.brandChipTextOn]}>{b}</Text>
+                </TouchableOpacity>
+              );
+            })}
+            {selectedBrands.length > 0 ? (
+              <TouchableOpacity onPress={() => setSelectedBrands([])}><Text style={styles.brandClear}>Clear</Text></TouchableOpacity>
+            ) : null}
+          </View>
+        </View>
+      ) : null}
 
+      <SearchField placeholder="Search reference, vehicle, LR, material" value={search} onChangeText={setSearch} />
       {error ? <ErrorBanner message={error} onRetry={() => load(true)} /> : null}
       {isLoading ? (
         <SkeletonList />
@@ -177,6 +206,14 @@ const styles = themed(() => ({
   introText: { ...typography.title, color: colors.textPrimary, marginTop: 2 },
   countPill: { minWidth: 38, height: 32, borderRadius: 16, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
   countText: { ...typography.bodyStrong, color: colors.primaryText },
+  brandWrap: { marginBottom: spacing.sm },
+  brandRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 },
+  brandLabel: { ...typography.caption, color: colors.textSecondary, marginRight: spacing.xs },
+  brandChip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  brandChipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  brandChipText: { ...typography.caption, color: colors.textPrimary, fontWeight: "700" },
+  brandChipTextOn: { color: "#fff" },
+  brandClear: { ...typography.caption, color: colors.primaryLink, fontWeight: "700", paddingHorizontal: spacing.sm },
   card: { marginBottom: spacing.sm, padding: spacing.md },
   cardHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: spacing.sm },
   referenceWrap: { flex: 1, flexDirection: "row", alignItems: "center" },

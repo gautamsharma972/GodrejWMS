@@ -286,6 +286,7 @@ export default function PickerPutawayDetailScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.rowLocation, item.done && styles.rowLocationDone]}>{item.putaway.locationCode}</Text>
+                  <Text style={styles.rowDescription} numberOfLines={2}>{item.line.materialDescription}</Text>
                   <Text style={styles.rowMeta}>{item.line.materialNumber} · {item.line.mfgMonthLabel}</Text>
                 </View>
                 <View style={styles.rowStatus}>
@@ -479,6 +480,7 @@ const styles = themed(() => ({
   locationIconDone: { backgroundColor: colors.surface },
   rowLocation: { ...typography.subtitle, color: colors.textPrimary },
   rowLocationDone: { color: colors.textPrimary },
+  rowDescription: { fontSize: 13, fontWeight: "600", color: colors.textPrimary, marginTop: 4 },
   rowMeta: { fontSize: 12, color: colors.textSecondary, marginTop: 4 },
   rowStatus: { alignItems: "flex-end", gap: 5 },
   rowQty: { ...typography.caption, color: colors.textPrimary, fontWeight: "800" },

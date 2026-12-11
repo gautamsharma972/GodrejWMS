@@ -20,7 +20,7 @@
         <div class="header-actions">
             <div class="btn-group" role="group" aria-label="Group the pick-list by">
                 <button type="button" class="btn @(_byRack ? "btn-outline-primary" : "btn-primary")" aria-pressed="@(!_byRack)" @onclick="() => SetViewAsync(false)">By AOP code</button>
-                <button type="button" class="btn @(_byRack ? "btn-primary" : "btn-outline-primary")" aria-pressed="@_byRack" @onclick="() => SetViewAsync(true)">By rack</button>
+                <button type="button" class="btn @(_byRack ? "btn-primary" : "btn-outline-primary")" aria-pressed="@_byRack" @onclick="() => SetViewAsync(true)">By Rack</button>
             </div>
             @if (HasMapping)
             {
@@ -82,6 +82,10 @@ else
                         <span class="cpl-group-codes">
                             <span><small>Rack</small><strong>@r.RackCode</strong></span>
                         </span>
+                        @if (r.FromLocation is not null)
+                        {
+                            <span class="small text-muted">@r.FromLocation to @r.ToLocation</span>
+                        }
                         <span class="cpl-boxes">@Boxes(r.DoneBoxes)/@Boxes(r.TotalBoxes) <small>boxes</small></span>
                         <span class="cpl-percent">@r.PercentDone% done <small>(@Boxes(r.DoneBoxes)/@Boxes(r.TotalBoxes) boxes)</small></span>
                         <span class="small text-muted">@r.LocationCount location(s) &middot; @r.VehicleCount delivery(ies)</span>
@@ -138,6 +142,10 @@ else
             <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="BackAsync"><i class="bi bi-arrow-left" aria-hidden="true"></i> Back</button>
             <div>
                 <strong>@(_rack is not null ? $"Rack {_rack.RackCode}" : _group!.AopCode)</strong>
+                @if (_rack?.FromLocation is not null)
+                {
+                    <span class="text-muted"> (@_rack.FromLocation to @_rack.ToLocation)</span>
+                }
                 @if (_cards is not null)
                 {
                     <span class="text-muted"> &middot; @Boxes(_cards.DoneBoxes)/@Boxes(_cards.TotalBoxes) boxes picked &middot; @_cards.PercentDone% done</span>

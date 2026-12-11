@@ -8558,3 +8558,13 @@ button.cpl-card:hover, .cpl-card.cpl-clickable:hover { border-color: #2563eb; }
 .auth-layout:has(.login-page) .auth-footer {
     display: none;
 }
+
+/* Brand code filter (Picker Put-away): compact chips that wrap, sized to their text. */
+.brand-filter { display: flex; align-items: flex-start; gap: .75rem; padding: .25rem 0 .75rem; }
+.brand-filter-label { flex: 0 0 auto; padding-top: .3rem; font-size: .8rem; font-weight: 600; color: var(--bs-secondary-color, #6b7280); }
+.brand-filter-chips { display: flex; flex-wrap: wrap; gap: .4rem; min-width: 0; }
+.brand-chip, .brand-chip-clear { width: auto; flex: 0 0 auto; padding: .2rem .65rem; border-radius: 999px; font-size: .8rem; font-weight: 600; line-height: 1.4; white-space: nowrap; cursor: pointer; }
+.brand-chip { border: 1px solid #d5dbe6; background: #fff; color: #374151; }
+.brand-chip:hover { border-color: #3b64e0; }
+.brand-chip.is-on { background: #3b64e0; border-color: #3b64e0; color: #fff; }
+.brand-chip-clear { border: 0; background: transparent; color: #3b64e0; }

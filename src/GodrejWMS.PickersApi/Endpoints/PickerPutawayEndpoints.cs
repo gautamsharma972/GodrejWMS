@@ -33,17 +33,25 @@ public static class PickerPutawayEndpoints
                 string? search,
                 int pageNumber,
                 int pageSize,
+                string? brands,
                 IMediator mediator,
                 CancellationToken cancellationToken) =>
             {
                 var query = new GetPickerPendingInwardQuery(
                     Search: search,
                     PageNumber: pageNumber <= 0 ? 1 : pageNumber,
-                    PageSize: pageSize <= 0 ? 10 : pageSize);
+                    PageSize: pageSize <= 0 ? 10 : pageSize,
+                    BrandCodes: string.IsNullOrWhiteSpace(brands) ? null : brands.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
                 return Results.Ok(await mediator.Send(query, cancellationToken));
             })
             .RequireAuthorization("Permission:" + PermissionKeys.Inward.AssignPkm + "|" + PermissionKeys.Inward.Confirm)
             .WithName("GetPickerPutawayQueue");
+
+        // Brand codes that have a GRN waiting, for the queue's brand filter.
+        group.MapGet("/picker-putaway/brands", async (IMediator mediator, CancellationToken cancellationToken) =>
+                Results.Ok(await mediator.Send(new GetPickerPendingBrandsQuery(), cancellationToken)))
+            .RequireAuthorization("Permission:" + PermissionKeys.Inward.AssignPkm + "|" + PermissionKeys.Inward.Confirm)
+            .WithName("GetPickerPutawayBrands");
 
         group.MapGet("/picker-putaway/location-options", async (
                 IMediator mediator,

@@ -674,6 +674,9 @@ export interface ConsolidatedRackGroupDto {
   percentDone: number;
   locationCount: number;
   vehicleCount: number;
+  /** First and last location of the whole rack, e.g. "A-01-01" to "A-10-05". */
+  fromLocation?: string | null;
+  toLocation?: string | null;
 }
 
 export interface ConsolidatedRackListDto {

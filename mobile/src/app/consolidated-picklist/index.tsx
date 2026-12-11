@@ -34,7 +34,7 @@ export default function ConsolidatedPickListScreen() {
   return (
     <Screen padded>
       <View style={styles.segment} accessibilityRole="tablist">
-        {([["aop", "By AOP code"], ["rack", "By rack"]] as const).map(([id, label]) => (
+        {([["aop", "By AOP code"], ["rack", "By Rack"]] as const).map(([id, label]) => (
           <TouchableOpacity
             key={id}
             style={[styles.segmentItem, view === id && styles.segmentOn]}
@@ -94,7 +94,7 @@ export default function ConsolidatedPickListScreen() {
               onPress={() =>
                 router.push({
                   pathname: "/consolidated-picklist/[key]",
-                  params: { key: "0", rack: item.rackCode, aop: `Rack ${item.rackCode}`, mine: rackData.mineOnly ? "1" : "0" },
+                  params: { key: "0", rack: item.rackCode, aop: item.fromLocation ? `Rack ${item.rackCode} (${item.fromLocation} to ${item.toLocation})` : `Rack ${item.rackCode}`, mine: rackData.mineOnly ? "1" : "0" },
                 })
               }
             >
@@ -103,6 +103,7 @@ export default function ConsolidatedPickListScreen() {
                 <View style={styles.codes}>
                   <Text style={styles.label}>RACK</Text>
                   <Text style={styles.code}>{item.rackCode}</Text>
+                  {item.fromLocation ? <Text style={styles.meta}>{item.fromLocation} to {item.toLocation}</Text> : null}
                 </View>
                 <View style={styles.qty}>
                   <Text style={styles.boxes}>{item.doneBoxes}/{item.totalBoxes}</Text>

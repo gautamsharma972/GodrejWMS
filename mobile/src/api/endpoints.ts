@@ -223,16 +223,21 @@ export function confirmPullout(token: string, referenceNumber: string): Promise<
 
 export function getPickerPutawayQueue(
   token: string,
-  options: { search?: string; pageNumber?: number; pageSize?: number } = {},
+  options: { search?: string; pageNumber?: number; pageSize?: number; brands?: string[] } = {},
 ): Promise<PaginatedList<InwardHistoryDto>> {
   return apiRequest<PaginatedList<InwardHistoryDto>>("/api/picker-putaway/queue", {
     token,
     query: {
       search: options.search,
+      brands: options.brands && options.brands.length > 0 ? options.brands.join(",") : undefined,
       pageNumber: options.pageNumber ?? 1,
       pageSize: options.pageSize ?? 10,
     },
   });
+}
+
+export function getPickerPutawayBrands(token: string): Promise<string[]> {
+  return apiRequest<string[]>("/api/picker-putaway/brands", { token });
 }
 
 export function getPickerLocationOptions(token: string): Promise<AopLocationOptionDto[]> {
