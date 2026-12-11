@@ -14,6 +14,7 @@ import type {
   ConfirmPickResult,
   ConsolidatedPickCardsDto,
   ConsolidatedPickListDto,
+  ConsolidatedRackListDto,
   ProductivityAnalysisDto,
   ProductivityDirection,
   ProductivityMaterialsDto,
@@ -185,9 +186,14 @@ export function getConsolidatedPickList(token: string, mine?: boolean): Promise<
   return apiRequest<ConsolidatedPickListDto>("/api/pullout/consolidated", { token, query: { mine } });
 }
 
-/** The material / location cards of one AOP code; the id is left out for materials without one. */
-export function getConsolidatedPickCards(token: string, aopDescriptionId?: number, mine?: boolean): Promise<ConsolidatedPickCardsDto> {
-  return apiRequest<ConsolidatedPickCardsDto>("/api/pullout/consolidated/cards", { token, query: { aopDescriptionId, mine } });
+/** The same open picks grouped by rack, so a forklift driver can walk the racks in order. */
+export function getConsolidatedRackList(token: string, mine?: boolean): Promise<ConsolidatedRackListDto> {
+  return apiRequest<ConsolidatedRackListDto>("/api/pullout/consolidated/racks", { token, query: { mine } });
+}
+
+/** The material / location cards of one AOP code (the id is left out for materials without one), or - with a rack code - the open locations of that rack in walking order. */
+export function getConsolidatedPickCards(token: string, aopDescriptionId?: number, mine?: boolean, rackCode?: string): Promise<ConsolidatedPickCardsDto> {
+  return apiRequest<ConsolidatedPickCardsDto>("/api/pullout/consolidated/cards", { token, query: { aopDescriptionId, mine, rackCode } });
 }
 
 /** The picker's final Confirm of a pick-list once every pick is confirmed: sets the pick reference to confirmed. */

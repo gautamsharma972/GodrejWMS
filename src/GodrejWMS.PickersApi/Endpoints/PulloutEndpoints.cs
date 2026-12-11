@@ -114,13 +114,24 @@ public static class PulloutEndpoints
             .RequireAuthorization("Permission:" + PermissionKeys.Pullout.Pick + "|" + PermissionKeys.Pullout.Confirm)
             .WithName("GetConsolidatedPickList");
 
-        group.MapGet("/pullout/consolidated/cards", async (
-                int? aopDescriptionId,
+        // The same open picks grouped by rack, for walking the racks in order.
+        group.MapGet("/pullout/consolidated/racks", async (
                 bool? mine,
                 IMediator mediator,
                 CancellationToken cancellationToken) =>
                 await ApiExceptionMapping.RunAsync(async () =>
-                    Results.Ok(await mediator.Send(new GetConsolidatedPickCardsQuery(aopDescriptionId, mine), cancellationToken))))
+                    Results.Ok(await mediator.Send(new GetConsolidatedRackListQuery(mine), cancellationToken))))
+            .RequireAuthorization("Permission:" + PermissionKeys.Pullout.Pick + "|" + PermissionKeys.Pullout.Confirm)
+            .WithName("GetConsolidatedRackList");
+
+        group.MapGet("/pullout/consolidated/cards", async (
+                int? aopDescriptionId,
+                bool? mine,
+                string? rackCode,
+                IMediator mediator,
+                CancellationToken cancellationToken) =>
+                await ApiExceptionMapping.RunAsync(async () =>
+                    Results.Ok(await mediator.Send(new GetConsolidatedPickCardsQuery(aopDescriptionId, mine, rackCode), cancellationToken))))
             .RequireAuthorization("Permission:" + PermissionKeys.Pullout.Pick + "|" + PermissionKeys.Pullout.Confirm)
             .WithName("GetConsolidatedPickCards");
 

@@ -14,7 +14,7 @@ import type { ConsolidatedPickVehicleDto } from "../../types/api";
 import { useAutoRefresh } from "../../utils/useAutoRefresh";
 
 /** true: one card per material listing its locations (MaterialPickList). false: the earlier view, one card per location.
- * The web page has the same switch. */
+ * The web page has the same switch. A rack always shows one card per location, in walking order. */
 const GROUP_BY_MATERIAL: boolean = true;
 
 /** More deliveries than this on one card are shown after tapping it. */
@@ -42,12 +42,12 @@ function VehicleRow({ vehicle }: { vehicle: ConsolidatedPickVehicleDto }) {
 
 /** One AOP code: a card per material, PKM and location. For information only. */
 export default function ConsolidatedPickCardsScreen() {
-  const { key, aop, mine } = useLocalSearchParams<{ key: string; aop?: string; mine?: string }>();
+  const { key, aop, mine, rack } = useLocalSearchParams<{ key: string; aop?: string; mine?: string; rack?: string }>();
   const { token } = useAuth();
   const aopId = Number(key);
   const fetcher = useCallback(
-    () => getConsolidatedPickCards(token as string, aopId || undefined, mine === undefined ? undefined : mine === "1"),
-    [token, aopId, mine],
+    () => getConsolidatedPickCards(token as string, rack ? undefined : aopId || undefined, mine === undefined ? undefined : mine === "1", rack || undefined),
+    [token, aopId, mine, rack],
   );
   const { data, error, isRefreshing, refresh } = useAutoRefresh(token ? fetcher : null);
   const [detailKey, setDetailKey] = useState<string | null>(null);
@@ -61,7 +61,7 @@ export default function ConsolidatedPickCardsScreen() {
       {error ? <Text style={styles.error}>{data ? `Could not refresh: ${error}` : error}</Text> : null}
       {!data ? (
         error ? null : <SkeletonList />
-      ) : GROUP_BY_MATERIAL ? (
+      ) : GROUP_BY_MATERIAL && !rack ? (
         <MaterialPickList
           cards={data.cards}
           refreshing={isRefreshing}

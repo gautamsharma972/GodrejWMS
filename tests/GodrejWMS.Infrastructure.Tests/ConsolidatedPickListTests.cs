@@ -105,6 +105,40 @@ public class ConsolidatedPickListTests
     }
 
     [Fact]
+    public async Task ByRack_GroupsOpenPicksPerRack_AndWalksColumnByColumnSkippingWhatIsDone()
+    {
+        using var db = TestDbContextFactory.Create();
+        var seed = await SeedAsync(db);
+        var rackB = new Rack { WarehouseId = 1, Code = "B", Columns = 3, Levels = 2, ShelfLengthMm = 1, ShelfWidthMm = 1, ShelfHeightMm = 1 };
+        foreach (var (column, level) in new[] { (2, 1), (1, 2), (1, 1), (3, 1) })
+        {
+            rackB.PalletPositions.Add(new PalletPosition { Column = column, Level = level, LocationCode = $"B-{column:00}-{level:00}", MaxPallets = 1 });
+        }
+
+        db.Racks.Add(rackB);
+        await db.SaveChangesAsync();
+        PalletPosition At(string code) => rackB.PalletPositions.Single(p => p.LocationCode == code);
+
+        await OrderAsync(db, "PICK-1", "MH12", "Pune", seed.First, seed.Positions[0], 4);              // rack A
+        await OrderAsync(db, "PICK-2", "MH12", "Pune", seed.First, At("B-02-01"), 5);
+        await OrderAsync(db, "PICK-3", "MH14", "Pune", seed.Second, At("B-01-02"), 6);
+        await OrderAsync(db, "PICK-4", "MH14", "Pune", seed.First, At("B-01-01"), 7);
+        var finished = await OrderAsync(db, "PICK-5", "MH15", "Pune", seed.First, At("B-03-01"), 8);
+        db.PulloutPicks.Single(p => p.PulloutTransactionLine.PulloutTransactionId == finished.Id).PickedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync();
+
+        var racks = await new GetConsolidatedRackListHandler(db, Picker, new SvcUser()).Handle(new GetConsolidatedRackListQuery(), default);
+        Assert.Equal(["A", "B"], racks.Racks.Select(r => r.RackCode));
+        var b = racks.Racks[1];
+        Assert.Equal((26m, 8m, 4), (b.TotalBoxes, b.DoneBoxes, b.LocationCount));      // the finished pick still counts towards progress
+
+        var cards = await new GetConsolidatedPickCardsHandler(db, Picker, new SvcUser()).Handle(new GetConsolidatedPickCardsQuery(null, null, "b"), default);
+        Assert.Equal("B", cards.AopCode);
+        Assert.Equal(["B-01-01", "B-01-02", "B-02-01"], cards.Cards.Select(c => c.LocationCode));   // column by column, then level; the finished location is not walked to
+        Assert.Equal(26m, cards.TotalBoxes);
+    }
+
+    [Fact]
     public async Task AFinishedMaterialLeavesItsAopCode_WhileTheAopCodeKeepsCountingIt()
     {
         using var db = TestDbContextFactory.Create();

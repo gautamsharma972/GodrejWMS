@@ -666,6 +666,27 @@ export interface ConsolidatedPickGroupDto {
   vehicleCount: number;
 }
 
+/** One rack code with what is still to be picked in it. */
+export interface ConsolidatedRackGroupDto {
+  rackCode: string;
+  totalBoxes: number;
+  doneBoxes: number;
+  percentDone: number;
+  locationCount: number;
+  vehicleCount: number;
+}
+
+export interface ConsolidatedRackListDto {
+  racks: ConsolidatedRackGroupDto[];
+  totalBoxes: number;
+  doneBoxes: number;
+  percentDone: number;
+  orderCount: number;
+  hasMapping: boolean;
+  mineOnly: boolean;
+  myBrandCodes: string[];
+}
+
 export interface ConsolidatedPickListDto {
   groups: ConsolidatedPickGroupDto[];
   totalBoxes: number;

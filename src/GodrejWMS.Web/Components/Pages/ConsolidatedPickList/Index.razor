@@ -18,11 +18,15 @@
     @if (_allowed == true)
     {
         <div class="header-actions">
-            @if (_list is { HasMapping: true })
+            <div class="btn-group" role="group" aria-label="Group the pick-list by">
+                <button type="button" class="btn @(_byRack ? "btn-outline-primary" : "btn-primary")" aria-pressed="@(!_byRack)" @onclick="() => SetViewAsync(false)">By AOP code</button>
+                <button type="button" class="btn @(_byRack ? "btn-primary" : "btn-outline-primary")" aria-pressed="@_byRack" @onclick="() => SetViewAsync(true)">By rack</button>
+            </div>
+            @if (HasMapping)
             {
                 <label class="form-check form-switch cpl-scope" title="My List shows only the brands mapped to you">
-                    <input class="form-check-input" type="checkbox" role="switch" checked="@_list.MineOnly" @onchange="e => SetScopeAsync(e.Value is true)" />
-                    <span class="form-check-label"><strong>@(_list.MineOnly ? "My List" : "Show All")</strong></span>
+                    <input class="form-check-input" type="checkbox" role="switch" checked="@MineOnly" @onchange="e => SetScopeAsync(e.Value is true)" />
+                    <span class="form-check-label"><strong>@(MineOnly ? "My List" : "Show All")</strong></span>
                 </label>
             }
             <span class="small text-muted">@(_updatedAt is null ? "" : $"Updated {_updatedAt:HH:mm:ss}")</span>
@@ -44,7 +48,49 @@ else
         <div class="alert alert-danger" role="alert">@_error</div>
     }
 
-    if (_group is null)
+    if (_byRack && _rack is null)
+    {
+        if (_racks is null)
+        {
+            if (_error is null)
+            {
+                <div class="loading-panel"><div class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></div> Loading...</div>
+            }
+        }
+        else if (_racks.Racks.Count == 0)
+        {
+            <section class="panel cpl-empty">
+                @if (_racks.MineOnly)
+                {
+                    @(_racks.MyBrandCodes.Count == 0 ? "No brand is mapped to you yet. Ask your supervisor, or switch to Show All." : $"Nothing from your brands ({string.Join(", ", _racks.MyBrandCodes)}) is waiting right now.")
+                }
+                else
+                {
+                    <text>No pick-list is waiting right now.</text>
+                }
+            </section>
+        }
+        else
+        {
+            <div class="cpl-total">
+                <strong>@Boxes(_racks.DoneBoxes)/@Boxes(_racks.TotalBoxes)</strong> boxes &middot; <strong>@_racks.PercentDone%</strong> done &middot; @_racks.Racks.Count rack(s) &middot; @_racks.OrderCount pullout(s)
+            </div>
+            <div class="cpl-grid">
+                @foreach (var r in _racks.Racks)
+                {
+                    <button type="button" class="cpl-card cpl-group cpl-progress" style="@($"--p: {r.PercentDone}%")" @key="r.RackCode" @onclick="() => OpenRackAsync(r)">
+                        <span class="cpl-group-codes">
+                            <span><small>Rack</small><strong>@r.RackCode</strong></span>
+                        </span>
+                        <span class="cpl-boxes">@Boxes(r.DoneBoxes)/@Boxes(r.TotalBoxes) <small>boxes</small></span>
+                        <span class="cpl-percent">@r.PercentDone% done <small>(@Boxes(r.DoneBoxes)/@Boxes(r.TotalBoxes) boxes)</small></span>
+                        <span class="small text-muted">@r.LocationCount location(s) &middot; @r.VehicleCount delivery(ies)</span>
+                    </button>
+                }
+            </div>
+        }
+    }
+    else if (_group is null && _rack is null)
     {
         if (_list is null)
         {
@@ -91,7 +137,7 @@ else
         <div class="cpl-group-header">
             <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="BackAsync"><i class="bi bi-arrow-left" aria-hidden="true"></i> Back</button>
             <div>
-                <strong>@_group.AopCode</strong>
+                <strong>@(_rack is not null ? $"Rack {_rack.RackCode}" : _group!.AopCode)</strong>
                 @if (_cards is not null)
                 {
                     <span class="text-muted"> &middot; @Boxes(_cards.DoneBoxes)/@Boxes(_cards.TotalBoxes) boxes picked &middot; @_cards.PercentDone% done</span>
@@ -108,9 +154,9 @@ else
         }
         else if (_cards.Cards.Count == 0)
         {
-            <section class="panel cpl-empty">Every pick of this AOP code has been submitted.</section>
+            <section class="panel cpl-empty">Every pick of this @(_rack is not null ? "rack" : "AOP code") has been submitted.</section>
         }
-        else if (GroupByMaterial)
+        else if (GroupByMaterial && _rack is null)
         {
             <MaterialPickCards Cards="_cards.Cards" />
         }
@@ -223,6 +269,12 @@ else
     private DateTime? _updatedAt;
     private ConsolidatedPickListDto? _list;
     private ConsolidatedPickGroupDto? _group;
+    // By rack: the racks in order, then the open locations of one rack in walking order. By AOP code is the default.
+    private bool _byRack;
+    private ConsolidatedRackListDto? _racks;
+    private ConsolidatedRackGroupDto? _rack;
+    private bool HasMapping => _byRack ? _racks is { HasMapping: true } : _list is { HasMapping: true };
+    private bool MineOnly => _byRack ? _racks?.MineOnly == true : _list?.MineOnly == true;
     private ConsolidatedPickCardsDto? _cards;
     private string? _detailKey;
 
@@ -269,9 +321,20 @@ else
         if (_loading) return;
         _loading = true;
         var group = _group;
+        var rack = _rack;
         try
         {
-            if (group is null)
+            if (rack is not null)
+            {
+                var cards = await Mediator.Send(new GetConsolidatedPickCardsQuery(null, _racks?.MineOnly ?? _mine, rack.RackCode), _dispose.Token);
+                if (!ReferenceEquals(rack, _rack)) return; // the user moved on meanwhile
+                _cards = cards;
+            }
+            else if (_byRack)
+            {
+                _racks = await Mediator.Send(new GetConsolidatedRackListQuery(_mine), _dispose.Token);
+            }
+            else if (group is null)
             {
                 _list = await Mediator.Send(new GetConsolidatedPickListQuery(_mine), _dispose.Token);
             }
@@ -302,10 +365,32 @@ else
     /// <summary>The caller's choice between My List (true) and Show All (false); null follows the server default.</summary>
     private bool? _mine;
 
+    private async Task SetViewAsync(bool byRack)
+    {
+        if (_byRack == byRack) return;
+        _byRack = byRack;
+        _group = null;
+        _rack = null;
+        _cards = null;
+        _detailKey = null;
+        _loading = false;
+        await LoadAsync();
+    }
+
+    private async Task OpenRackAsync(ConsolidatedRackGroupDto rack)
+    {
+        _rack = rack;
+        _cards = null;
+        _detailKey = null;
+        _loading = false;
+        await LoadAsync();
+    }
+
     private async Task SetScopeAsync(bool mine)
     {
         _mine = mine;
         _group = null;
+        _rack = null;
         _cards = null;
         _detailKey = null;
         _loading = false;
@@ -324,6 +409,7 @@ else
     private async Task BackAsync()
     {
         _group = null;
+        _rack = null;
         _cards = null;
         _detailKey = null;
         _loading = false;
