@@ -40,6 +40,11 @@
     </div>
     <CycleCountFreezeBanner WarehouseId="_warehouseId" @bind-Frozen="_frozen" />
 
+    @if (!string.IsNullOrEmpty(_otherReferencesNote))
+    {
+        <div class="alert alert-info" role="status">@_otherReferencesNote</div>
+    }
+
     <div class="transaction-grid picking-request-grid">
         <div class="panel picking-request-panel picking-manual-panel">
             <div class="panel-header">
@@ -53,9 +58,10 @@
                     <table class="table line-table align-middle mb-0">
                         <thead>
                             <tr>
-                                <th>Material Code</th>
-                                <th>Qty (boxes)</th>
-                                <th>Plant Name</th>
+                                <th style="width: 24rem">Material Code</th>
+                                <th style="width: 7.5rem">Qty (boxes)</th>
+                                <th style="width: 11rem">Vehicle Number</th>
+                                <th style="width: 12rem">Plant Name</th>
                                 <th class="table-actions"></th>
                             </tr>
                         </thead>
@@ -90,7 +96,9 @@
                                             }
                                         </div>
                                     </td>
-                                    <td><input class="form-control" type="number" step="1" min="1" @bind="_lines[index].QuantityBoxes" /></td>
+                                    <td><input class="form-control" style="max-width: 6.5rem" type="number" step="1" min="1" @bind="_lines[index].QuantityBoxes" /></td>
+                                    <td><input class="form-control" style="max-width: 10rem" maxlength="50" autocomplete="off" placeholder="MH04AB1234"
+                                               aria-label="Vehicle number" @bind="_lines[index].VehicleNumber" /></td>
                                     <td>
                                         <select class="form-select" @bind="_lines[index].PlantName">
                                             <option value="">-- Select plant --</option>
@@ -501,6 +509,7 @@
     private string? _rejectError;
     private string? _error;
     private int? _warehouseId;
+    private string? _otherReferencesNote;
     private bool _frozen;
     private PulloutResultDto? _result;
     private string _statusFilter = string.Empty;
@@ -660,13 +669,32 @@
         }
 
         _submitting = true;
+        _otherReferencesNote = null;
+        var created = new List<PulloutResultDto>();
         try
         {
-            var command = new SubmitPulloutCommand(
-                validLines.Select(l => new SubmitPulloutLine(l.MaterialCode, l.QuantityBoxes, string.IsNullOrWhiteSpace(l.PlantName) ? null : l.PlantName)).ToList(),
-                WarehouseId: _warehouseId);
+            // Lines for the same vehicle (or with none) make one pullout; each different vehicle gets its own.
+            var groups = validLines
+                .GroupBy(l => l.VehicleNumber.Trim().ToUpperInvariant())
+                .OrderBy(g => g.Key.Length == 0 ? 1 : 0)
+                .ToList();
+            foreach (var group in groups)
+            {
+                var command = new SubmitPulloutCommand(
+                    group.Select(l => new SubmitPulloutLine(l.MaterialCode, l.QuantityBoxes, string.IsNullOrWhiteSpace(l.PlantName) ? null : l.PlantName)).ToList(),
+                    HeaderFields: group.Key.Length == 0 ? null : new PulloutLoadingSheetFieldsDto(VehicleNumber: group.Key),
+                    WarehouseId: _warehouseId);
+                created.Add(await Mediator.Send(command));
+                foreach (var done in group)
+                {
+                    _lines.Remove(done); // already posted: a retry after a later vehicle fails must not post it twice
+                }
+            }
 
-            _result = await Mediator.Send(command);
+            _result = created[0];
+            _otherReferencesNote = created.Count > 1
+                ? $"{created.Count} pickings were created, one per vehicle: {string.Join(", ", created.Select(c => c.ReferenceNumber))}. The first is shown below."
+                : null;
             _confirmed = true; // posted on upload: the picks are already deducted from inventory
             _isResultModalOpen = true;
             _lines = new List<LineModel> { new() };
@@ -674,7 +702,10 @@
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Pullout submission failed");
-            _error = ex.Message;
+            _error = created.Count == 0
+                ? ex.Message
+                : $"{ex.Message} Already created: {string.Join(", ", created.Select(c => c.ReferenceNumber))}. The lines still on screen were not posted.";
+            if (_lines.Count == 0) _lines.Add(new LineModel());
         }
         finally
         {
@@ -958,6 +989,7 @@
         public string MaterialCodeText { get; set; } = string.Empty;
         public decimal QuantityBoxes { get; set; }
         public string PlantName { get; set; } = string.Empty;
+        public string VehicleNumber { get; set; } = string.Empty;
 
         public long MaterialCode => long.TryParse(MaterialCodeText, out var value) ? value : 0;
     }

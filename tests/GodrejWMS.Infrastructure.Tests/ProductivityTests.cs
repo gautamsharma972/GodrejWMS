@@ -228,7 +228,7 @@ public class ProductivityAnalysisTests
         order.UploadHash ??= "test";
         await db.SaveChangesAsync();
         var pick = await db.PulloutPicks.AsNoTracking().SingleAsync();
-        await new ConfirmPulloutPickHandler(db, new Allow(), new SvcClock(), new SvcUser()).Handle(new ConfirmPulloutPickCommand(pick.Id, 12), default);
+        await new ConfirmPulloutPickHandler(db, TestServices.Posting(db), new Allow(), new SvcClock(), new SvcUser()).Handle(new ConfirmPulloutPickCommand(pick.Id, 12), default);
         await new ConfirmPulloutPicklistHandler(db, TestServices.Posting(db), TestServices.Uow(db), new Allow(), new SvcClock(), new SvcUser())
             .Handle(new ConfirmPulloutPicklistCommand(order.Id), default);
         Assert.Equal(12, db.PulloutPicks.AsNoTracking().Single().QuantityBoxes); // the plan is overwritten on the pick itself

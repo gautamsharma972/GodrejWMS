@@ -81,10 +81,17 @@ public static class InwardNoPkmEndpoints
 
         group.MapGet("/inward-no-pkm/{id:int}", async (
                 int id,
+                HttpContext http,
+                PickerBrandFilterState brandState,
                 IMediator mediator,
                 CancellationToken cancellationToken) =>
                 await ApiExceptionMapping.RunAsync(async () =>
-                    Results.Ok(await mediator.Send(new GetInwardDetailQuery(id), cancellationToken))))
+                {
+                    var detail = await mediator.Send(new GetInwardDetailQuery(id), cancellationToken);
+                    // Opened from a brand-filtered Picker Put-away queue: list only that brand's locations.
+                    var brands = brandState.OnDetail(http.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? http.User.Identity?.Name ?? "?");
+                    return Results.Ok(PickerBrandFilterState.Narrow(detail, brands));
+                }))
             .RequireAuthorization("Permission:" + PermissionKeys.Menu.ViewInwardNoPkm + "|" + PermissionKeys.Inward.AssignPkm + "|" + PermissionKeys.Inward.Confirm)
             .WithName("GetInwardNoPkmDetail");
 

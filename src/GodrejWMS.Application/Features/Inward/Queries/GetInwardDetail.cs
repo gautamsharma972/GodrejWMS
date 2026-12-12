@@ -19,6 +19,7 @@ public sealed class GetInwardDetailHandler(IApplicationDbContext db)
             .AsNoTracking()
             .Include(t => t.Lines)
                 .ThenInclude(l => l.Material)
+                    .ThenInclude(m => m.Brand)
             .Include(t => t.Lines)
                 .ThenInclude(l => l.Putaways)
                     .ThenInclude(p => p.PalletPosition)
@@ -117,7 +118,8 @@ public sealed class GetInwardDetailHandler(IApplicationDbContext db)
                 Split(l).Left,
                 pickInfo.TryGetValue(l.Id, out var info) ? info.Boxes : 0m,
                 pickInfo.TryGetValue(l.Id, out var info2) ? info2.References : null,
-                VarianceOf(l)))
+                VarianceOf(l),
+                l.Material.Brand != null ? l.Material.Brand.Code : null))
             .ToList();
 
         return new InwardDetailDto(

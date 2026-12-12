@@ -34,6 +34,8 @@ public static class PickerPutawayEndpoints
                 int pageNumber,
                 int pageSize,
                 string? brands,
+                HttpContext http,
+                PickerBrandFilterState brandState,
                 IMediator mediator,
                 CancellationToken cancellationToken) =>
             {
@@ -41,7 +43,9 @@ public static class PickerPutawayEndpoints
                     Search: search,
                     PageNumber: pageNumber <= 0 ? 1 : pageNumber,
                     PageSize: pageSize <= 0 ? 10 : pageSize,
-                    BrandCodes: string.IsNullOrWhiteSpace(brands) ? null : brands.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+                    BrandCodes: brandState.OnQueue(
+                        http.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? http.User.Identity?.Name ?? "?",
+                        string.IsNullOrWhiteSpace(brands) ? [] : brands.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)));
                 return Results.Ok(await mediator.Send(query, cancellationToken));
             })
             .RequireAuthorization("Permission:" + PermissionKeys.Inward.AssignPkm + "|" + PermissionKeys.Inward.Confirm)

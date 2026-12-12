@@ -2,7 +2,9 @@ using FluentValidation;
 using GodrejWMS.Application.Common.Exceptions;
 using GodrejWMS.Application.Common.Interfaces;
 using GodrejWMS.Application.Common.Permissions;
+using GodrejWMS.Application.Features.Inward;
 using GodrejWMS.Domain.Entities;
+using GodrejWMS.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -51,6 +53,7 @@ public sealed class ConfirmPulloutPickValidator : AbstractValidator<ConfirmPullo
 
 public sealed class ConfirmPulloutPickHandler(
     IApplicationDbContext db,
+    IStockPostingService posting,
     IPermissionService permissions,
     IDateTimeProvider clock,
     ICurrentUserService currentUser) : IRequestHandler<ConfirmPulloutPickCommand, ConfirmPulloutPickResult>
@@ -145,6 +148,40 @@ public sealed class ConfirmPulloutPickHandler(
             moved = move.QuantityBoxes;
             destinationCode = destination!.LocationCode;
             destinationId = destination.Id;
+        }
+
+        if (transaction.IsConfirmed)
+        {
+            // Boxes the picker is now taking beyond what is already counted for this pick (also: raising the quantity again after a
+            // shortfall was settled): the GRN's put-away rows tagged for this pullout are reserved again; stock for them is taken at Loading Completed.
+            var extraNow = request.PickedQuantityBoxes - planned;
+            if (extraNow > 0)
+            {
+                var probe = new PulloutTransactionLine { MaterialId = line.MaterialId };
+                probe.Picks.Add(new PulloutPick { PalletPositionId = source.Id, MfgMonth = pick.MfgMonth, QuantityBoxes = extraNow });
+                await PutawayPickReservation.ReserveAsync(db, transaction.ReferenceNumber, [probe], clock.UtcNow, cancellationToken);
+            }
+
+            // Boxes the picker did not find (up to all of them): they are still on the inward vehicle, or simply not there. They go back to
+            // stock at the pick cell NOW, not only when the pick-list is confirmed, so the GRN's put-away rows that were tagged GIT /
+            // PICK-RESERVED for this pullout open again as normal put-aways and show as GIT-IN in the stock until the picker submits them.
+            if (shortfall > 0)
+            {
+                await PutawayPickReservation.ReleaseShortfallAsync(
+                    db, transaction.ReferenceNumber, line.MaterialId, pick.MfgMonth, source.Id, shortfall, cancellationToken);
+                await posting.ApplyAsync(
+                    new StockPostingContext(StockLedgerEntryTypes.PickChange, "PICK", transaction.ReferenceNumber, "Picked quantity differs from the allocation"),
+                    [new StockChange(line.MaterialId, pick.MfgMonth, LocationSubtypeIds.Good, source, shortfall)], cancellationToken);
+                // The allocation now stands at what was really picked, as it does once the pick-list is confirmed.
+                pick.QuantityBoxes = request.PickedQuantityBoxes;
+                line.PickedQuantityBoxes -= shortfall;
+                line.Status = line.PickedQuantityBoxes >= line.RequestedQuantityBoxes
+                    ? AllocationStatus.Fulfilled
+                    : line.PickedQuantityBoxes > 0 ? AllocationStatus.Partial : AllocationStatus.Failed;
+                line.Remarks = line.Status == AllocationStatus.Fulfilled
+                    ? null
+                    : $"Picker picked {line.PickedQuantityBoxes:0.###} of {line.RequestedQuantityBoxes:0.###} box(es).";
+            }
         }
 
         // Only the picker's decision is recorded; stock does not change until the pick-list is confirmed.

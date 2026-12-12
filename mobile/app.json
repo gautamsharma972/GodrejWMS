@@ -22,7 +22,7 @@
     },
     "android": {
       "package": "com.nexspire.wms",
-      "versionCode": 17,
+      "versionCode": 18,
       "adaptiveIcon": {
         "backgroundColor": "#081B4E",
         "foregroundImage": "./assets/android-icon-foreground.png",

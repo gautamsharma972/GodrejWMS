@@ -73,7 +73,7 @@ public class PulloutPostOnUploadTests
         Assert.Equal(VirtualLocationStatus.InUse, virtualLocation.VirtualStatus);
 
         var pickId = db.PulloutPicks.AsNoTracking().Single().Id;
-        await new ConfirmPulloutPickHandler(db, new PostAllow(), new SvcClock(), new SvcUser())
+        await new ConfirmPulloutPickHandler(db, TestServices.Posting(db), new PostAllow(), new SvcClock(), new SvcUser())
             .Handle(new ConfirmPulloutPickCommand(pickId, 30), default);
         // Confirming the pick is still editable, so the location stays in use until the pick-list is confirmed.
         Assert.Equal(VirtualLocationStatus.InUse, db.PalletPositions.AsNoTracking().Single(p => p.Id == virtualLocation.Id).VirtualStatus);

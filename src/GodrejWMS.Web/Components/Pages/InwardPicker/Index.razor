@@ -219,8 +219,13 @@
                         {
                             var done = rows.Count(r => r.Done);
                             <p class="text-muted mb-2">Tap a location to confirm or change it. <strong>@done of @rows.Count</strong> done.</p>
+                            @if (_selectedBrands.Count > 0)
+                            {
+                                var shown = VisibleRows(rows);
+                                <p class="small fw-semibold text-primary mb-2">Showing @string.Join(", ", _selectedBrands.OrderBy(b => b)) only &middot; @shown.Count of @rows.Count locations</p>
+                            }
                             <div class="picker-location-list d-grid gap-2">
-                                @foreach (var row in rows)
+                                @foreach (var row in VisibleRows(rows))
                                 {
                                     <button type="button" class="btn text-start border rounded-3 p-3 d-flex justify-content-between align-items-center @(row.Done ? "picker-location-done" : "btn-outline-primary")"
                                             disabled="@(row.Putaway.IsExcludedLocked || (!row.Posted && row.Putaway.IsConfirmed && !row.Putaway.IsPickerPlaced && row.Putaway.ExcludedLocation is null))" @onclick="() => SelectRow(row)">
@@ -720,6 +725,10 @@
     private static IEnumerable<int> YearOptions => Enumerable.Range(DateTime.Today.Year - 3, 5);
 
     private bool CanSubmit => _qty > 0 && _newLocationId != 0 && (_newLocationId == NoRackOptionId || (_pkmYear > 0 && _pkmMonth > 0));
+
+    // The brand filter narrows the locations listed; progress and the final confirm still count the whole GRN.
+    private List<PutawayRow> VisibleRows(List<PutawayRow> rows) => _selectedBrands.Count == 0 ? rows
+        : rows.Where(r => r.Line.BrandCode is not null && _selectedBrands.Contains(r.Line.BrandCode)).ToList();
 
     private List<PutawayRow> Rows() => _detail is null ? [] :
         _detail.Lines.SelectMany(l => l.Putaways.Select(p => new PutawayRow(l, p, _detail.PostedAt.HasValue)))

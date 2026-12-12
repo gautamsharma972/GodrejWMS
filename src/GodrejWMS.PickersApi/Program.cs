@@ -25,6 +25,7 @@ builder.Services.AddInfrastructure(builder.Configuration);
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserService, HttpContextCurrentUserService>();
+builder.Services.AddSingleton<GodrejWMS.PickersApi.PickerBrandFilterState>();
 builder.Services.AddSingleton<IRealtimeNotificationService, GodrejWMS.PickersApi.NoOpRealtimeNotificationService>();
 
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));

@@ -266,7 +266,7 @@ public class MySqlSupervisorFlowTests
 
             // The material is still on the vehicle: the picker submits 0, the supervisor confirms the pick-list.
             var pick = db.PulloutPicks.AsNoTracking().Single();
-            await new ConfirmPulloutPickHandler(db, new AllowAll(), new SvcClock(), new SvcUser()).Handle(new ConfirmPulloutPickCommand(pick.Id, 0), default);
+            await new ConfirmPulloutPickHandler(db, TestServices.Posting(db), new AllowAll(), new SvcClock(), new SvcUser()).Handle(new ConfirmPulloutPickCommand(pick.Id, 0), default);
             var pulloutId = db.PulloutTransactions.AsNoTracking().Single().Id;
             await new ConfirmPulloutPicklistHandler(db, TestServices.Posting(db), TestServices.Uow(db), new AllowAll(), new SvcClock(), new SvcUser())
                 .Handle(new ConfirmPulloutPicklistCommand(pulloutId), default);

@@ -1,6 +1,6 @@
 import { Stack } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Alert, Animated, Image, KeyboardAvoidingView, Platform, ScrollView, Share, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, Animated, Image, Keyboard, KeyboardAvoidingView, Platform, ScrollView, Share, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { cancelAssistantAction, confirmAssistantAction, downloadAssistantFile } from "../api/endpoints";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
@@ -86,11 +86,31 @@ function suggestionsFor(permissions: string[]): string[] {
 
 /** Chat for every role. The server decides what each person may reach (and says so plainly when a question is outside
  * their role); the assistant can show tables, charts and downloads; it never saves data from the phone. */
+/**
+ * Android draws edge-to-edge, so the system no longer resizes the window for the keyboard and it would cover the message box.
+ * This returns how far the content must be lifted (the keyboard height); 0 on iOS,
+ * where KeyboardAvoidingView does the job.
+ */
+function useAndroidKeyboardLift(): number {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const show = Keyboard.addListener("keyboardDidShow", (e) => setHeight(e.endCoordinates.height));
+    const hide = Keyboard.addListener("keyboardDidHide", () => setHeight(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return height;
+}
+
 export default function AssistantScreen() {
   const { token, user, permissions } = useAuth();
   const { turns, busy, loaded } = useChat();
   const [draft, setDraft] = useState("");
   const scroller = useRef<ScrollView>(null);
+  const keyboardLift = useAndroidKeyboardLift();
   const [showJump, setShowJump] = useState(false);
   const atBottom = useRef(true);
 
@@ -225,7 +245,7 @@ export default function AssistantScreen() {
           ),
         }}
       />
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={90}>
+      <KeyboardAvoidingView style={[styles.flex, keyboardLift > 0 && { paddingBottom: keyboardLift }]} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={90}>
         <ScrollView
           ref={scroller}
           contentContainerStyle={styles.page}

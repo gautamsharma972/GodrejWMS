@@ -102,7 +102,7 @@ public class RefreshPulloutPicksTests
 
         // Zero is a valid confirmation: the picker skips the material.
         var pick = db.PulloutPicks.AsNoTracking().Single();
-        var result = await new ConfirmPulloutPickHandler(db, new AllowPicks(), new SvcClock(), new SvcUser())
+        var result = await new ConfirmPulloutPickHandler(db, TestServices.Posting(db), new AllowPicks(), new SvcClock(), new SvcUser())
             .Handle(new ConfirmPulloutPickCommand(pick.Id, 0), default);
         Assert.Equal(30, result.ReturnedToStockBoxes);
         Assert.True(new ConfirmPulloutPickValidator().Validate(new ConfirmPulloutPickCommand(pick.Id, 0)).IsValid);

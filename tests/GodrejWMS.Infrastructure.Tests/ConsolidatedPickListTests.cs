@@ -299,7 +299,7 @@ public class ConsolidatedPickListTests
         Assert.Equal(stock, db.StockBatches.AsNoTracking().Sum(b => b.QuantityBoxes));
 
         var pick = db.PulloutPicks.AsNoTracking().Single();
-        await new ConfirmPulloutPickHandler(db, Picker, new SvcClock(), new SvcUser()).Handle(new ConfirmPulloutPickCommand(pick.Id, 0), default);
+        await new ConfirmPulloutPickHandler(db, TestServices.Posting(db), Picker, new SvcClock(), new SvcUser()).Handle(new ConfirmPulloutPickCommand(pick.Id, 0), default);
 
         // A skipped pick is dealt with: with nothing left to pick, the AOP code leaves the list.
         Assert.Empty((await ListAsync(db)).Groups);

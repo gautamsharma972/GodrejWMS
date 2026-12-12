@@ -341,6 +341,50 @@ public class PickerPutawayPostedTests
     }
 
     [Fact]
+    public async Task PickerSubmittingAPickAsZero_ReopensTheReservedPutawayAtOnce_AndRaisingItAgainReservesItAgain()
+    {
+        var (db, _, _, putaway) = await SeedAsync();
+        using var _ = db;
+        await PullOutAsync(db, 30);
+        Assert.Equal("PICK-RESERVED", db.InwardPutaways.AsNoTracking().Single().ExcludedLocation);
+        var pick = db.PulloutPicks.AsNoTracking().Single();
+        var pick1 = new ConfirmPulloutPickHandler(db, TestServices.Posting(db), new PPAllow(), new SvcClock(), new SvcUser());
+
+        // Nothing found at the cell (still on the inward vehicle): the put-away is a normal one again, before Loading Completed.
+        await pick1.Handle(new ConfirmPulloutPickCommand(pick.Id, 0), default);
+        var row = db.InwardPutaways.AsNoTracking().Single();
+        Assert.Null(row.ExcludedLocation);
+        Assert.False(row.IsPickerPlaced);
+        Assert.False(row.IsExcludedLocked);
+        Assert.Equal(putaway.PalletPositionId, row.PalletPositionId);
+        // The boxes are back in the books at the cell right away, so the stock master shows them as GIT-IN (put-away not submitted yet).
+        Assert.Equal(30, OnHand(db, putaway.PalletPositionId));
+        var pending = await GodrejWMS.Application.Features.StockMaster.StockFlowStatus.PendingPutawayByCellAsync(db, null, default);
+        Assert.Equal(30, pending.Values.Sum());
+
+        // Submitting 0 again changes nothing; the picker then finds the boxes after all: they are reserved for the pullout again.
+        await pick1.Handle(new ConfirmPulloutPickCommand(pick.Id, 0), default);
+        Assert.Null(db.InwardPutaways.AsNoTracking().Single().ExcludedLocation);
+        await pick1.Handle(new ConfirmPulloutPickCommand(pick.Id, 30), default);
+        Assert.Equal("PICK-RESERVED", db.InwardPutaways.AsNoTracking().Single().ExcludedLocation);
+    }
+
+    [Fact]
+    public async Task PickerSubmittingAPartialPick_ReopensOnlyTheBoxesNotPicked()
+    {
+        var (db, _, _, _) = await SeedAsync();
+        using var _ = db;
+        await PullOutAsync(db, 30);
+        var pick = db.PulloutPicks.AsNoTracking().Single();
+
+        await new ConfirmPulloutPickHandler(db, TestServices.Posting(db), new PPAllow(), new SvcClock(), new SvcUser()).Handle(new ConfirmPulloutPickCommand(pick.Id, 10), default);
+
+        var rows = db.InwardPutaways.AsNoTracking().OrderBy(p => p.Id).ToList();
+        Assert.Equal(10, rows.Single(r => r.ExcludedLocation == "PICK-RESERVED").QuantityBoxes);
+        Assert.Equal(20, rows.Single(r => r.ExcludedLocation == null).QuantityBoxes);
+    }
+
+    [Fact]
     public async Task PickReservedRows_NeedNoPickerSubmit_AndAGrnWithOnlyReservedRowsLeavesThePickerList()
     {
         var (db, _, positions, putaway) = await SeedAsync();

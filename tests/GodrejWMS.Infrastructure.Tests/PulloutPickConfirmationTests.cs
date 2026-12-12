@@ -48,7 +48,7 @@ public class PulloutPickConfirmationTests
     }
 
     private static ConfirmPulloutPickHandler Handler(AppDbContext db) =>
-        new(db, new PickAllow(), new SvcClock(), new SvcUser());
+        new(db, TestServices.Posting(db), new PickAllow(), new SvcClock(), new SvcUser());
 
     private static ConfirmPulloutPicklistHandler Picklist(AppDbContext db) =>
         new(db, TestServices.Posting(db), TestServices.Uow(db), new PickAllow(), new SvcClock(), new SvcUser());
@@ -223,7 +223,7 @@ public class PulloutPickConfirmationTests
     }
 
     [Fact]
-    public async Task ShortPick_ReturnsTheMissingBoxesToStock_WhenThePickListIsConfirmed()
+    public async Task ShortPick_ReturnsTheMissingBoxesToStock_AtOnce_AndLoadingCompletedChangesNothingMore()
     {
         var s = await SeedAsync();
         using var _ = s.Db;
@@ -231,10 +231,10 @@ public class PulloutPickConfirmationTests
         var result = await Handler(s.Db).Handle(new ConfirmPulloutPickCommand(s.Db.PulloutPicks.Single().Id, 40), default);
 
         Assert.Equal(5, result.ReturnedToStockBoxes);
-        Assert.Equal(10, result.RemainingAtSourceBoxes); // 5 never taken + 5 that will be handed back
-        // Not yet: the pick can still be edited, so stock and the line are untouched.
-        Assert.Equal(5, OnHand(s.Db, s.TopLevel));
-        Assert.Equal(45, s.Db.PulloutTransactionLines.AsNoTracking().Single().PickedQuantityBoxes);
+        Assert.Equal(10, result.RemainingAtSourceBoxes); // 5 never taken + 5 handed back
+        // The shortfall is back in stock and the line reflects what was really picked straight away.
+        Assert.Equal(10, OnHand(s.Db, s.TopLevel));
+        Assert.Equal(40, s.Db.PulloutTransactionLines.AsNoTracking().Single().PickedQuantityBoxes);
 
         await ConfirmPicklistAsync(s.Db);
 

@@ -65,6 +65,8 @@ export default function PickerPutawayQueueScreen() {
   const toggleBrand = (brand: string) =>
     setSelectedBrands((prev) => (prev.includes(brand) ? prev.filter((b) => b !== brand) : [...prev, brand]));
 
+  const loadRef = useRef<(refreshing?: boolean) => Promise<void>>(async () => {});
+
   const load = useCallback(
     async (refreshing = false) => {
       if (!token) return;
@@ -91,6 +93,8 @@ export default function PickerPutawayQueueScreen() {
     },
     [token, search, selectedBrands],
   );
+
+  loadRef.current = load;
 
   const loadMore = useCallback(async () => {
     if (!token || isLoadingMore || !hasNextPage) return;
@@ -124,8 +128,8 @@ export default function PickerPutawayQueueScreen() {
         firstFocus.current = false;
         return;
       }
-      load(true);
-      // eslint-disable-next-line react-hooks/exhaustive-deps
+      // Through the ref so the brand filter / search chosen before opening the GRN is still applied on return.
+      void loadRef.current(true);
     }, [token]),
   );
 

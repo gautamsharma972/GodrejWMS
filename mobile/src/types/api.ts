@@ -170,6 +170,8 @@ export interface InwardDetailLineDto {
   putaways: InwardPutawayDto[];
   /** Boxes recorded as damage / shortage / mismatch against this line (accounted for, neither put away nor missing). */
   varianceBoxes?: number;
+  /** The material's brand code, for the Picker Put-away brand filter. */
+  brandCode?: string | null;
 }
 
 export interface InwardDetailDto {

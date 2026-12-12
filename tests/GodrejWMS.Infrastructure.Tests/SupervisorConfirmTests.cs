@@ -93,6 +93,10 @@ public class SupervisorConfirmTests
         Assert.Empty((await handler.Handle(new GetPickerPendingInwardQuery(BrandCodes: ["OTHER"]), default)).Items);
         Assert.Single((await handler.Handle(new GetPickerPendingInwardQuery(BrandCodes: []), default)).Items);
 
+        // The GRN detail tells each line's brand so the app can list only the chosen brand's locations.
+        var detail = await new GetInwardDetailHandler(db).Handle(new GetInwardDetailQuery(db.InwardTransactions.Single().Id), default);
+        Assert.Equal("HIT", detail.Lines.Single().BrandCode);
+
         // The filter only offers brands that have a GRN waiting, not every brand in the master.
         db.Brands.Add(new Brand { Code = "ZAP" });
         await db.SaveChangesAsync();
@@ -151,7 +155,7 @@ public class SupervisorConfirmTests
         Assert.Single((await new GetPickerPendingPulloutsHandler(db, Picker).Handle(new GetPickerPendingPulloutsQuery(), default)).Items);
 
         // The picker submits the pick (a supervisor could do the same).
-        await new ConfirmPulloutPickHandler(db, Picker, new SvcClock(), new SvcUser()).Handle(new ConfirmPulloutPickCommand(pick.Id, 10), default);
+        await new ConfirmPulloutPickHandler(db, TestServices.Posting(db), Picker, new SvcClock(), new SvcUser()).Handle(new ConfirmPulloutPickCommand(pick.Id, 10), default);
 
         Assert.Empty((await new GetPickerPendingPulloutsHandler(db, Picker).Handle(new GetPickerPendingPulloutsQuery(), default)).Items);
         Assert.Single((await new GetPickerPendingPulloutsHandler(db, Supervisor).Handle(new GetPickerPendingPulloutsQuery(), default)).Items);
@@ -163,6 +167,17 @@ public class SupervisorConfirmTests
 
         await Confirm(Supervisor).Handle(new ConfirmPulloutPicklistCommand(pulloutId), default);
         Assert.NotNull(db.PulloutTransactions.AsNoTracking().Single().ConfirmedAt);
+    }
+
+    [Fact]
+    public async Task ManualPickingRequest_StoresTheVehicleNumberOnThePullout()
+    {
+        var (db, _) = await SeedAsync();
+        using var _d = db;
+        await new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
+            .Handle(new SubmitPulloutCommand([new SubmitPulloutLine(40000001, 10)],
+                HeaderFields: new GodrejWMS.Application.Features.Pullout.Dtos.PulloutLoadingSheetFieldsDto(VehicleNumber: "MH04AB1234"), WarehouseId: 1), default);
+        Assert.Equal("MH04AB1234", db.PulloutTransactions.AsNoTracking().Single().VehicleNumber);
     }
 
     [Fact]
@@ -250,7 +265,7 @@ public class SupervisorConfirmTests
         await new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
             .Handle(new SubmitPulloutCommand([new SubmitPulloutLine(40000001, 10)], WarehouseId: 1), default);
         var pick = db.PulloutPicks.AsNoTracking().Single();
-        await new ConfirmPulloutPickHandler(db, confirmOnly, new SvcClock(), new SvcUser()).Handle(new ConfirmPulloutPickCommand(pick.Id, 10), default);
+        await new ConfirmPulloutPickHandler(db, TestServices.Posting(db), confirmOnly, new SvcClock(), new SvcUser()).Handle(new ConfirmPulloutPickCommand(pick.Id, 10), default);
         Assert.NotNull(db.PulloutPicks.AsNoTracking().Single().PickedAt);
 
         // A user with neither key is still refused.

@@ -153,7 +153,9 @@ public sealed record InwardDetailLineDto(
     decimal LeftByPickBoxes = 0,
     IReadOnlyList<string>? PickReferences = null,
     /// <summary>Boxes recorded as damage / shortage / mismatch against this line: accounted for, neither put away nor missing.</summary>
-    decimal VarianceBoxes = 0);
+    decimal VarianceBoxes = 0,
+    /// <summary>The material's brand code (for the Picker Put-away brand filter); null when the material has no brand.</summary>
+    string? BrandCode = null);
 
 public sealed record InwardDetailDto(
     int Id,
