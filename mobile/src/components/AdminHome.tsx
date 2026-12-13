@@ -298,14 +298,15 @@ export function AdminHome() {
                   label: "Inward today",
                   icon: "download-outline",
                   value: num(data.todayInwardTransactions, 0),
-                  detail: `${num(data.todayInwardBoxes, 0)} boxes received · ${num(data.todayConfirmedBoxes, 0)} confirmed`,
+                  detail: `${num(data.todayInwardBoxes, 0)} boxes received · ${num(data.todayConfirmedBoxes, 0)} put away`,
                   onPress: canReports ? () => openReport("operations", { kind: "InwardTransactions", preset: "today" }) : undefined,
                 },
                 {
                   label: "Outward today",
                   icon: "share-outline",
                   value: num(data.todayPulloutTransactions, 0),
-                  detail: `${num(data.todayPulloutBoxes, 0)} boxes · ${num(data.todayPickedBoxes, 0)} picked`,
+                  detail: `${num(data.todayPulloutBoxes, 0)} boxes ordered · ${num(data.todayPickedBoxes, 0)} picked`
+                    + (data.todayLoadingCompletedTransactions != null ? ` · ${num(data.todayLoadingCompletedTransactions, 0)} loading completed` : ""),
                   onPress: canReports ? () => openReport("operations", { kind: "OutwardTransactions", preset: "today" }) : undefined,
                 },
               ]}
@@ -315,7 +316,7 @@ export function AdminHome() {
                 {
                   key: "pending",
                   label: "Pending confirmation",
-                  detail: `${num(data.pendingPutawayTransactions, 0)} inward · ${num(data.pendingPulloutTransactions, 0)} pullout`,
+                  detail: `${num(data.pendingPutawayTransactions, 0)} GRN · ${num(data.pendingPulloutTransactions, 0)} pullout`,
                   value: num(data.pendingPutawayTransactions + data.pendingPulloutTransactions, 0),
                   tone: data.pendingPutawayTransactions + data.pendingPulloutTransactions > 0 ? "warning" : "success",
                   icon: "hourglass-outline",
@@ -324,7 +325,7 @@ export function AdminHome() {
                 {
                   key: "exceptions",
                   label: "Exceptions",
-                  detail: "Partial or failed lines",
+                  detail: "Open partial or failed lines",
                   value: num(data.exceptionLineCount, 0),
                   tone: data.exceptionLineCount > 0 ? "danger" : "success",
                   icon: "warning-outline",

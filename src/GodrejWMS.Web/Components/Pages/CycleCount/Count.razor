@@ -161,6 +161,16 @@
                 </PermissionAuthorize>
             </div>
 
+            @if (_cards.Cards.Any(c => c.HasTransit))
+            {
+                <div class="cycle-count-transit-legend" role="note">
+                    <strong>How to read a card</strong>
+                    <span><span class="cycle-count-git in">GIT-IN</span> boxes still on the inward vehicle: do not count them</span>
+                    <span><span class="cycle-count-git out">GIT-OUT</span> boxes still waiting to be picked: count them, they are on the rack</span>
+                    <span><strong class="text-success">Expected on rack</strong> = book &minus; GIT-IN + GIT-OUT. Count only the boxes physically on the rack.</span>
+                </div>
+            }
+
             <div class="cycle-count-card-list">
                 @foreach (var c in _cards.Cards)
                 {
@@ -198,11 +208,40 @@
                                         <dd>@c.SystemPkm</dd>
                                     </div>
                                     <div class="cycle-count-system-quantity">
-                                        <dt>System qty</dt>
+                                        <dt>@(c.HasTransit ? "Expected qty" : "System qty")</dt>
                                         <dd>@c.SystemQuantityBoxes.ToString("0.###")</dd>
                                     </div>
                                 </dl>
                                 <p class="cycle-count-description">@c.SystemDescription</p>
+                                @if (c.HasTransit)
+                                {
+                                    <dl class="cycle-count-transit" aria-label="How the expected quantity is worked out">
+                                        <div><dt>Book</dt><dd>@((c.BookQuantityBoxes ?? 0).ToString("0.###"))</dd></div>
+                                        @if (c.GitInBoxes != 0)
+                                        {
+                                            <div>
+                                                <dt><span class="cycle-count-git in">GIT-IN</span> On vehicle@(Refs(c.GitInReferences))</dt>
+                                                <dd class="minus">&minus; @c.GitInBoxes.ToString("0.###")</dd>
+                                            </div>
+                                        }
+                                        @if (c.GitOutBoxes != 0)
+                                        {
+                                            <div>
+                                                <dt><span class="cycle-count-git out">GIT-OUT</span> To be picked@(Refs(c.GitOutReferences))</dt>
+                                                <dd class="plus">+ @c.GitOutBoxes.ToString("0.###")</dd>
+                                            </div>
+                                        }
+                                        <div class="total"><dt>Expected on rack</dt><dd>@c.SystemQuantityBoxes.ToString("0.###") <small>boxes</small></dd></div>
+                                    </dl>
+                                    @if (c.SystemQuantityBoxes == 0 && c.GitInBoxes > 0)
+                                    {
+                                        <p class="cycle-count-transit-note">All @c.GitInBoxes.ToString("0.###") boxes are still on the vehicle. The location should be empty for this material.</p>
+                                    }
+                                    else if ((c.BookQuantityBoxes ?? 0) == 0 && c.GitOutBoxes > 0)
+                                    {
+                                        <p class="cycle-count-transit-note">Book is 0 because the whole location is allocated to a pullout, but the boxes are still on the rack: count them.</p>
+                                    }
+                                }
                             }
                             @if (c.IsDiscrepancy)
                             {
@@ -211,6 +250,10 @@
                                 @if (c.PhysicalMaterialNumber != c.SystemMaterialNumber && !string.IsNullOrWhiteSpace(c.PhysicalDescription))
                                 {
                                     <div class="small text-muted">@c.PhysicalDescription</div>
+                                }
+                                @if (c.PickShortfallBoxes > 0)
+                                {
+                                    <p class="cycle-count-transit-note">@c.PickShortfallBoxes.ToString("0.###") box(es) waiting to be picked were not found here. When the cycle count closes, the open pick@(Refs(c.GitOutReferences)) is reduced by them.</p>
                                 }
                             }
                         </div>
@@ -262,7 +305,7 @@
                                 <dl class="cycle-count-stock-facts">
                                     <div><dt>Material code</dt><dd>@_edit.SystemMaterialNumber</dd></div>
                                     <div><dt>PKM</dt><dd>@_edit.SystemPkm</dd></div>
-                                    <div class="cycle-count-system-quantity"><dt>Boxes</dt><dd>@_edit.SystemQuantity.ToString("0.###")</dd></div>
+                                    <div class="cycle-count-system-quantity"><dt>@(_edit.HasTransit ? "Expected on rack" : "Boxes")</dt><dd>@_edit.SystemQuantity.ToString("0.###")</dd></div>
                                 </dl>
                             </section>
                         }
@@ -398,6 +441,7 @@
         public long? SystemMaterialNumber;
         public string? SystemPkm;
         public decimal SystemQuantity;
+        public bool HasTransit;
         public int MaterialId;
         public int PkmYear;
         public int PkmMonth;
@@ -528,13 +572,22 @@
         finally { _busy = false; }
     }
 
+    /// <summary>" · GRN-…000020" style suffix naming the open requests (shortened to their last part, at most two).</summary>
+    private static string Refs(IReadOnlyList<string>? references)
+    {
+        if (references is not { Count: > 0 }) return string.Empty;
+        static string Short(string r) => r.LastIndexOf('-') is var i and > 0 ? $"{r[..r.IndexOf('-')]}-…{r[(i + 1)..]}" : r;
+        var shown = string.Join(", ", references.Take(2).Select(Short));
+        return $" · {shown}{(references.Count > 2 ? $" +{references.Count - 2}" : "")}";
+    }
+
     private void OpenEdit(CycleCountCardDto c)
     {
         _editError = null;
         _edit = new EditModel
         {
             Id = c.Id, PalletPositionId = c.PalletPositionId, LocationCode = c.LocationCode,
-            SystemMaterialNumber = c.SystemMaterialNumber, SystemPkm = c.SystemPkm, SystemQuantity = c.SystemQuantityBoxes,
+            SystemMaterialNumber = c.SystemMaterialNumber, SystemPkm = c.SystemPkm, SystemQuantity = c.SystemQuantityBoxes, HasTransit = c.HasTransit,
             MaterialId = c.PhysicalMaterialId ?? c.SystemMaterialId ?? 0,
             PkmYear = PkmOf(c.PhysicalPkm ?? c.SystemPkm).Year,
             PkmMonth = PkmOf(c.PhysicalPkm ?? c.SystemPkm).Month,

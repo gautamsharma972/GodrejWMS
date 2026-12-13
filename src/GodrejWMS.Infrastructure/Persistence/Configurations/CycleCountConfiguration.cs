@@ -51,6 +51,9 @@ public sealed class CycleCountCardConfiguration : IEntityTypeConfiguration<Cycle
         builder.Property(c => c.RackCode).HasMaxLength(40).IsRequired();
         builder.Property(c => c.SequenceKey).HasMaxLength(120).IsRequired();
         builder.Property(c => c.SystemQuantityBoxes).HasPrecision(14, 3);
+        builder.Property(c => c.BookQuantityBoxes).HasPrecision(14, 3);
+        builder.Property(c => c.GitInBoxes).HasPrecision(14, 3);
+        builder.Property(c => c.GitOutBoxes).HasPrecision(14, 3);
         builder.Property(c => c.PhysicalQuantityBoxes).HasPrecision(14, 3);
         builder.Property(c => c.DifferenceBoxes).HasPrecision(14, 3);
         builder.Property(c => c.CountedByUserId).HasMaxLength(450);

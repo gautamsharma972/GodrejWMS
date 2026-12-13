@@ -659,6 +659,10 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<decimal?>("BookQuantityBoxes")
+                        .HasPrecision(14, 3)
+                        .HasColumnType("decimal(14,3)");
+
                     b.Property<DateTimeOffset?>("CountedAt")
                         .HasColumnType("datetime(6)");
 
@@ -681,6 +685,14 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal?>("DifferenceBoxes")
+                        .HasPrecision(14, 3)
+                        .HasColumnType("decimal(14,3)");
+
+                    b.Property<decimal>("GitInBoxes")
+                        .HasPrecision(14, 3)
+                        .HasColumnType("decimal(14,3)");
+
+                    b.Property<decimal>("GitOutBoxes")
                         .HasPrecision(14, 3)
                         .HasColumnType("decimal(14,3)");
 

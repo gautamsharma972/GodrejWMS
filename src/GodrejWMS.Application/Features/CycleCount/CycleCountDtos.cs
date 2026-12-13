@@ -21,19 +21,55 @@ public sealed record CycleCountBatchDetailDto(CycleCountBatchDto Batch, IReadOnl
 
 public sealed record CycleCountRackOptionDto(string RackCode, int Locations, string RackName = "");
 
-public sealed record CycleCountScheduleWarningsDto(int OpenInwardOrders, int OpenPullouts, IReadOnlyList<string> Messages);
+/// <param name="OpenInwardOrders">Inward orders whose put-away has not been started by the picker (these only warn).</param>
+/// <param name="OpenPullouts">Pullouts whose picking has not been started by the picker (these only warn).</param>
+/// <param name="PartialRequests">Inward orders and pullouts the picker has partly submitted: a cycle count cannot be scheduled while any exist.</param>
+public sealed record CycleCountScheduleWarningsDto(int OpenInwardOrders, int OpenPullouts, IReadOnlyList<string> Messages,
+    IReadOnlyList<CycleCountPartialRequestDto>? PartialRequests = null)
+{
+    public IReadOnlyList<CycleCountPartialRequestDto> Partial => PartialRequests ?? [];
+}
+
+/// <summary>An inward order or pullout the picker has partly submitted, e.g. "13 of 52 submitted" or "2 of 42 picked".</summary>
+public sealed record CycleCountPartialRequestDto(string ReferenceNumber, bool IsInward, int Done, int Total)
+{
+    public string Progress => IsInward ? $"{Done} of {Total} submitted" : $"{Done} of {Total} picked";
+}
 
 public sealed record CycleCountFreezeDto(bool IsFrozen, string? BatchNumber, string? Message);
 
 public sealed record CycleCountLocationDto(int PalletPositionId, string LocationCode, int TotalCards, int PendingCards);
 
+/// <param name="SystemQuantityBoxes">Expected on the rack: book − GIT-IN + GIT-OUT (the book stock when nothing is in transit).</param>
+/// <param name="BookQuantityBoxes">Book stock of the cell (null when unknown: cards made before the transit split).</param>
+/// <param name="GitInBoxes">Boxes in the book that are still on the inward vehicle.</param>
+/// <param name="GitOutBoxes">Boxes already out of the book that are still on the rack, waiting to be picked.</param>
+/// <param name="GitInReferences">GRNs whose put-away into this cell is still open.</param>
+/// <param name="GitOutReferences">Pullouts whose pick from this cell is still open.</param>
 public sealed record CycleCountCardDto(
     int Id, string RackCode, int PalletPositionId, string LocationCode,
     int? SystemMaterialId, long? SystemMaterialNumber, string? SystemDescription, string? SystemPkm, decimal SystemQuantityBoxes, int SystemStockSubtypeId,
     int? PhysicalMaterialId, long? PhysicalMaterialNumber, string? PhysicalDescription, string? PhysicalPkm, decimal? PhysicalQuantityBoxes, int? PhysicalStockSubtypeId,
     decimal? DifferenceBoxes, CycleCountCardState State, bool IsExtra, bool IsExcluded, bool IsSubmitted,
-    string? CountedByUserName, DateTimeOffset? CountedAt, uint RowVersion)
+    string? CountedByUserName, DateTimeOffset? CountedAt, uint RowVersion,
+    decimal? BookQuantityBoxes = null, decimal GitInBoxes = 0, decimal GitOutBoxes = 0,
+    IReadOnlyList<string>? GitInReferences = null, IReadOnlyList<string>? GitOutReferences = null)
 {
+    /// <summary>Some of this cell's stock is in transit: the card shows the book / GIT-IN / GIT-OUT breakdown.</summary>
+    public bool HasTransit => GitInBoxes != 0 || GitOutBoxes != 0;
+
+    /// <summary>Boxes waiting to be picked here that the count did not find (counted + GIT-IN − GIT-OUT below zero): when the cycle count closes
+    /// the open picks are reduced by them (subject to picks submitted in between).</summary>
+    public decimal PickShortfallBoxes
+    {
+        get
+        {
+            if (State != CycleCountCardState.Corrected || GitOutBoxes <= 0) return 0m;
+            var sameCell = PhysicalMaterialId == SystemMaterialId && PhysicalPkm == SystemPkm && (PhysicalStockSubtypeId ?? SystemStockSubtypeId) == SystemStockSubtypeId;
+            return Math.Max(0m, GitOutBoxes - GitInBoxes - (sameCell ? PhysicalQuantityBoxes ?? 0m : 0m));
+        }
+    }
+
     /// <summary>Completed = the counter confirmed or corrected it (submitted or not).</summary>
     public bool IsCompleted => State != CycleCountCardState.Pending;
 

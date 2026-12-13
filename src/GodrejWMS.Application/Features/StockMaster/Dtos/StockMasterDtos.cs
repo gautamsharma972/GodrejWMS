@@ -36,6 +36,19 @@ public sealed record StockMasterRowDto(
     /// <summary>IN-STOCK / GIT-IN / GIT-OUT (see <c>StockFlowStatus</c>); IN-STOCK unless the grid asked for flow status.</summary>
     string StockStatus = "IN-STOCK");
 
+/// <summary>Dashboard figures (web and app).</summary>
+/// <param name="PendingPutawayTransactions">GRNs awaiting confirmation: locations still to be put away by the picker or waiting for the supervisor's Confirm
+/// (same rule as the Pending Confirmation report).</param>
+/// <param name="PendingPulloutTransactions">Posted pullouts waiting for Loading Completed (same rule as the Pending Confirmation report).</param>
+/// <param name="PendingPutawayBoxes">Boxes the picker has not put away yet (still on the vehicle).</param>
+/// <param name="ReservedLocationCount">Locations those boxes are waiting for.</param>
+/// <param name="ExceptionLineCount">Partial or failed lines of open work: GRNs not confirmed and pullouts not loading-completed, rejected ones left out.</param>
+/// <param name="TodayConfirmedBoxes">Boxes the pickers put away today.</param>
+/// <param name="TodayPickedBoxes">Boxes the pickers picked today.</param>
+/// <param name="TodayPulloutBoxes">Boxes ordered on today's pullouts (allocated at upload).</param>
+/// <param name="PutawayQueueTransactions">GRNs with at least one location still to be put away by the picker.</param>
+/// <param name="TodayLoadingCompletedTransactions">Pullouts whose Loading Completed was pressed today.</param>
+/// <param name="TodayLoadingCompletedBoxes">Boxes of those pullouts.</param>
 public sealed record StockSummaryDto(
     int TotalRacks,
     int TotalPalletPositions,
@@ -62,7 +75,10 @@ public sealed record StockSummaryDto(
     int EmptyCapacityBoxes = 0,
     int DefaultPalletCapacityBoxes = 0,
     int VirtualLocationsInUse = 0,
-    decimal VirtualStockBoxes = 0);
+    decimal VirtualStockBoxes = 0,
+    int PutawayQueueTransactions = 0,
+    int TodayLoadingCompletedTransactions = 0,
+    decimal TodayLoadingCompletedBoxes = 0);
 
 public sealed record LowStockLocationDto(
     int MaterialId,

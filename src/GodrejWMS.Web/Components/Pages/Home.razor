@@ -218,9 +218,9 @@ else
                 <span class="audit-summary-icon"><i class="bi bi-clipboard-check" aria-hidden="true"></i></span>
                 <span class="audit-summary-status">Put-away queue</span>
             </div>
-            <div class="audit-summary-value">@_summary.PendingPutawayTransactions</div>
-            <div class="audit-summary-label">GRN(s) awaiting confirmation</div>
-            <div class="audit-summary-meta">@_summary.PendingPutawayBoxes.ToString("N0") boxes reserved across @_summary.ReservedLocationCount location(s)</div>
+            <div class="audit-summary-value">@_summary.PutawayQueueTransactions.ToString("N0")</div>
+            <div class="audit-summary-label">GRN(s) waiting for put-away</div>
+            <div class="audit-summary-meta">@_summary.PendingPutawayBoxes.ToString("N0") boxes to put away across @_summary.ReservedLocationCount.ToString("N0") location(s)</div>
         </div>
         <div class="audit-summary-card accent-indigo">
             <div class="audit-summary-top">
@@ -229,7 +229,7 @@ else
             </div>
             <div class="audit-summary-value">@_summary.TodayInwardTransactions.ToString("N0")</div>
             <div class="audit-summary-label">Inward transaction(s)</div>
-            <div class="audit-summary-meta">@_summary.TodayInwardBoxes.ToString("N0") boxes received · @_summary.TodayConfirmedBoxes.ToString("N0") confirmed</div>
+            <div class="audit-summary-meta">@_summary.TodayInwardBoxes.ToString("N0") boxes received · @_summary.TodayConfirmedBoxes.ToString("N0") put away</div>
         </div>
         <div class="audit-summary-card accent-indigo">
             <div class="audit-summary-top">
@@ -238,7 +238,7 @@ else
             </div>
             <div class="audit-summary-value">@_summary.TodayPulloutTransactions.ToString("N0")</div>
             <div class="audit-summary-label">Pullout transaction(s)</div>
-            <div class="audit-summary-meta">@_summary.TodayPickedBoxes.ToString("N0") boxes picked · @_summary.TodayPulloutBoxes.ToString("N0") confirmed</div>
+            <div class="audit-summary-meta">@_summary.TodayPulloutBoxes.ToString("N0") boxes ordered · @_summary.TodayPickedBoxes.ToString("N0") picked · @_summary.TodayLoadingCompletedTransactions.ToString("N0") loading completed</div>
         </div>
         <div class="audit-summary-card @PendingAccentClass()">
             <div class="audit-summary-top">
@@ -247,16 +247,16 @@ else
             </div>
             <div class="audit-summary-value">@PendingConfirmationCount().ToString("N0")</div>
             <div class="audit-summary-label">Transaction(s) awaiting confirmation</div>
-            <div class="audit-summary-meta">@_summary.PendingPutawayTransactions inward · @_summary.PendingPulloutTransactions pullout</div>
+            <div class="audit-summary-meta">@_summary.PendingPutawayTransactions.ToString("N0") GRN(s) not confirmed · @_summary.PendingPulloutTransactions.ToString("N0") pullout(s) not loading-completed</div>
         </div>
         <div class="audit-summary-card @ExceptionAccentClass()">
             <div class="audit-summary-top">
                 <span class="audit-summary-icon"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i></span>
                 <span class="audit-summary-status">Exceptions</span>
             </div>
-            <div class="audit-summary-value">@_summary.ExceptionLineCount</div>
-            <div class="audit-summary-label">Partial or failed line(s)</div>
-            <div class="audit-summary-meta">Review allocation and picking history when this is above zero</div>
+            <div class="audit-summary-value">@_summary.ExceptionLineCount.ToString("N0")</div>
+            <div class="audit-summary-label">Open partial or failed line(s)</div>
+            <div class="audit-summary-meta">On GRNs not confirmed and pullouts not loading-completed; review them when this is above zero</div>
         </div>
         <PermissionAuthorize Permission="@GodrejWMS.Application.Common.Permissions.PermissionKeys.Inventory.View">
             <a class="audit-summary-card accent-pending dashboard-card-link" href="/low-stock-locations">
@@ -358,5 +358,5 @@ else
         PendingConfirmationCount() > 0 ? "accent-pending" : "accent-green";
 
     private string PutawayAccentClass() =>
-        _summary?.PendingPutawayTransactions > 0 ? "accent-pending" : "accent-green";
+        _summary?.PutawayQueueTransactions > 0 ? "accent-pending" : "accent-green";
 }

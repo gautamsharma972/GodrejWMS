@@ -228,3 +228,81 @@
         justify-self: stretch;
     }
 }
+
+/* Partly submitted inward / pullout requests: scheduling is blocked until they are finished. */
+.cycle-schedule-blocked {
+    display: grid;
+    gap: 0.5rem;
+    padding: 0.75rem;
+    border: 1px solid #fecaca;
+    border-radius: 7px;
+    background: #fef2f2;
+    color: #7f1d1d;
+    font-size: 0.875rem;
+}
+
+.cycle-schedule-blocked-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.cycle-schedule-blocked h3 {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4rem;
+    margin: 0;
+    font-size: 0.9rem;
+    color: #991b1b;
+}
+
+.cycle-schedule-blocked-head .btn-link {
+    padding: 0;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.cycle-schedule-blocked p {
+    margin: 0;
+}
+
+.cycle-schedule-blocked-list {
+    display: grid;
+    gap: 0.35rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.cycle-schedule-blocked-list li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.6rem;
+    padding: 0.4rem 0.55rem;
+    border-radius: 6px;
+    background: #fff;
+    border: 1px solid #fee2e2;
+}
+
+.cycle-schedule-blocked-ref {
+    font-weight: 700;
+    color: #111827;
+}
+
+.cycle-schedule-blocked-kind {
+    color: #6b7280;
+    font-size: 0.8rem;
+}
+
+.cycle-schedule-blocked-progress {
+    margin-left: auto;
+    padding: 0.1rem 0.5rem;
+    border-radius: 999px;
+    background: #c2410c;
+    color: #fff;
+    font-size: 0.78rem;
+    font-weight: 700;
+    white-space: nowrap;
+}

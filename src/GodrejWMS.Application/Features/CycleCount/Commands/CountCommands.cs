@@ -134,6 +134,8 @@ public sealed class VerifyCycleCountCardHandler(
         var numbers = await NumbersAsync(db, card, cancellationToken);
         var previous = CycleCountCounting.Describe(card, numbers);
         var wasCompleted = card.State != CycleCountCardState.Pending;
+        // OK confirms what is expected on the rack now: book − GIT-IN + GIT-OUT, kept with the card for the close.
+        await CycleCountTransit.SnapshotAsync(db, card, cancellationToken);
         card.PhysicalMaterialId = card.SystemMaterialId;
         card.PhysicalMfgMonth = card.SystemMfgMonth;
         card.PhysicalQuantityBoxes = card.SystemQuantityBoxes;
@@ -204,6 +206,8 @@ public sealed class CorrectCycleCountCardHandler(
         }
 
         var now = clock.UtcNow;
+        // The count is compared with what is expected on the rack now (book − GIT-IN + GIT-OUT), kept with the card for the close.
+        if (card.SystemMaterialId is not null) await CycleCountTransit.SnapshotAsync(db, card, cancellationToken);
         var unchanged = materialId == card.SystemMaterialId && pkm == card.SystemMfgMonth && request.PhysicalQuantityBoxes == card.SystemQuantityBoxes && subtype == card.SystemStockSubtypeId
             || (card.SystemMaterialId is null && request.PhysicalQuantityBoxes == 0);
         if (unchanged && !card.IsExtra)
@@ -225,6 +229,9 @@ public sealed class CorrectCycleCountCardHandler(
             card.DifferenceBoxes = request.PhysicalQuantityBoxes - card.SystemQuantityBoxes;
             card.State = CycleCountCardState.Corrected;
         }
+
+        // Stock the system did not list here: its cell's transit figures (if any) as they are now.
+        if (card.SystemMaterialId is null) await CycleCountTransit.SnapshotAsync(db, card, cancellationToken);
 
         var wasCompleted = previous != "pending";
         CycleCountCounting.ClearSubmission(card);
@@ -293,6 +300,7 @@ public sealed class AddCycleCountFoundStockHandler(
             CountedByUserId = user.UserId, CountedByUserName = user.UserName, CountedAt = now,
             CreatedAt = now, CreatedByUserId = user.UserId, RowVersion = 1
         };
+        await CycleCountTransit.SnapshotAsync(db, card, cancellationToken);
         db.CycleCountCards.Add(card);
         CycleCountRules.AddHistory(db, batch, CycleCountActions.FoundStockAdded, user, now, null,
             $"{material.MaterialNumber} {MfgMonthParser.Format(pkm)} x {request.PhysicalQuantityBoxes:0.###}", rackCode: anchor.RackCode);

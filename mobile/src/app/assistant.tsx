@@ -1,6 +1,6 @@
 import { Stack } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Alert, Animated, Image, Keyboard, KeyboardAvoidingView, Platform, ScrollView, Share, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, Animated, Image, Keyboard, KeyboardAvoidingView, Linking, Platform, ScrollView, Share, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { cancelAssistantAction, confirmAssistantAction, downloadAssistantFile } from "../api/endpoints";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
@@ -66,6 +66,18 @@ const VOICE_LANGUAGES = [
   { label: "मरा", code: "mr-IN" },
 ];
 
+/** What to tell the user for each speech-recognition error (Android SpeechRecognizer / Web Speech codes). */
+const VOICE_ERRORS: Record<string, string> = {
+  "no-speech": "Didn't catch anything. Tap the mic and speak right away.",
+  "speech-timeout": "Didn't catch anything. Tap the mic and speak right away.",
+  "audio-capture": "The microphone is busy or not available. Close other apps using it (calls, recorders) and try again.",
+  network: "Voice input needs an internet connection. Check the connection and try again.",
+  "language-not-supported": "This language is not available for voice on this phone. Switch to EN, or add it in the phone's Google voice settings.",
+  "service-not-allowed": "Voice input needs Google's speech service on this phone. Install or update the Google app, or use the keyboard's mic.",
+  busy: "Voice input is busy. Wait a moment and tap the mic again.",
+  "no-match": "Could not understand that. Try again a little slower.",
+};
+
 /** Table rows previewed on a phone; the download has everything. */
 const PREVIEW_ROWS = 6;
 const EXPANDED_ROWS = 30;
@@ -122,30 +134,57 @@ export default function AssistantScreen() {
   const [listening, setListening] = useState(false);
   const [voiceLang, setVoiceLang] = useState(0);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  // Spoken words are added after whatever was already typed, and the box updates as the person speaks.
+  const voiceBase = useRef("");
+  const draftRef = useRef("");
+  draftRef.current = draft;
   useSpeechEvent("start", () => setListening(true));
   useSpeechEvent("end", () => setListening(false));
   useSpeechEvent("result", (e) => {
-    const text = e.results?.[0]?.transcript;
-    if (text) setDraft(text);
+    const spoken = (e.results ?? []).map((r) => r.transcript).join(" ").trim();
+    if (spoken) setDraft((voiceBase.current + spoken).slice(0, 2000));
   });
+  // When the microphone was refused for good ("Don't allow" twice), Android no longer shows the prompt: the note then offers the app's settings.
+  const [voiceSettings, setVoiceSettings] = useState(false);
   useSpeechEvent("error", (e) => {
     setListening(false);
-    setVoiceNote(e.error === "not-allowed" ? "Allow the microphone and speech recognition in Settings to speak." : "Could not hear that. Try again.");
+    if (e.error === "aborted") return; // stopped by the user
+    if (e.error === "not-allowed") {
+      setVoiceSettings(true);
+      setVoiceNote("The microphone is blocked for Godrej WMS. Allow it in Settings → Permissions → Microphone, then tap the mic again.");
+      return;
+    }
+    setVoiceSettings(false);
+    setVoiceNote(VOICE_ERRORS[e.error] ?? "Could not start voice input. Try again, or use the keyboard's mic.");
   });
 
   const toggleMic = async () => {
     if (!Speech) return;
     setVoiceNote(null);
+    setVoiceSettings(false);
     if (listening) {
       Speech.ExpoSpeechRecognitionModule.stop();
       return;
     }
-    const permission = await Speech.ExpoSpeechRecognitionModule.requestPermissionsAsync();
-    if (!permission.granted) {
-      setVoiceNote("Allow the microphone and speech recognition in Settings to speak.");
-      return;
+    try {
+      if (!Speech.ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
+        setVoiceNote("Voice input needs Google's speech service on this phone. Install or update the Google app (or Speech Recognition & Synthesis), or use the keyboard's mic.");
+        return;
+      }
+      const permission = await Speech.ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      if (!permission.granted) {
+        setVoiceSettings(!permission.canAskAgain);
+        setVoiceNote(permission.canAskAgain
+          ? "Voice input needs the microphone. Tap the mic again and choose \"While using the app\"."
+          : "The microphone is blocked for Godrej WMS. Allow it in Settings → Permissions → Microphone, then tap the mic again.");
+        return;
+      }
+      voiceBase.current = draftRef.current.trim() ? draftRef.current.trimEnd() + " " : "";
+      Speech.ExpoSpeechRecognitionModule.start({ lang: VOICE_LANGUAGES[voiceLang].code, interimResults: true, continuous: false });
+    } catch {
+      setListening(false);
+      setVoiceNote("Could not start voice input. Try again, or use the keyboard's mic.");
     }
-    Speech.ExpoSpeechRecognitionModule.start({ lang: VOICE_LANGUAGES[voiceLang].code, interimResults: true, continuous: false });
   };
   const suggestions = suggestionsFor(permissions);
 
@@ -325,7 +364,16 @@ export default function AssistantScreen() {
           </TouchableOpacity>
         ) : null}
 
-        {voiceNote ? <Text style={styles.voiceNote}>{voiceNote}</Text> : null}
+        {voiceNote ? (
+          <View style={styles.voiceNoteRow}>
+            <Text style={[styles.voiceNote, { flex: 1 }]}>{voiceNote}</Text>
+            {voiceSettings ? (
+              <TouchableOpacity onPress={() => void Linking.openSettings()} accessibilityRole="button" accessibilityLabel="Open the app's settings to allow the microphone">
+                <Text style={styles.voiceSettings}>Open Settings</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ) : null}
         {photos.length > 0 ? (
           <View style={styles.pendingPhotos}>
             {photos.map((p, i) => (
@@ -711,6 +759,8 @@ const styles = themed(() => ({
   lang: { paddingHorizontal: spacing.sm, height: 42, alignItems: "center", justifyContent: "center" },
   langText: { ...typography.label, color: colors.primaryLink },
   voiceNote: { ...typography.label, color: colors.warningText, paddingHorizontal: spacing.lg, paddingTop: spacing.xs },
+  voiceNoteRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingRight: spacing.lg },
+  voiceSettings: { ...typography.label, color: colors.primary, fontWeight: "800", textDecorationLine: "underline", paddingTop: spacing.xs },
   nextRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   nextChip: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: radius.pill, paddingVertical: 6, paddingHorizontal: spacing.md },
   nextText: { ...typography.label, color: colors.primaryLink },

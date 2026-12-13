@@ -119,6 +119,12 @@ public sealed class ScheduleCycleCountHandler(
         }
 
         var warnings = await CycleCountWarnings.BuildAsync(db, request.WarehouseId, cancellationToken);
+        // Partly submitted work cannot be acknowledged away: the counted stock would be half before and half after the picker's work.
+        if (warnings.Partial.Count > 0)
+        {
+            throw new InvalidOperationException(CycleCountWarnings.PartialMessage(warnings.Partial));
+        }
+
         if (warnings.Messages.Count > 0 && !request.AcknowledgeWarnings)
         {
             throw new InvalidOperationException(
@@ -360,18 +366,54 @@ internal static class CycleCountWarnings
     /// <summary>Orders that are still in flight and could change the stock being counted.</summary>
     public static async Task<CycleCountScheduleWarningsDto> BuildAsync(IApplicationDbContext db, int warehouseId, CancellationToken cancellationToken)
     {
-        var inward = await db.InwardTransactions.AsNoTracking()
-            .CountAsync(t => t.WarehouseId == warehouseId && !t.IsRejected
-                && t.Lines.Any(l => l.Putaways.Any(p => !p.IsPickerPlaced && p.ExcludedLocation == null)), cancellationToken);
-        var pullouts = await db.PulloutTransactions.AsNoTracking()
+        // Per GRN: put-aways the picker submitted (as counted on the Picker Put-away list, "X of Y submitted") and put-aways still
+        // waiting for the picker. Locked rows and rows set aside (GIT / NO RACK / PICK-RESERVED) are not waiting for anyone.
+        var inwardRows = await db.InwardTransactions.AsNoTracking()
+            .Where(t => t.WarehouseId == warehouseId && !t.IsRejected
+                && t.Lines.Any(l => l.Putaways.Any(p => !p.IsPickerPlaced && p.ExcludedLocation == null)))
+            .Select(t => new
+            {
+                t.ReferenceNumber,
+                Total = t.Lines.SelectMany(l => l.Putaways).Count(),
+                Submitted = t.Lines.SelectMany(l => l.Putaways).Count(p => p.IsPickerPlaced || (p.IsConfirmed && t.PostedAt == null)),
+                Waiting = t.Lines.SelectMany(l => l.Putaways).Count(p => !p.IsPickerPlaced && !(p.IsConfirmed && t.PostedAt == null)
+                    && p.ExcludedLocation == null && !p.IsExcludedLocked && p.QuantityBoxes > 0)
+            })
+            .ToListAsync(cancellationToken);
+        var pulloutRows = await db.PulloutTransactions.AsNoTracking()
             // Only a pullout that still has a pick the picker has not confirmed can move stock. One whose picks are all
             // confirmed is just waiting for "Loading Completed", and one with no pick at all (nothing could be allocated)
             // can never be worked or closed, so neither blocks a count.
-            .CountAsync(t => t.WarehouseId == warehouseId && !t.IsRejected && t.IsConfirmed && t.ConfirmedAt == null
-                && t.Lines.Any(l => l.Picks.Any(pk => pk.PickedAt == null)), cancellationToken);
+            .Where(t => t.WarehouseId == warehouseId && !t.IsRejected && t.IsConfirmed && t.ConfirmedAt == null
+                && t.Lines.Any(l => l.Picks.Any(pk => pk.PickedAt == null)))
+            .Select(t => new
+            {
+                t.ReferenceNumber,
+                Total = t.Lines.SelectMany(l => l.Picks).Count(),
+                Picked = t.Lines.SelectMany(l => l.Picks).Count(pk => pk.PickedAt != null)
+            })
+            .ToListAsync(cancellationToken);
+
+        var partial = inwardRows.Where(r => r.Submitted > 0 && r.Waiting > 0)
+            .OrderBy(r => r.ReferenceNumber, StringComparer.Ordinal)
+            .Select(r => new CycleCountPartialRequestDto(r.ReferenceNumber, true, r.Submitted, r.Total))
+            .Concat(pulloutRows.Where(r => r.Picked > 0)
+                .OrderBy(r => r.ReferenceNumber, StringComparer.Ordinal)
+                .Select(r => new CycleCountPartialRequestDto(r.ReferenceNumber, false, r.Picked, r.Total)))
+            .ToList();
+        var partialRefs = partial.Select(p => p.ReferenceNumber).ToHashSet(StringComparer.Ordinal);
+
+        // Requests the picker has not started only warn: they can be acknowledged.
+        var inward = inwardRows.Count(r => !partialRefs.Contains(r.ReferenceNumber));
+        var pullouts = pulloutRows.Count(r => !partialRefs.Contains(r.ReferenceNumber));
         var messages = new List<string>();
-        if (inward > 0) messages.Add($"{inward} inward order(s) still have put-aways the picker has not placed.");
-        if (pullouts > 0) messages.Add($"{pullouts} pullout(s) are still being picked; their picks can move stock that is being counted.");
-        return new CycleCountScheduleWarningsDto(inward, pullouts, messages);
+        // They can stay open: the count cards show their boxes as GIT-IN / GIT-OUT and the close keeps them (see CycleCountTransit).
+        if (inward > 0) messages.Add($"{inward} inward order(s) still have put-aways the picker has not placed. They stay open: the count cards show those boxes as GIT-IN (still on the vehicle, not counted).");
+        if (pullouts > 0) messages.Add($"{pullouts} pullout(s) are not picked yet. They stay open: the count cards show those boxes as GIT-OUT (still on the rack, counted).");
+        return new CycleCountScheduleWarningsDto(inward, pullouts, messages, partial);
     }
+
+    public static string PartialMessage(IReadOnlyList<CycleCountPartialRequestDto> partial) =>
+        "A cycle count cannot be scheduled while inward put-aways or pullout picks are partly submitted. Finish them first: "
+        + string.Join(", ", partial.Select(p => $"{p.ReferenceNumber} ({p.Progress})")) + ".";
 }

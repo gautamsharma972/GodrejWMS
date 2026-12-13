@@ -40,10 +40,14 @@ public static class CycleCountCounting
             .Select(p => new { p.Id, p.Column, p.Level, RackCode = p.Rack.Code })
             .ToListAsync(cancellationToken);
         var positionIds = positions.Select(p => p.Id).ToList();
-        var stock = await db.StockBatches.AsNoTracking()
-            .Where(b => positionIds.Contains(b.PalletPositionId) && b.StockSubtypeId == LocationSubtypeIds.Good && b.QuantityBoxes > 0)
-            .Select(b => new { b.PalletPositionId, b.MaterialId, b.Material.MaterialNumber, b.MfgMonth, b.QuantityBoxes })
-            .ToListAsync(cancellationToken);
+        // Every cell with book stock, plus cells whose whole stock is allocated to a pullout but still on the rack (book 0, GIT-OUT > 0).
+        var flows = await CycleCountTransit.LoadAsync(db, positionIds, cancellationToken);
+        var materialIds = flows.Keys.Select(k => k.MaterialId).Distinct().ToList();
+        var numbers = await db.Materials.AsNoTracking().Where(m => materialIds.Contains(m.Id)).ToDictionaryAsync(m => m.Id, m => m.MaterialNumber, cancellationToken);
+        var stock = flows.Select(f => new
+        {
+            PalletPositionId = f.Key.PositionId, f.Key.MaterialId, MaterialNumber = numbers[f.Key.MaterialId], MfgMonth = f.Key.Pkm, Flow = f.Value
+        }).OrderBy(s => s.MaterialNumber).ThenBy(s => s.MfgMonth).ToList();
         var byPosition = stock.ToLookup(s => s.PalletPositionId);
 
         foreach (var position in positions)
@@ -66,7 +70,8 @@ public static class CycleCountCounting
                 {
                     CycleCountBatchId = batch.Id, RackCode = position.RackCode, PalletPositionId = position.Id,
                     SequenceKey = CycleCountRules.SequenceKey(position.RackCode, position.Column, position.Level, row.MaterialNumber),
-                    SystemMaterialId = row.MaterialId, SystemMfgMonth = row.MfgMonth, SystemQuantityBoxes = row.QuantityBoxes,
+                    SystemMaterialId = row.MaterialId, SystemMfgMonth = row.MfgMonth, SystemQuantityBoxes = row.Flow.Expected,
+                    BookQuantityBoxes = row.Flow.Book, GitInBoxes = row.Flow.GitIn, GitOutBoxes = row.Flow.GitOut,
                     CreatedAt = now, CreatedByUserId = user.UserId, RowVersion = 1
                 });
             }
@@ -124,14 +129,29 @@ public static class CycleCountCounting
         var codes = await db.PalletPositions.AsNoTracking().Where(p => positionIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.LocationCode, cancellationToken);
         var materialIds = cards.SelectMany(c => new[] { c.SystemMaterialId, c.PhysicalMaterialId }).Where(i => i != null).Select(i => i!.Value).Distinct().ToList();
         var materials = await db.Materials.AsNoTracking().Where(m => materialIds.Contains(m.Id)).ToDictionaryAsync(m => m.Id, m => new { m.MaterialNumber, m.Description }, cancellationToken);
-        return cards.Select(c => new CycleCountCardDto(
-            c.Id, c.RackCode, c.PalletPositionId, codes.GetValueOrDefault(c.PalletPositionId, string.Empty),
-            c.SystemMaterialId, c.SystemMaterialId is { } sm ? materials[sm].MaterialNumber : null, c.SystemMaterialId is { } sd ? materials[sd].Description : null,
-            c.SystemMfgMonth is { } spk ? MfgMonthParser.Format(spk) : null, c.SystemQuantityBoxes, c.SystemStockSubtypeId,
-            c.PhysicalMaterialId, c.PhysicalMaterialId is { } pm ? materials[pm].MaterialNumber : null, c.PhysicalMaterialId is { } pd ? materials[pd].Description : null,
-            c.PhysicalMfgMonth is { } ppk ? MfgMonthParser.Format(ppk) : null, c.PhysicalQuantityBoxes, c.PhysicalStockSubtypeId,
-            c.DifferenceBoxes, c.State, c.IsExtra, c.IsExcluded, c.SubmittedAt != null,
-            c.CountedByUserName, c.CountedAt, c.RowVersion)).ToArray();
+        // Live transit figures: a card still to count shows what is expected on the rack right now (a pick or put-away submitted since the count
+        // started changes it); a counted card keeps the figures it was counted against. Batches that are no longer counted keep their snapshot.
+        var live = cards.Any(c => c.State == CycleCountCardState.Pending && !c.IsExcluded && CountingStatuses.Contains(c.CycleCountBatch?.Status ?? CycleCountBatchStatus.InProgress))
+            ? await CycleCountTransit.LoadAsync(db, positionIds, cancellationToken)
+            : [];
+        return cards.Select(c =>
+        {
+            var cell = CycleCountTransit.CellOf(c);
+            var flow = cell is { } k ? live.GetValueOrDefault(k) : null;
+            var useLive = c.State == CycleCountCardState.Pending && !c.IsExcluded && c.SystemMaterialId is not null && cell is not null
+                && live.Count > 0 && CountingStatuses.Contains(c.CycleCountBatch?.Status ?? CycleCountBatchStatus.InProgress);
+            var current = useLive ? flow ?? CycleCountCellFlow.Empty : null;
+            return new CycleCountCardDto(
+                c.Id, c.RackCode, c.PalletPositionId, codes.GetValueOrDefault(c.PalletPositionId, string.Empty),
+                c.SystemMaterialId, c.SystemMaterialId is { } sm ? materials[sm].MaterialNumber : null, c.SystemMaterialId is { } sd ? materials[sd].Description : null,
+                c.SystemMfgMonth is { } spk ? MfgMonthParser.Format(spk) : null, current?.Expected ?? c.SystemQuantityBoxes, c.SystemStockSubtypeId,
+                c.PhysicalMaterialId, c.PhysicalMaterialId is { } pm ? materials[pm].MaterialNumber : null, c.PhysicalMaterialId is { } pd ? materials[pd].Description : null,
+                c.PhysicalMfgMonth is { } ppk ? MfgMonthParser.Format(ppk) : null, c.PhysicalQuantityBoxes, c.PhysicalStockSubtypeId,
+                c.DifferenceBoxes, c.State, c.IsExtra, c.IsExcluded, c.SubmittedAt != null,
+                c.CountedByUserName, c.CountedAt, c.RowVersion,
+                current?.Book ?? c.BookQuantityBoxes, current?.GitIn ?? c.GitInBoxes, current?.GitOut ?? c.GitOutBoxes,
+                flow?.GitInReferences ?? [], flow?.GitOutReferences ?? []);
+        }).ToArray();
     }
 
     /// <summary>Pending first, completed after; each group in location sequence. Never the database's retrieval order.</summary>

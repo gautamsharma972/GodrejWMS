@@ -195,6 +195,8 @@
                 {
                     <div class="chat-chip chat-chip-error" role="alert">@_attachError</div>
                 }
+                @* Filled only by godrejWms.attachVoice (why voice could not start); Blazor never renders anything inside it. *@
+                <div @ref="_voiceNote" class="chat-voice-note" role="status" aria-live="polite"></div>
                 <textarea @ref="_input" class="form-control" rows="1" maxlength="2000" placeholder="Ask Nexa a question…" aria-label="Message Nexa"
                           @bind="Session.Draft" @bind:event="oninput" @onkeydown="OnKeyDown" disabled="@_busy"></textarea>
                 <div class="chat-input-toolbar">
@@ -456,7 +458,7 @@
         if (firstRender)
         {
             await JsRuntime.InvokeVoidAsync("godrejWms.attachAutosize", _input);
-            await JsRuntime.InvokeVoidAsync("godrejWms.attachVoice", _input, _micButton, _voiceLang);
+            await JsRuntime.InvokeVoidAsync("godrejWms.attachVoice", _input, _micButton, _voiceLang, _voiceNote);
             await JsRuntime.InvokeVoidAsync("godrejWms.attachImagePaste", _input, _photoInputId);
             if (_canAttach)
             {
@@ -481,6 +483,7 @@
     private static readonly string[] Palette = ["#4f46e5", "#0d9488", "#f59e0b", "#e11d48", "#0ea5e9", "#7c3aed", "#65a30d", "#db2777", "#475569", "#ea580c"];
     private ElementReference _input;
     private ElementReference _micButton;
+    private ElementReference _voiceNote;
     private ElementReference _voiceLang;
     private ElementReference _thread;
     private bool _canAttach;

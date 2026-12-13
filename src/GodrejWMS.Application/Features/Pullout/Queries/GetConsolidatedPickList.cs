@@ -78,10 +78,10 @@ public sealed class GetConsolidatedRackListHandler(IApplicationDbContext db, IPe
     {
         await ConsolidatedPicks.EnsureAllowedAsync(permissions, cancellationToken);
         var scope = await ConsolidatedPicks.ScopeAsync(db, currentUser, request.MineOnly, cancellationToken);
-        var picks = await ConsolidatedPicks.LoadAsync(db, null, scope.BrandIds, cancellationToken);
+        var all = await ConsolidatedPicks.LoadAsync(db, null, scope.BrandIds, cancellationToken);
 
-        // A rack with nothing left to pick has finished and leaves the list.
-        picks = picks.GroupBy(p => p.RackCode.ToUpperInvariant()).Where(g => g.Any(p => !p.Done)).SelectMany(g => g).ToList();
+        // A rack with nothing left to pick has finished and leaves the list (the header totals still count it, see below).
+        var picks = all.GroupBy(p => p.RackCode.ToUpperInvariant()).Where(g => g.Any(p => !p.Done)).SelectMany(g => g).ToList();
 
         var racks = picks
             .GroupBy(p => p.RackCode.ToUpperInvariant())
@@ -107,9 +107,10 @@ public sealed class GetConsolidatedRackListHandler(IApplicationDbContext db, IPe
             g => (From: g.OrderBy(p => p.Column).ThenBy(p => p.Level).First().LocationCode, To: g.OrderBy(p => p.Column).ThenBy(p => p.Level).Last().LocationCode));
         racks = racks.Select(r => ranges.TryGetValue(r.RackCode.ToUpperInvariant(), out var range) ? r with { FromLocation = range.From, ToLocation = range.To } : r).ToList();
 
-        var total = picks.Sum(p => p.Boxes);
-        var done = picks.Where(p => p.Done).Sum(p => p.Boxes);
-        return new ConsolidatedRackListDto(racks, total, done, ConsolidatedPicks.Percent(done, total), picks.Select(p => p.PulloutId).Distinct().Count(),
+        // Header totals over every pick, finished racks included, so they match the By AOP code view.
+        var total = all.Sum(p => p.Boxes);
+        var done = all.Where(p => p.Done).Sum(p => p.Boxes);
+        return new ConsolidatedRackListDto(racks, total, done, ConsolidatedPicks.Percent(done, total), all.Select(p => p.PulloutId).Distinct().Count(),
             scope.HasMapping, scope.MineOnly, scope.BrandCodes);
     }
 }
@@ -121,11 +122,10 @@ public sealed class GetConsolidatedPickListHandler(IApplicationDbContext db, IPe
     {
         await ConsolidatedPicks.EnsureAllowedAsync(permissions, cancellationToken);
         var scope = await ConsolidatedPicks.ScopeAsync(db, currentUser, request.MineOnly, cancellationToken);
-        var picks = await ConsolidatedPicks.LoadAsync(db, null, scope.BrandIds, cancellationToken);
+        var all = await ConsolidatedPicks.LoadAsync(db, null, scope.BrandIds, cancellationToken);
 
-        // An AOP code with nothing left to pick has finished and leaves the list.
-        var open = picks.GroupBy(p => p.AopDescriptionId).Where(g => g.Any(p => !p.Done)).SelectMany(g => g).ToList();
-        picks = open;
+        // An AOP code with nothing left to pick has finished and leaves the list (the header totals still count it, see below).
+        var picks = all.GroupBy(p => p.AopDescriptionId).Where(g => g.Any(p => !p.Done)).SelectMany(g => g).ToList();
 
         var groups = picks
             .GroupBy(p => p.AopDescriptionId)
@@ -140,9 +140,10 @@ public sealed class GetConsolidatedPickListHandler(IApplicationDbContext db, IPe
             .OrderBy(g => g.AopCode, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        var total = picks.Sum(p => p.Boxes);
-        var done = picks.Where(p => p.Done).Sum(p => p.Boxes);
-        return new ConsolidatedPickListDto(groups, total, done, ConsolidatedPicks.Percent(done, total), picks.Select(p => p.PulloutId).Distinct().Count(),
+        // Header totals over every pick, finished AOP codes included, so they match the By Rack view.
+        var total = all.Sum(p => p.Boxes);
+        var done = all.Where(p => p.Done).Sum(p => p.Boxes);
+        return new ConsolidatedPickListDto(groups, total, done, ConsolidatedPicks.Percent(done, total), all.Select(p => p.PulloutId).Distinct().Count(),
             scope.HasMapping, scope.MineOnly, scope.BrandCodes);
     }
 }

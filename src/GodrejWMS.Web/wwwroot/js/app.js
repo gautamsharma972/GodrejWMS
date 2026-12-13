@@ -348,35 +348,84 @@ window.godrejWms = {
         });
     },
 
-    // Voice input for the chat box using the browser's built-in speech recognition (Chrome, Edge, Safari). Nothing is installed or
-    // stored here; the browser sends the audio to its own speech service. The mic button is hidden where the API is missing.
-    attachVoice: function (input, button, langSelect) {
+    // Voice input for the chat box using the browser's built-in speech recognition (Chrome, Edge, Safari), in a tab and in the installed PWA.
+    // Nothing is installed or stored here; the browser sends the audio to its own speech service. The mic button is hidden where the API is
+    // missing. Why voice could not start is written into the note element (the button's tooltip alone was never seen on a phone).
+    attachVoice: function (input, button, langSelect, note) {
         if (!input || !button || button.__voice) return;
         button.__voice = true;
         const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!Rec) { button.style.display = "none"; if (langSelect) langSelect.style.display = "none"; return; }
+        const standalone = window.matchMedia && window.matchMedia("(display-mode: standalone)").matches;
+        const blockedText = standalone
+            ? "The microphone is blocked for this app. Open the app's site settings (Android: long-press the app icon → App info → Permissions; or Chrome → Settings → Site settings → Microphone), allow it, then tap the mic again."
+            : "The microphone is blocked for this site. Click the icon left of the address bar, set Microphone to Allow, then click the mic again.";
+        const messages = {
+            "not-allowed": blockedText,
+            "service-not-allowed": "Voice input is not available here. Open the site in Chrome, Edge or Safari, or use your keyboard's dictation.",
+            "audio-capture": "No microphone was found, or another app is using it. Check the microphone and try again.",
+            "network": "Voice input needs an internet connection. Check the connection and try again.",
+            "no-speech": "Didn't catch anything. Click the mic and speak right away.",
+            "language-not-supported": "This language is not available for voice in this browser. Switch to English and try again."
+        };
+        const say = (text) => { if (note) { note.textContent = text || ""; note.classList.toggle("is-shown", !!text); } if (text) button.title = text; };
         let rec = null;
         let base = "";
-        const setText = (t) => { input.value = t; input.dispatchEvent(new Event("input", { bubbles: true })); };
+        let heard = false;      // any words arrived in this attempt
+        let failed = false;     // the browser reported an error (its message is already shown)
+        let retried = false;
+        // Set the value the way a keystroke would, so the browser and Blazor both see it (Safari ignores a plain .value for frameworks that track it).
+        const nativeSet = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;
+        const setText = (t) => { nativeSet.call(input, t); input.dispatchEvent(new Event("input", { bubbles: true })); };
         const stop = () => { if (rec) { try { rec.stop(); } catch (e) { } } };
-        button.addEventListener("click", () => {
-            if (rec) { stop(); return; }
-            rec = new Rec();
-            rec.lang = (langSelect && langSelect.value) || "en-IN";
-            rec.interimResults = true;
-            rec.continuous = false;
+        const reset = () => { rec = null; button.classList.remove("is-listening"); button.setAttribute("aria-pressed", "false"); if (button.title.startsWith("Listening")) button.title = "Speak your question"; };
+        const start = (lang) => {
+            const r = new Rec();
+            rec = r;
+            r.lang = lang;
+            r.interimResults = true;
+            r.continuous = false;
+            r.maxAlternatives = 1;
+            heard = false; failed = false;
             base = input.value ? input.value.trimEnd() + " " : "";
-            rec.onstart = () => { button.classList.add("is-listening"); button.setAttribute("aria-pressed", "true"); button.title = "Listening - click to stop"; };
-            rec.onresult = (e) => {
+            r.onstart = () => { say(""); button.classList.add("is-listening"); button.setAttribute("aria-pressed", "true"); button.title = "Listening - click to stop"; };
+            r.onaudiostart = () => { if (!heard) say("Listening… speak now."); };
+            r.onresult = (e) => {
                 let t = "";
                 for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
+                t = t.trim();
+                if (!t) return;
+                heard = true;
+                say("");
                 setText((base + t).slice(0, 2000));
             };
-            rec.onerror = (e) => {
-                if (e.error === "not-allowed" || e.error === "service-not-allowed") button.title = "Microphone blocked - allow it in the browser's site settings";
+            r.onerror = (e) => { if (e.error !== "aborted") { failed = true; say(messages[e.error] || "Voice input could not start. Try again."); } };
+            r.onend = () => {
+                if (rec !== r) return;
+                reset();
+                // Safari can end without any result or error. Try once more in a language it is sure to have, then say what happened.
+                if (!heard && !failed && !retried && !/^en-US/i.test(r.lang)) { retried = true; start("en-US"); return; }
+                if (!heard && !failed) say("Didn't catch anything. Tap the mic, wait for \"Listening\", then speak. On iPhone, Settings → General → Keyboard → Enable Dictation must be on.");
+                if (heard) input.focus();
             };
-            rec.onend = () => { rec = null; button.classList.remove("is-listening"); button.setAttribute("aria-pressed", "false"); input.focus(); };
-            try { rec.start(); } catch (e) { rec = null; }
+            try { r.start(); } catch (e) { reset(); say("Voice input could not start. Try again."); }
+        };
+        button.addEventListener("click", async () => {
+            if (rec) { stop(); return; }
+            say("");
+            retried = false;
+            // On iPhone the open keyboard holds the microphone (its own dictation), so close it before listening.
+            if (document.activeElement === input) input.blur();
+            // Browsers only give the microphone to secure pages (https, or localhost).
+            if (!window.isSecureContext) { say("Voice input needs the secure (https) address of this site."); return; }
+            // A microphone already refused does not ask again: say so instead of failing silently.
+            try {
+                if (navigator.permissions && navigator.permissions.query) {
+                    const state = await navigator.permissions.query({ name: "microphone" });
+                    if (state.state === "denied") { say(blockedText); return; }
+                }
+            } catch (e) { /* this browser cannot query the microphone permission: just try */ }
+            start((langSelect && langSelect.value) || "en-IN");
         });
     },
 

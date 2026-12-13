@@ -334,7 +334,8 @@ export default function CycleCountScreen() {
                   <>
                     <Text style={styles.material}>{c.systemMaterialNumber}</Text>
                     <Text style={styles.cardDescription} numberOfLines={2}>{c.systemDescription}</Text>
-                    <Text style={styles.cardInfo}>PKM {c.systemPkm} · System qty <Text style={styles.cardQty}>{c.systemQuantityBoxes}</Text></Text>
+                    <Text style={styles.cardInfo}>PKM {c.systemPkm} · {c.hasTransit ? "Expected qty" : "System qty"} <Text style={styles.cardQty}>{c.systemQuantityBoxes}</Text></Text>
+                    {c.hasTransit ? <TransitBreakdown card={c} /> : null}
                   </>
                 )}
                 {c.isDiscrepancy ? (
@@ -344,6 +345,11 @@ export default function CycleCountScreen() {
                 ) : null}
                 {c.isDiscrepancy && c.physicalDescription && c.physicalMaterialNumber !== c.systemMaterialNumber ? (
                   <Text style={styles.cardDescription} numberOfLines={2}>{c.physicalDescription}</Text>
+                ) : null}
+                {(c.pickShortfallBoxes ?? 0) > 0 ? (
+                  <Text style={styles.transitNote}>
+                    {c.pickShortfallBoxes} box(es) waiting to be picked were not found here. When the cycle count closes, the open pick{shortRefs(c.gitOutReferences)} is reduced by them.
+                  </Text>
                 ) : null}
                 <View style={styles.cardActions}>
                   {!c.isExtra ? <Button title="OK" size="md" style={{ flex: 1 }} disabled={busy} onPress={() => ok(c)} /> : null}
@@ -390,7 +396,9 @@ export default function CycleCountScreen() {
               </TouchableOpacity>
             )}
             {edit.card?.systemMaterialNumber ? (
-              <Text style={styles.meta}>System: {edit.card.systemMaterialNumber} · {edit.card.systemPkm} · {edit.card.systemQuantityBoxes} boxes</Text>
+              <Text style={styles.meta}>
+                {edit.card.hasTransit ? "Expected on rack" : "System"}: {edit.card.systemMaterialNumber} · {edit.card.systemPkm} · {edit.card.systemQuantityBoxes} boxes
+              </Text>
             ) : null}
             <TouchableOpacity style={styles.field} onPress={() => setMaterialOpen(true)}>
               <Text style={styles.meta}>Material code</Text>
@@ -487,7 +495,70 @@ export default function CycleCountScreen() {
   );
 }
 
+/** "GRN-…000020" style: the request type and its running number, at most two of them. */
+function shortRefs(references?: string[] | null): string {
+  if (!references || references.length === 0) return "";
+  const short = references.slice(0, 2).map((r) => {
+    const first = r.indexOf("-");
+    const last = r.lastIndexOf("-");
+    return first > 0 && last > first ? `${r.slice(0, first)}-…${r.slice(last + 1)}` : r;
+  });
+  return ` · ${short.join(", ")}${references.length > 2 ? ` +${references.length - 2}` : ""}`;
+}
+
+/** Book − GIT-IN (still on the inward vehicle) + GIT-OUT (waiting to be picked, still on the rack) = expected on the rack. */
+function TransitBreakdown({ card }: { card: CycleCountCardDto }) {
+  const gitIn = card.gitInBoxes ?? 0;
+  const gitOut = card.gitOutBoxes ?? 0;
+  const book = card.bookQuantityBoxes ?? 0;
+  return (
+    <View style={styles.transit}>
+      <View style={styles.transitRow}>
+        <Text style={styles.transitLabel}>Book</Text>
+        <Text style={styles.transitValue}>{book}</Text>
+      </View>
+      {gitIn !== 0 ? (
+        <View style={styles.transitRow}>
+          <Text style={styles.transitLabel} numberOfLines={2}>
+            <Text style={styles.gitIn}> GIT-IN </Text> On vehicle{shortRefs(card.gitInReferences)}
+          </Text>
+          <Text style={[styles.transitValue, styles.gitInValue]}>− {gitIn}</Text>
+        </View>
+      ) : null}
+      {gitOut !== 0 ? (
+        <View style={styles.transitRow}>
+          <Text style={styles.transitLabel} numberOfLines={2}>
+            <Text style={styles.gitOut}> GIT-OUT </Text> To be picked{shortRefs(card.gitOutReferences)}
+          </Text>
+          <Text style={[styles.transitValue, styles.gitOutValue]}>+ {gitOut}</Text>
+        </View>
+      ) : null}
+      <View style={[styles.transitRow, styles.transitTotal]}>
+        <Text style={styles.transitTotalLabel}>Expected on rack</Text>
+        <Text style={styles.transitTotalValue}>{card.systemQuantityBoxes}</Text>
+      </View>
+      {card.systemQuantityBoxes === 0 && gitIn > 0 ? (
+        <Text style={styles.transitNote}>All {gitIn} boxes are still on the vehicle. The location should be empty for this material.</Text>
+      ) : book === 0 && gitOut > 0 ? (
+        <Text style={styles.transitNote}>The whole location is allocated to a pullout, but the boxes are still on the rack: count them.</Text>
+      ) : null}
+    </View>
+  );
+}
+
 const styles = themed(() => ({
+  transit: { marginTop: spacing.sm, padding: spacing.sm, borderRadius: radius.md, borderWidth: 1, borderStyle: "dashed", borderColor: colors.primary, backgroundColor: colors.surfaceAlt },
+  transitRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: spacing.sm, paddingVertical: 2 },
+  transitLabel: { flex: 1, fontSize: 15, color: colors.textPrimary },
+  transitValue: { fontSize: 16, fontWeight: "800", color: colors.textPrimary },
+  gitIn: { fontSize: 12, fontWeight: "800", color: colors.infoText, backgroundColor: colors.infoSoft },
+  gitOut: { fontSize: 12, fontWeight: "800", color: colors.warningText, backgroundColor: colors.warningSoft },
+  gitInValue: { color: colors.infoText },
+  gitOutValue: { color: colors.warningText },
+  transitTotal: { borderTopWidth: 1, borderTopColor: colors.border, marginTop: 4, paddingTop: 4 },
+  transitTotalLabel: { flex: 1, fontSize: 16, fontWeight: "800", color: colors.textPrimary },
+  transitTotalValue: { fontSize: 22, fontWeight: "800", color: colors.successText },
+  transitNote: { marginTop: spacing.xs, padding: spacing.xs, borderRadius: radius.sm, fontSize: 14, color: colors.warningText, backgroundColor: colors.warningSoft },
   heading: { ...typography.title, color: colors.textPrimary },
   meta: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
   strong: { fontWeight: "800", color: colors.textPrimary },

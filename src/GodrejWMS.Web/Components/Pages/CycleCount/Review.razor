@@ -215,7 +215,7 @@
                                 <th role="columnheader" scope="col">Material</th>
                                 <th role="columnheader" scope="col">Stock</th>
                                 <th role="columnheader" scope="col">PKM</th>
-                                <th role="columnheader" scope="col" class="rack-count-number">System</th>
+                                <th role="columnheader" scope="col" class="rack-count-number" title="Expected on the rack: book − GIT-IN + GIT-OUT when the location was counted">Expected</th>
                                 <th role="columnheader" scope="col" class="rack-count-number rack-count-physical">Physical</th>
                                 <th role="columnheader" scope="col" class="rack-count-number">Difference</th>
                                 <th role="columnheader" scope="col">Status</th>
@@ -261,7 +261,7 @@
                                         }
                                     </td>
                                     <td role="cell" class="rack-count-number rack-count-system">
-                                        <span class="rack-count-mobile-label" aria-hidden="true">System</span>
+                                        <span class="rack-count-mobile-label" aria-hidden="true">Expected</span>
                                         @r.SystemQuantityBoxes.ToString("0.###")
                                     </td>
                                     <td role="cell" class="rack-count-number rack-count-physical">

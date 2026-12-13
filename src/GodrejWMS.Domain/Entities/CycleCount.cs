@@ -127,7 +127,20 @@ public class CycleCountCard : AuditableEntity
 
     public int? SystemMfgMonth { get; set; }
 
+    /// <summary>What the counter should find on the rack: <see cref="BookQuantityBoxes"/> − <see cref="GitInBoxes"/> + <see cref="GitOutBoxes"/>
+    /// (equal to the book stock when nothing is in transit, and on cards made before the transit split existed).</summary>
     public decimal SystemQuantityBoxes { get; set; }
+
+    /// <summary>Book stock of the cell when the card was made or last counted. Null on cards made before the transit split existed.</summary>
+    public decimal? BookQuantityBoxes { get; set; }
+
+    /// <summary>GIT-IN: boxes in the book here that are still on the inward vehicle (put-away not submitted), as they were when the card was
+    /// made or last counted. They are not on the rack, so they are taken out of the expected quantity and added back at close.</summary>
+    public decimal GitInBoxes { get; set; }
+
+    /// <summary>GIT-OUT: boxes already taken out of the book by a pullout but still on the rack (pick not submitted), as they were when the card
+    /// was made or last counted. They are on the rack, so they are added to the expected quantity and taken off again at close.</summary>
+    public decimal GitOutBoxes { get; set; }
 
     /// <summary>Good (1) or Damage (2).</summary>
     public int SystemStockSubtypeId { get; set; } = LocationSubtypeIds.Good;
@@ -212,6 +225,8 @@ public static class CycleCountActions
     public const string Submitted = "SUBMITTED";
     public const string Reviewed = "REVIEWED";
     public const string SnapshotDrift = "SNAPSHOT_DRIFT";
+    /// <summary>At close: an open pullout pick was reduced because the count found fewer boxes than were waiting to be picked.</summary>
+    public const string PickReduced = "PICK_REDUCED";
     public const string DamageCountingEnabled = "DAMAGE_COUNTING_ENABLED";
 }
 

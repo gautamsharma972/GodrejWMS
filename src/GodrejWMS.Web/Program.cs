@@ -152,7 +152,8 @@ app.Use(async (context, next) =>
         headers["X-Content-Type-Options"] = "nosniff";
         headers["X-Frame-Options"] = framedBySameSite ? "SAMEORIGIN" : "DENY";
         headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
-        headers["Permissions-Policy"] = "geolocation=(self), camera=(self), microphone=(), payment=()";
+        // microphone=(self): Ask Nexa's voice input (browser and installed PWA). "microphone=()" blocked it on every page.
+        headers["Permissions-Policy"] = "geolocation=(self), camera=(self), microphone=(self), payment=()";
         headers["Cross-Origin-Opener-Policy"] = "same-origin";
         headers["Content-Security-Policy"] =
             $"default-src 'self'; script-src 'self' 'nonce-{nonce}'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +

@@ -8,31 +8,71 @@ namespace GodrejWMS.Infrastructure.Tests;
 public class StockSummaryTests
 {
     [Fact]
-    public async Task DashboardSummary_SeparatesTodayInwardOutwardAndPendingConfirmations()
+    public async Task DashboardSummary_FollowsTheWorkflowWhereInwardAndPulloutArePostedOnUpload()
     {
         await using var db = TestDbContextFactory.Create();
         var today = new DateTimeOffset(DateTime.Today);
+        var yesterday = today.AddHours(-5);
 
+        // Posted GRNs: every put-away is confirmed (posted) at upload; the picker then submits it and a supervisor's Confirm locks it.
         db.InwardTransactions.AddRange(
-            Inward("GRN-CONFIRMED", today.AddHours(1), 10, confirmed: true),
-            Inward("GRN-PENDING", today.AddHours(2), 4, confirmed: false));
+            PostedGrn("GRN-WORKING", today.AddHours(1), AllocationStatus.Partial,
+                Row(10, 1, placedAt: today.AddHours(2)), Row(10, 1), Row(10, 2)),            // 1 put away today, 2 still on the vehicle
+            PostedGrn("GRN-TO-CONFIRM", today.AddHours(1), AllocationStatus.Fulfilled,
+                Row(5, 3, placedAt: today.AddHours(3))),                                     // all submitted: waits for the supervisor
+            PostedGrn("GRN-CONFIRMED", yesterday, AllocationStatus.Partial,
+                Row(7, 4, placedAt: yesterday, locked: true)),                               // done: neither pending nor an open exception
+            PostedGrn("GRN-REJECTED", today.AddHours(1), AllocationStatus.Failed, Row(9, 5)).Also(t => t.IsRejected = true));
         db.PulloutTransactions.AddRange(
-            Pullout("PICK-CONFIRMED", today.AddHours(3), 7, confirmed: true),
-            Pullout("PICK-PENDING", today.AddHours(4), 3, confirmed: false),
-            Pullout("PICK-REJECTED", today.AddHours(5), 9, confirmed: false, rejected: true));
+            PostedPullout("PICK-WORKING", today.AddHours(1), AllocationStatus.Partial, 12, confirmedAt: null,
+                new PulloutPick { PalletPositionId = 1, MfgMonth = 202610, QuantityBoxes = 8, PickedQuantityBoxes = 6, PickedAt = today.AddHours(2) },
+                new PulloutPick { PalletPositionId = 2, MfgMonth = 202610, QuantityBoxes = 4 }),
+            PostedPullout("PICK-LOADED", yesterday, AllocationStatus.Fulfilled, 20, confirmedAt: today.AddHours(4),
+                new PulloutPick { PalletPositionId = 3, MfgMonth = 202610, QuantityBoxes = 20, PickedQuantityBoxes = 20, PickedAt = yesterday }),
+            PostedPullout("PICK-REJECTED", today.AddHours(1), AllocationStatus.Failed, 9, confirmedAt: null).Also(t => t.IsRejected = true));
         await db.SaveChangesAsync();
 
-        var result = await new GetStockSummaryHandler(db)
-            .Handle(new GetStockSummaryQuery(), CancellationToken.None);
+        var result = await new GetStockSummaryHandler(db).Handle(new GetStockSummaryQuery(), CancellationToken.None);
 
-        Assert.Equal(2, result.TodayInwardTransactions);
-        Assert.Equal(14m, result.TodayInwardBoxes);
-        Assert.Equal(10m, result.TodayConfirmedBoxes);
-        Assert.Equal(2, result.TodayPulloutTransactions);
-        Assert.Equal(10m, result.TodayPickedBoxes);
-        Assert.Equal(7m, result.TodayPulloutBoxes);
-        Assert.Equal(1, result.PendingPutawayTransactions);
-        Assert.Equal(1, result.PendingPulloutTransactions);
+        // Put-away queue: what the picker still has to put away.
+        Assert.Equal((1, 20m, 2), (result.PutawayQueueTransactions, result.PendingPutawayBoxes, result.ReservedLocationCount));
+        // Pending confirmations: GRNs not confirmed by the supervisor yet, pullouts not loading-completed.
+        Assert.Equal((2, 1), (result.PendingPutawayTransactions, result.PendingPulloutTransactions));
+        // Today's inward: uploads, and what the pickers put away today.
+        Assert.Equal((2, 35m, 15m), (result.TodayInwardTransactions, result.TodayInwardBoxes, result.TodayConfirmedBoxes));
+        // Today's outward: uploads with their ordered boxes, what was picked today, and what was loading-completed today.
+        Assert.Equal((1, 12m, 6m), (result.TodayPulloutTransactions, result.TodayPulloutBoxes, result.TodayPickedBoxes));
+        Assert.Equal((1, 20m), (result.TodayLoadingCompletedTransactions, result.TodayLoadingCompletedBoxes));
+        // Exceptions of open work only: GRN-WORKING and PICK-WORKING; the confirmed GRN and the rejected ones are left out.
+        Assert.Equal(2, result.ExceptionLineCount);
+    }
+
+    private static InwardPutaway Row(decimal boxes, int positionId, DateTimeOffset? placedAt = null, bool locked = false) => new()
+    {
+        PalletPositionId = positionId, QuantityBoxes = boxes, IsConfirmed = true, IsPickerPlaced = placedAt is not null,
+        ConfirmedAt = placedAt ?? new DateTimeOffset(DateTime.Today).AddDays(-3), IsExcludedLocked = locked
+    };
+
+    private static InwardTransaction PostedGrn(string reference, DateTimeOffset createdAt, AllocationStatus status, params InwardPutaway[] rows)
+    {
+        var line = new InwardTransactionLine
+        {
+            MaterialId = 1, MfgMonth = 202610, RequestedQuantityBoxes = rows.Sum(r => r.QuantityBoxes),
+            AllocatedQuantityBoxes = rows.Sum(r => r.QuantityBoxes), Status = status
+        };
+        foreach (var row in rows) line.Putaways.Add(row);
+        return new InwardTransaction { ReferenceNumber = reference, CreatedAt = createdAt, PostedAt = createdAt, Lines = { line } };
+    }
+
+    private static PulloutTransaction PostedPullout(
+        string reference, DateTimeOffset createdAt, AllocationStatus status, decimal boxes, DateTimeOffset? confirmedAt, params PulloutPick[] picks)
+    {
+        var line = new PulloutTransactionLine { MaterialId = 1, RequestedQuantityBoxes = boxes, PickedQuantityBoxes = boxes, Status = status };
+        foreach (var pick in picks) line.Picks.Add(pick);
+        return new PulloutTransaction
+        {
+            ReferenceNumber = reference, CreatedAt = createdAt, IsConfirmed = true, UploadHash = reference, ConfirmedAt = confirmedAt, Lines = { line }
+        };
     }
 
     [Fact]
@@ -105,53 +145,9 @@ public class StockSummaryTests
         public DateOnly Today => new(2026, 8, 25);
     }
 
-    private static InwardTransaction Inward(string reference, DateTimeOffset createdAt, decimal boxes, bool confirmed)
-    {
-        var transaction = new InwardTransaction { ReferenceNumber = reference, CreatedAt = createdAt };
-        var line = new InwardTransactionLine
-        {
-            MaterialId = 1,
-            MfgMonth = 202610,
-            RequestedQuantityBoxes = boxes,
-            AllocatedQuantityBoxes = boxes,
-            Status = AllocationStatus.Fulfilled,
-            InwardTransaction = transaction
-        };
-        line.Putaways.Add(new InwardPutaway
-        {
-            PalletPositionId = confirmed ? 1 : 2,
-            QuantityBoxes = boxes,
-            IsConfirmed = confirmed,
-            ConfirmedAt = confirmed ? createdAt : null,
-            InwardTransactionLine = line
-        });
-        transaction.Lines.Add(line);
-        return transaction;
-    }
+}
 
-    private static PulloutTransaction Pullout(
-        string reference,
-        DateTimeOffset createdAt,
-        decimal boxes,
-        bool confirmed,
-        bool rejected = false)
-    {
-        var transaction = new PulloutTransaction
-        {
-            ReferenceNumber = reference,
-            CreatedAt = createdAt,
-            IsConfirmed = confirmed,
-            IsRejected = rejected,
-            ConfirmedAt = confirmed ? createdAt : null
-        };
-        transaction.Lines.Add(new PulloutTransactionLine
-        {
-            MaterialId = 1,
-            RequestedQuantityBoxes = boxes,
-            PickedQuantityBoxes = boxes,
-            Status = AllocationStatus.Fulfilled,
-            PulloutTransaction = transaction
-        });
-        return transaction;
-    }
+internal static class StockSummaryTestExtensions
+{
+    public static T Also<T>(this T value, Action<T> change) { change(value); return value; }
 }

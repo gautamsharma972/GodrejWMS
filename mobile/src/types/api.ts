@@ -602,6 +602,15 @@ export interface CycleCountCardDto {
   isCompleted: boolean;
   isDiscrepancy: boolean;
   stockType: string;
+  /** systemQuantityBoxes is what is expected on the rack: book − GIT-IN + GIT-OUT. Optional: older servers do not send these. */
+  bookQuantityBoxes?: number | null;
+  gitInBoxes?: number;
+  gitOutBoxes?: number;
+  gitInReferences?: string[] | null;
+  gitOutReferences?: string[] | null;
+  hasTransit?: boolean;
+  /** Boxes waiting to be picked that the count did not find: the open pick is reduced by them at close. */
+  pickShortfallBoxes?: number;
 }
 
 export interface CycleCountCardsDto {
@@ -889,6 +898,11 @@ export interface StockSummaryDto {
   todayPulloutBoxes: number;
   virtualLocationsInUse: number;
   virtualStockBoxes: number;
+  /** GRNs with a location the picker still has to put away (older servers do not send it). */
+  putawayQueueTransactions?: number;
+  /** Pullouts whose Loading Completed was pressed today, and their boxes. */
+  todayLoadingCompletedTransactions?: number;
+  todayLoadingCompletedBoxes?: number;
   bySeason: SeasonBreakdownDto[];
 }
 

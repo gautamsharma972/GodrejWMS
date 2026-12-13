@@ -119,6 +119,72 @@ public class CycleCountScheduleTests
         Assert.NotNull(await ScheduleAsync(db, ["A"], ack: false));
     }
 
+    private static readonly DateTimeOffset Picked = new(2026, 11, 2, 0, 0, 0, TimeSpan.Zero);
+
+    /// <summary>A pullout with one pick per entry: null = not picked yet.</summary>
+    private static PulloutTransaction PulloutWithPicks(string reference, params DateTimeOffset?[] pickedAt)
+    {
+        var line = new PulloutTransactionLine { MaterialId = 1 };
+        foreach (var at in pickedAt) line.Picks.Add(new PulloutPick { PalletPositionId = 1, MfgMonth = 202610, QuantityBoxes = 1, PickedAt = at });
+        return new PulloutTransaction { WarehouseId = 1, ReferenceNumber = reference, IsConfirmed = true, ConfirmedAt = null, Lines = { line } };
+    }
+
+    /// <summary>A GRN posted on upload with the given put-aways (submitted by the picker or not).</summary>
+    private static InwardTransaction GrnWithPutaways(string reference, params InwardPutaway[] putaways)
+    {
+        var line = new InwardTransactionLine { MaterialId = 1, MfgMonth = 202610, RequestedQuantityBoxes = putaways.Length };
+        foreach (var p in putaways) line.Putaways.Add(p);
+        return new InwardTransaction { WarehouseId = 1, ReferenceNumber = reference, PostedAt = Picked, Lines = { line } };
+    }
+
+    private static InwardPutaway Putaway(bool submitted = false, string? excluded = null, bool locked = false) => new()
+    {
+        PalletPositionId = 1, QuantityBoxes = 1, IsConfirmed = true, IsPickerPlaced = submitted, ExcludedLocation = excluded, IsExcludedLocked = locked
+    };
+
+    [Fact]
+    public async Task Schedule_IsBlocked_WhileAnInwardOrPulloutIsPartlySubmitted_EvenWhenAcknowledged()
+    {
+        using var db = await SeedAsync();
+        db.InwardTransactions.Add(GrnWithPutaways("GRN-9", Putaway(submitted: true), Putaway(), Putaway()));
+        db.PulloutTransactions.Add(PulloutWithPicks("PICK-4", Picked, null, null));
+        await db.SaveChangesAsync();
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => ScheduleAsync(db, ["A"], ack: true));
+        Assert.Contains("cannot be scheduled", ex.Message);
+        Assert.Contains("GRN-9 (1 of 3 submitted)", ex.Message);
+        Assert.Contains("PICK-4 (1 of 3 picked)", ex.Message);
+        Assert.Empty(db.CycleCountBatches);
+
+        var warnings = await new GetCycleCountScheduleWarningsHandler(db, new AllWarehouses()).Handle(new GetCycleCountScheduleWarningsQuery(1), default);
+        Assert.Equal(["GRN-9", "PICK-4"], warnings.Partial.Select(p => p.ReferenceNumber));
+        Assert.Equal(0, warnings.OpenInwardOrders);   // a partly submitted request is listed once, as blocking, not also as a warning
+        Assert.Equal(0, warnings.OpenPullouts);
+    }
+
+    [Fact]
+    public async Task Schedule_IsAllowed_WhenRequestsAreNotStarted_OrFinished()
+    {
+        using var db = await SeedAsync();
+        db.InwardTransactions.Add(GrnWithPutaways("GRN-NEW", Putaway(), Putaway()));                                  // 0 of 2: warns only
+        db.InwardTransactions.Add(GrnWithPutaways("GRN-DONE", Putaway(submitted: true), Putaway(submitted: true)));     // all submitted
+        // The rest is set aside or locked: nothing is waiting for the picker.
+        db.InwardTransactions.Add(GrnWithPutaways("GRN-ASIDE", Putaway(submitted: true), Putaway(excluded: "PICK-RESERVED"), Putaway(locked: true)));
+        var rejected = GrnWithPutaways("GRN-REJ", Putaway(submitted: true), Putaway());
+        rejected.IsRejected = true;
+        db.InwardTransactions.Add(rejected);
+        db.PulloutTransactions.Add(PulloutWithPicks("PICK-NEW", null, null));                                          // 0 of 2: warns only
+        db.PulloutTransactions.Add(PulloutWithPicks("PICK-DONE", Picked, Picked));
+        await db.SaveChangesAsync();
+
+        var warnings = await new GetCycleCountScheduleWarningsHandler(db, new AllWarehouses()).Handle(new GetCycleCountScheduleWarningsQuery(1), default);
+        Assert.Empty(warnings.Partial);
+        Assert.Equal(1, warnings.OpenPullouts);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ScheduleAsync(db, ["A"], ack: false)); // still needs the acknowledgement
+        Assert.NotNull(await ScheduleAsync(db, ["A"], ack: true));
+    }
+
     private static PulloutTransaction PulloutWithPick(string reference, DateTimeOffset? pickedAt) => new()
     {
         WarehouseId = 1, ReferenceNumber = reference, IsConfirmed = true, ConfirmedAt = null,

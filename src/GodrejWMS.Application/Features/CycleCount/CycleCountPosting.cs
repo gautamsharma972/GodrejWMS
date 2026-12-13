@@ -141,11 +141,33 @@ public static class CycleCountPosting
                     var moved = movements.Where(m => m.PalletPositionId == group.Key && m.MaterialId == key.Material && m.MfgMonth == key.Pkm
                             && m.StockSubtypeId == key.Subtype && m.CreatedAt > cell.CountedAt)
                         .Sum(m => m.QuantityBoxes);
-                    target = cell.Quantity + moved;
+                    // Boxes in transit when the cell was counted: GIT-IN was still on the vehicle (in the book, not counted), GIT-OUT was still on
+                    // the rack (counted, already out of the book). The open put-aways and picks finish later without touching the book again.
+                    var transitCard = group.Where(c => CycleCountTransit.CellOf(c) == (group.Key, key.Material, key.Pkm) && key.Subtype == LocationSubtypeIds.Good)
+                        .OrderByDescending(c => c.SystemMaterialId is not null).ThenByDescending(c => c.CountedAt).FirstOrDefault();
+                    var gitIn = transitCard?.GitInBoxes ?? 0m;
+                    var gitOut = transitCard?.GitOutBoxes ?? 0m;
+                    target = cell.Quantity + gitIn - gitOut + moved;
+                    if (target < 0 && key.Subtype == LocationSubtypeIds.Good)
+                    {
+                        // Case C: fewer boxes found than were waiting to be picked. The open picks are reduced by the missing boxes instead.
+                        var location = positions[group.Key].LocationCode;
+                        var cut = await CycleCountTransit.ReduceOpenPicksAsync(db, group.Key, key.Material, key.Pkm, -target, location, batch.BatchNumber, cancellationToken);
+                        foreach (var pick in cut)
+                        {
+                            CycleCountRules.AddHistory(db, batch, CycleCountActions.PickReduced, user, now,
+                                $"counted {cell.Quantity:0.###}, GIT-OUT {gitOut:0.###}", $"{pick.PulloutReference} pick reduced by {pick.Boxes:0.###}",
+                                $"{location} material/PKM {MfgMonthParser.Format(key.Pkm)}: boxes waiting to be picked were not found", group.First().RackCode, group.First().Id);
+                        }
+
+                        target += cut.Sum(p => p.Boxes);
+                    }
+
                     if (moved != 0 || target < 0)
                     {
                         CycleCountRules.AddHistory(db, batch, CycleCountActions.SnapshotDrift, user, now,
-                            $"counted {cell.Quantity:0.###}", $"moved {moved:+0.###;-0.###;0} after counting, applied {Math.Max(0m, target):0.###}",
+                            $"counted {cell.Quantity:0.###}" + (gitIn != 0 || gitOut != 0 ? $" (GIT-IN {gitIn:0.###}, GIT-OUT {gitOut:0.###})" : string.Empty),
+                            $"moved {moved:+0.###;-0.###;0} after counting, applied {Math.Max(0m, target):0.###}",
                             $"{positions[group.Key].LocationCode} material/PKM {MfgMonthParser.Format(key.Pkm)}", group.First().RackCode, group.First().Id);
                     }
 

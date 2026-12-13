@@ -77,6 +77,33 @@ public class ConsolidatedPickListTests
             .Handle(new GetConsolidatedPickCardsQuery(material.AopDescriptionId), default);
 
     [Fact]
+    public async Task HeaderTotals_AreTheSameByAopCodeAndByRack_ThoughEachHidesItsOwnFinishedGroups()
+    {
+        using var db = TestDbContextFactory.Create();
+        var seed = await SeedAsync(db);
+        var rackB = new Rack { WarehouseId = 1, Code = "B", Columns = 1, Levels = 1, ShelfLengthMm = 1, ShelfWidthMm = 1, ShelfHeightMm = 1 };
+        rackB.PalletPositions.Add(new PalletPosition { Column = 1, Level = 1, LocationCode = "B-01-01", MaxPallets = 1 });
+        db.Racks.Add(rackB);
+        await db.SaveChangesAsync();
+
+        var hitDone = await OrderAsync(db, "PICK-1", "MH12", "Pune", seed.First, seed.Positions[0], 10);        // HIT CHALK, rack A, picked
+        await OrderAsync(db, "PICK-2", "MH12", "Pune", seed.Second, seed.Positions[1], 5);                    // AIR CARE, rack A, open
+        var airDone = await OrderAsync(db, "PICK-3", "MH12", "Pune", seed.Second, rackB.PalletPositions.First(), 8); // AIR CARE, rack B, picked
+        foreach (var pick in hitDone.Lines.Concat(airDone.Lines).SelectMany(l => l.Picks)) pick.PickedAt = new DateTimeOffset(2026, 11, 2, 0, 0, 0, TimeSpan.Zero);
+        await db.SaveChangesAsync();
+
+        var byAop = await ListAsync(db);
+        var byRack = await new GetConsolidatedRackListHandler(db, Picker, new SvcUser()).Handle(new GetConsolidatedRackListQuery(), default);
+
+        // Each view still hides what it has finished: HIT CHALK by AOP code, rack B by rack...
+        Assert.Equal(["AIR CARE"], byAop.Groups.Select(g => g.AopCode));
+        Assert.Equal(["A"], byRack.Racks.Select(r => r.RackCode));
+        // ...but both headers count every pick, so they agree.
+        Assert.Equal((23m, 18m, 78, 3), (byAop.TotalBoxes, byAop.DoneBoxes, byAop.PercentDone, byAop.OrderCount));
+        Assert.Equal((23m, 18m, 78, 3), (byRack.TotalBoxes, byRack.DoneBoxes, byRack.PercentDone, byRack.OrderCount));
+    }
+
+    [Fact]
     public async Task GroupsByAop_AndAddsTheSameCellOfSeveralPulloutsIntoOneCard()
     {
         using var db = TestDbContextFactory.Create();
@@ -246,7 +273,8 @@ public class ConsolidatedPickListTests
         // Everything is done: nothing is left to show.
         var finished = await ListAsync(db);
         Assert.Empty(finished.Groups);
-        Assert.Equal(0, finished.TotalBoxes);
+        // The header still counts the finished picks (the screens show their empty state instead of it).
+        Assert.Equal((100m, 100m, 100), (finished.TotalBoxes, finished.DoneBoxes, finished.PercentDone));
         Assert.Empty((await CardsAsync(db, seed.First)).Cards);
     }
 

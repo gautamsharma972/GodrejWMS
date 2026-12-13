@@ -1,5 +1,6 @@
 using GodrejWMS.Domain.Entities;
 using GodrejWMS.Application.Common.Interfaces;
+using GodrejWMS.Application.Features.Inward;
 using GodrejWMS.Application.Features.StockMaster.Dtos;
 using GodrejWMS.Domain.Enums;
 using MediatR;
@@ -64,31 +65,45 @@ public sealed class GetStockSummaryHandler(IApplicationDbContext db, IOptions<St
             .SumAsync(b => (decimal?)b.QuantityBoxes, cancellationToken) ?? 0m;
         var virtualLocationsInUse = await db.PalletPositions
             .CountAsync(p => p.IsVirtual && p.VirtualStatus == VirtualLocationStatus.InUse, cancellationToken);
-        var pendingPutawayBoxes = await db.InwardPutaways
+        // Reservations that never became stock (GRNs of the old workflow, posted only at confirm): they still take room on top of the stock.
+        var unpostedReservedBoxes = await db.InwardPutaways
             .Where(p => !p.IsConfirmed)
             .SumAsync(p => (decimal?)p.QuantityBoxes, cancellationToken) ?? 0m;
 
         var totalActiveMaterials = await db.Materials.CountAsync(m => m.IsActive, cancellationToken);
 
+        // Put-aways still waiting for the picker: the boxes are on the vehicle (posted to their location on upload, or an old-style reservation).
+        // The same rule as the Pending Confirmation report and the Picker Put-away list.
+        var label = PutawayPickReservation.Label;
+        var waitingPutaways = db.InwardPutaways.Where(p => !p.InwardTransactionLine.InwardTransaction.IsRejected
+            && !p.IsPickerPlaced && !p.IsExcludedLocked && p.ExcludedLocation == null && p.QuantityBoxes > 0
+            && (p.InwardTransactionLine.InwardTransaction.PostedAt != null || !p.IsConfirmed));
+        var pendingPutawayBoxes = await waitingPutaways.SumAsync(p => (decimal?)p.QuantityBoxes, cancellationToken) ?? 0m;
+        var reservedLocationCount = await waitingPutaways.Select(p => p.PalletPositionId).Distinct().CountAsync(cancellationToken);
+        var putawayQueueTransactions = await waitingPutaways.Select(p => p.InwardTransactionLine.InwardTransactionId).Distinct().CountAsync(cancellationToken);
+
+        // GRNs awaiting confirmation: something still to put away, or everything submitted and waiting for the supervisor's Confirm.
         var pendingPutawayTransactions = await db.InwardTransactions
-            .Where(t => t.Lines.SelectMany(l => l.Putaways).Any(p => !p.IsConfirmed))
-            .CountAsync(cancellationToken);
+            .CountAsync(t => !t.IsRejected && t.Lines.SelectMany(l => l.Putaways).Any(p =>
+                (!p.IsPickerPlaced && !p.IsExcludedLocked && p.ExcludedLocation == null && (t.PostedAt != null || !p.IsConfirmed))
+                || (p.IsPickerPlaced && !p.IsExcludedLocked && p.ExcludedLocation != label)), cancellationToken);
 
+        // Pullouts posted on upload whose Loading Completed has not been pressed yet - the same pick-lists the Picker Pick-list screen shows.
+        // One with no pick at all (nothing could be allocated) has nothing to pick or confirm, so it is not counted.
         var pendingPulloutTransactions = await db.PulloutTransactions
-            .CountAsync(t => !t.IsConfirmed && !t.IsRejected, cancellationToken);
+            .CountAsync(t => !t.IsRejected && t.IsConfirmed && t.ConfirmedAt == null && t.UploadHash != null
+                && t.Lines.Any(l => l.Picks.Any()), cancellationToken);
 
-        var reservedLocationCount = await db.InwardPutaways
-            .Where(p => !p.IsConfirmed)
-            .Select(p => p.PalletPositionId)
-            .Distinct()
-            .CountAsync(cancellationToken);
-
+        // Exceptions of open work only, so the figure returns to zero once the work is dealt with: GRNs not confirmed yet (some location not
+        // locked, or no location at all) and pullouts not loading-completed. Rejected ones are left out.
         var inwardExceptionLines = await db.InwardTransactionLines
-            .CountAsync(l => l.Status != AllocationStatus.Fulfilled, cancellationToken);
+            .CountAsync(l => l.Status != AllocationStatus.Fulfilled && !l.InwardTransaction.IsRejected
+                && (!l.InwardTransaction.Lines.SelectMany(x => x.Putaways).Any()
+                    || l.InwardTransaction.Lines.SelectMany(x => x.Putaways).Any(p => !p.IsExcludedLocked)), cancellationToken);
 
         var pulloutExceptionLines = await db.PulloutTransactionLines
-            .Where(l => l.PulloutTransaction.IsConfirmed)
-            .CountAsync(l => l.Status != AllocationStatus.Fulfilled, cancellationToken);
+            .CountAsync(l => l.Status != AllocationStatus.Fulfilled && !l.PulloutTransaction.IsRejected
+                && l.PulloutTransaction.IsConfirmed && l.PulloutTransaction.ConfirmedAt == null, cancellationToken);
 
         var todayInwardTransactions = await db.InwardTransactions
             .CountAsync(t => !t.IsRejected && t.CreatedAt >= today && t.CreatedAt < tomorrow, cancellationToken);
@@ -98,17 +113,25 @@ public sealed class GetStockSummaryHandler(IApplicationDbContext db, IOptions<St
             .Where(l => l.InwardTransaction.CreatedAt >= today && l.InwardTransaction.CreatedAt < tomorrow)
             .SumAsync(l => (decimal?)l.RequestedQuantityBoxes, cancellationToken) ?? 0m;
 
+        // Boxes the pickers put away today (any GRN). The picker's submit stamps the location's time; the supervisor's Confirm does not.
         var todayConfirmedBoxes = await db.InwardPutaways
-            .Where(p => p.ConfirmedAt >= today && p.ConfirmedAt < tomorrow)
+            .Where(p => p.IsPickerPlaced && !p.InwardTransactionLine.InwardTransaction.IsRejected
+                && p.ConfirmedAt >= today && p.ConfirmedAt < tomorrow)
             .SumAsync(p => (decimal?)p.QuantityBoxes, cancellationToken) ?? 0m;
 
         var todayPulloutTransactions = await db.PulloutTransactions
             .CountAsync(t => !t.IsRejected && t.CreatedAt >= today && t.CreatedAt < tomorrow, cancellationToken);
 
-        var todayPickedBoxes = await db.PulloutTransactionLines
-            .Where(l => !l.PulloutTransaction.IsRejected)
-            .Where(l => l.PulloutTransaction.CreatedAt >= today && l.PulloutTransaction.CreatedAt < tomorrow)
-            .SumAsync(l => (decimal?)l.PickedQuantityBoxes, cancellationToken) ?? 0m;
+        // Boxes the pickers picked today (any pullout): what they submitted, which can differ from the planned quantity.
+        var todayPickedBoxes = await db.PulloutPicks
+            .Where(p => !p.PulloutTransactionLine.PulloutTransaction.IsRejected && p.PickedAt >= today && p.PickedAt < tomorrow)
+            .SumAsync(p => (decimal?)(p.PickedQuantityBoxes ?? p.QuantityBoxes), cancellationToken) ?? 0m;
+
+        // Pullouts whose Loading Completed was pressed today.
+        var todayLoadingCompleted = await db.PulloutTransactions
+            .Where(t => !t.IsRejected && t.UploadHash != null && t.ConfirmedAt >= today && t.ConfirmedAt < tomorrow)
+            .Select(t => new { Boxes = t.Lines.Sum(l => (decimal?)l.PickedQuantityBoxes) ?? 0m })
+            .ToListAsync(cancellationToken);
 
         var todayPulloutBoxes = await db.PulloutTransactionLines
             .Where(l => l.PulloutTransaction.IsConfirmed && !l.PulloutTransaction.IsRejected)
@@ -116,7 +139,8 @@ public sealed class GetStockSummaryHandler(IApplicationDbContext db, IOptions<St
             .SumAsync(l => (decimal?)l.PickedQuantityBoxes, cancellationToken) ?? 0m;
 
         // Overflow stock sits outside the physical capacity, so it must not eat into the physical free capacity either.
-        var freeCapacityBoxes = Math.Max(0, totalCapacityBoxes - (totalStockBoxes - virtualStockBoxes) - pendingPutawayBoxes);
+        // Boxes waiting for put-away on a GRN posted on upload are already in the stock figure, so only unposted reservations are added.
+        var freeCapacityBoxes = Math.Max(0, totalCapacityBoxes - (totalStockBoxes - virtualStockBoxes) - unpostedReservedBoxes);
 
         var lowStockLocationCount = await db.StockBatches
             .Where(b => b.QuantityBoxes > 0
@@ -152,6 +176,9 @@ public sealed class GetStockSummaryHandler(IApplicationDbContext db, IOptions<St
             emptyCapacityBoxes,
             defaultPalletCapacity,
             virtualLocationsInUse,
-            virtualStockBoxes);
+            virtualStockBoxes,
+            putawayQueueTransactions,
+            todayLoadingCompleted.Count,
+            todayLoadingCompleted.Sum(t => t.Boxes));
     }
 }
