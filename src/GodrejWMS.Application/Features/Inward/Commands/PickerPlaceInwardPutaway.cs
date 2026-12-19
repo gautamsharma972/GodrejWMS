@@ -23,9 +23,12 @@ public sealed record PickerPlaceInwardPutawayCommand(
     string? MfgMonthText,
     int? NewPalletPositionId,
     string? ExcludedLocation,
-    bool AcknowledgeWarning = false) : IRequest<PickerPlaceInwardPutawayResult>;
+    bool AcknowledgeWarning = false,
+    string? OverrideReason = null) : IRequest<PickerPlaceInwardPutawayResult>;
 
-public sealed record PickerPlaceInwardPutawayResult(bool Saved, string? Warning);
+/// <param name="NeedsReason">The location breaks the material's storage rule and the user may override it: nothing is saved
+/// until the command is sent again with an <c>OverrideReason</c>.</param>
+public sealed record PickerPlaceInwardPutawayResult(bool Saved, string? Warning, bool NeedsReason = false);
 
 public static class PickerExcludedLocations
 {
@@ -157,10 +160,18 @@ public sealed class PickerPlaceInwardPutawayHandler(
         }
 
         // The material's storage rule (floor only, rack only, highest rack level): blocked for pickers, a supervisor may override it.
+        string? storageRuleOverride = null;
         if (target is not null && target.Id != putaway.PalletPositionId)
         {
             var rules = await StorageRules.LoadAsync(db, [line.MaterialId], cancellationToken);
             await StorageGuard.EnsureRuleAllowsAsync(rules, permissions, line.MaterialId, target, cancellationToken);
+
+            // Only a supervisor gets this far with a rule broken: the override needs a reason, which is the audit trail.
+            storageRuleOverride = rules.Restriction(line.MaterialId, target);
+            if (storageRuleOverride is not null && string.IsNullOrWhiteSpace(request.OverrideReason))
+            {
+                return new PickerPlaceInwardPutawayResult(false, storageRuleOverride + " Enter a reason to override it.", NeedsReason: true);
+            }
         }
 
         if (target is not null && !request.AcknowledgeWarning)
@@ -302,7 +313,9 @@ public sealed class PickerPlaceInwardPutawayHandler(
             putaway.ConfirmedByUserName = currentUser.UserName;
 
             putaway.IsPickerPlaced = true;
-            putaway.OverrideReason = excluded is null ? "Location set by picker" : $"Set aside as {excluded} by picker";
+            putaway.OverrideReason = storageRuleOverride is not null && excluded is null
+                ? $"Storage rule overridden: {Truncate(request.OverrideReason!.Trim(), 220)}" // the column holds 250 characters
+                : excluded is null ? "Location set by picker" : $"Set aside as {excluded} by picker";
             if (newPosition!.Id != putaway.PalletPositionId)
             {
                 putaway.PalletPositionId = newPosition.Id;
@@ -484,6 +497,8 @@ public sealed class PickerPlaceInwardPutawayHandler(
         line.RequestedQuantityBoxes -= originalQuantity;
         line.AllocatedQuantityBoxes -= quantity;
     }
+
+    private static string Truncate(string text, int max) => text.Length <= max ? text : text[..max];
 
     /// <summary>A warning when the chosen location already holds confirmed stock or is reserved by another GRN. Warning only.</summary>
     private async Task<string?> BuildWarningAsync(

@@ -62,6 +62,7 @@ public class AppDbContext(
     public DbSet<ZoneType> ZoneTypes => Set<ZoneType>();
     public DbSet<LocationType> LocationTypes => Set<LocationType>();
     public DbSet<StoragePalletSize> StoragePalletSizes => Set<StoragePalletSize>();
+    public DbSet<FloorLayoutBlock> FloorLayoutBlocks => Set<FloorLayoutBlock>();
     public DbSet<Season> Seasons => Set<Season>();
 
     public DbSet<Rack> Racks => Set<Rack>();

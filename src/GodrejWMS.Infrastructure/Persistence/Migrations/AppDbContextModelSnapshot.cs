@@ -948,6 +948,61 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                     b.ToTable("DesignTypes", (string)null);
                 });
 
+            modelBuilder.Entity("GodrejWMS.Domain.Entities.FloorLayoutBlock", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Cells")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("varchar(450)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<int?>("MapOrder")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MapRow")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RowSpan")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("varchar(450)");
+
+                    b.Property<int>("WarehouseId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WarehouseId", "MapRow", "MapOrder");
+
+                    b.ToTable("FloorLayoutBlocks", (string)null);
+                });
+
             modelBuilder.Entity("GodrejWMS.Domain.Entities.InventoryAdjustment", b =>
                 {
                     b.Property<int>("Id")
@@ -3606,6 +3661,17 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("CycleCountBatch");
+                });
+
+            modelBuilder.Entity("GodrejWMS.Domain.Entities.FloorLayoutBlock", b =>
+                {
+                    b.HasOne("GodrejWMS.Domain.Entities.Warehouse", "Warehouse")
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Warehouse");
                 });
 
             modelBuilder.Entity("GodrejWMS.Domain.Entities.InventoryAdjustment", b =>

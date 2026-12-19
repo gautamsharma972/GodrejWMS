@@ -29,6 +29,9 @@ public class LocationType : AuditableEntity
 
 public static class LocationTypeIds
 {
+    /// <summary>The most columns one rack segment may span. A floor area (one line per column) may be longer, e.g. a 52-line floor.</summary>
+    public static int MaxColumnsPerArea(int locationTypeId) => locationTypeId == Floor ? 100 : 50;
+
     public const int Rack = 1;
     public const int Pallet = 2;
     public const int Floor = 3;

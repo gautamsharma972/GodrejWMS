@@ -11,7 +11,8 @@ public sealed record PickerPlaceInwardPutawayRequest(
     string? MfgMonthText,
     int? NewPalletPositionId,
     string? ExcludedLocation,
-    bool AcknowledgeWarning = false);
+    bool AcknowledgeWarning = false,
+    string? OverrideReason = null);
 
 public sealed record RecordInwardVarianceRequest(
     Domain.Entities.InwardVarianceType Type, decimal QuantityBoxes, string Remarks,
@@ -78,7 +79,8 @@ public static class PickerPutawayEndpoints
                         request.MfgMonthText,
                         request.NewPalletPositionId,
                         request.ExcludedLocation,
-                        request.AcknowledgeWarning);
+                        request.AcknowledgeWarning,
+                        request.OverrideReason);
                     return Results.Ok(await mediator.Send(command, cancellationToken));
                 }))
             .RequireAuthorization("Permission:" + PermissionKeys.Inward.AssignPkm + "|" + PermissionKeys.Inward.Confirm)

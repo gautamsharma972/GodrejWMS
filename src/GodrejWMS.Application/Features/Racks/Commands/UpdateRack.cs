@@ -48,9 +48,9 @@ public sealed class UpdateRackValidator : AbstractValidator<UpdateRackCommand>
             .Must(x => x.ToColumn >= x.FromColumn)
             .WithName("ToColumn")
             .WithMessage("To Column must be greater than or equal to From Column.")
-            .Must(x => x.ToColumn - x.FromColumn + 1 <= 50)
+            .Must(x => x.ToColumn - x.FromColumn + 1 <= LocationTypeIds.MaxColumnsPerArea(x.LocationTypeId))
             .WithName("ToColumn")
-            .WithMessage("A rack segment can span at most 50 columns.");
+            .WithMessage(x => $"A {(x.LocationTypeId == LocationTypeIds.Floor ? "floor area" : "rack segment")} can span at most {LocationTypeIds.MaxColumnsPerArea(x.LocationTypeId)} columns.");
         RuleFor(x => x.Levels).InclusiveBetween(1, 20);
         RuleFor(x => x.ShelfLengthMm).GreaterThan(0);
         RuleFor(x => x.ShelfWidthMm).GreaterThan(0);

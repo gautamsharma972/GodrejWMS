@@ -1,0 +1,38 @@
+@using GodrejWMS.Application.Features.Racks.Queries
+
+@* The floor drawn north to south, like the warehouse's floor sketch: floor areas (one cell per location, one strip per area) and
+   non-storage blocks (gangways, free pallet area, cage and export area, office) on one grid. The page supplies the cells of each
+   floor area, so the Floor Map and the Warehouse Heatmap share one layout and colour their cells differently. *@
+<div class="floor-plan" style="@($"--fp-cols:{Plan.TotalCells};")">
+    @foreach (var item in Plan.Items.Where(i => i.Row >= RowFrom && i.Row <= RowTo))
+    {
+        var column = item.Cells == 0 ? $"{item.StartColumn} / -1" : $"{item.StartColumn} / span {item.Cells}";
+        var style = $"grid-row:{item.Row - RowFrom + 1} / span {item.RowSpan};grid-column:{column};";
+        if (item.IsArea)
+        {
+            <div class="fp-item fp-area" style="@style">
+                <span class="fp-label">@item.Label</span>
+                <div class="fp-cells" style="@($"grid-template-columns:repeat({item.Columns},var(--fp-cell));")">
+                    @AreaCells(item)
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="fp-item fp-block fp-@item.Kind.ToLowerInvariant() @(item.Cells == 0 ? "fp-wide" : "fp-narrow") @(item.StartColumn > 1 ? "fp-after" : null)" style="@style" title="@item.Label (no stock is kept here)">
+                @if (!string.IsNullOrEmpty(item.Label)) { <span class="fp-block-label">@item.Label</span> }
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public FloorPlanDto Plan { get; set; } = null!;
+
+    /// <summary>First and last plan row to draw. The Heatmap draws the plan in two parts so the racks sit between them.</summary>
+    [Parameter] public int RowFrom { get; set; } = 1;
+    [Parameter] public int RowTo { get; set; } = int.MaxValue;
+
+    /// <summary>Draws the cells of one floor area: one element per column from <c>FirstColumn</c> for <c>Columns</c> columns.</summary>
+    [Parameter, EditorRequired] public RenderFragment<FloorPlanItemDto> AreaCells { get; set; } = null!;
+}

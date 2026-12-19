@@ -41,6 +41,7 @@ public interface IApplicationDbContext : IAsyncDisposable
     DbSet<ZoneType> ZoneTypes { get; }
     DbSet<LocationType> LocationTypes { get; }
     DbSet<StoragePalletSize> StoragePalletSizes { get; }
+    DbSet<FloorLayoutBlock> FloorLayoutBlocks { get; }
     DbSet<Season> Seasons { get; }
 
     DbSet<Rack> Racks { get; }

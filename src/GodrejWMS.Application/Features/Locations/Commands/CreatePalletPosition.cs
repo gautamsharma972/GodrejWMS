@@ -124,10 +124,11 @@ public sealed class CreatePalletPositionHandler(
 
         var widened = NewLocationRules.Widen(rack, request.Column, request.Level);
         var span = rack.Columns;
-        if (span > 50 || rack.Levels > 20)
+        var maxSpan = LocationTypeIds.MaxColumnsPerArea(request.LocationTypeId ?? preview.LocationTypeId);
+        if (span > maxSpan || rack.Levels > 20)
         {
             throw new InvalidOperationException(
-                $"Adding column {request.Column} / level {request.Level} would make {rack.Code} span {span} columns and {rack.Levels} levels; the limit is 50 columns and 20 levels. Create a new rack or floor area instead.");
+                $"Adding column {request.Column} / level {request.Level} would make {rack.Code} span {span} columns and {rack.Levels} levels; the limit is {maxSpan} columns and 20 levels. Create a new rack or floor area instead.");
         }
 
         var reactivated = preview.Status == NewLocationStatus.ExistsInactive;

@@ -10,8 +10,8 @@
     <div class="page-header">
         <div>
             <div class="eyebrow">Floor Map</div>
-            <h1>Floor locations by zone</h1>
-            <p class="page-kicker">Each tile is one floor location; each small box is one pallet, coloured by material. Pallets are counted per material at its floor pallet size, the same way put-away counts them.</p>
+            <h1>@(ShowPlan ? "Floor plan" : "Floor locations by zone")</h1>
+            <p class="page-kicker">The floor drawn north to south as it is laid out in the building: one square per floor location, with gangways, the free pallet area and the cage and export area as blocks that hold no stock. Switch to Tiles to see each pallet coloured by material. Pallets are counted per material at its floor pallet size, the same way put-away counts them.</p>
         </div>
         <div class="d-flex gap-2 align-items-center">
             <WarehouseSelect WarehouseId="_warehouseId" WarehouseIdChanged="OnWarehouseChangedAsync" RememberLastSelection="true" />
@@ -65,6 +65,13 @@
                                 <option value="@zone.ZoneTypeId">@zone.Name</option>
                             }
                         </select>
+                        @if (_plan is { HasPlan: true })
+                        {
+                            <div class="btn-group" role="group" aria-label="Floor map view">
+                                <button type="button" class="btn btn-sm @(_planView ? "btn-primary" : "btn-outline-secondary")" @onclick="() => _planView = true">Floor plan</button>
+                                <button type="button" class="btn btn-sm @(_planView ? "btn-outline-secondary" : "btn-primary")" @onclick="() => _planView = false">Tiles by zone</button>
+                            </div>
+                        }
                         <label class="rack-heatmap-toggle">
                             <input type="checkbox" @bind="_heatmapMode" />
                             <span class="rack-toggle-track" aria-hidden="true"><span></span></span>
@@ -74,7 +81,13 @@
                     </div>
                 </div>
 
-                @foreach (var zone in _layout.Zones.Where(z => _zoneFilter == 0 || z.ZoneTypeId == _zoneFilter))
+                @if (ShowPlan)
+                {
+                    <div class="floor-map-plan floor-plan-scroll">
+                        <FloorPlan Plan="_plan!" AreaCells="PlanCells" />
+                    </div>
+                }
+                @foreach (var zone in _layout.Zones.Where(z => !ShowPlan && (_zoneFilter == 0 || z.ZoneTypeId == _zoneFilter)))
                 {
                     var shown = zone.Locations.Where(Matches).ToList();
                     if (shown.Count == 0) continue;
@@ -122,6 +135,12 @@
                 }
 
                 <div class="legend-row">
+                    @if (ShowPlan)
+                    {
+                        <span><span class="legend-swatch fp-block-swatch gang"></span> Gangway</span>
+                        <span><span class="legend-swatch fp-block-swatch free"></span> Free pallet area</span>
+                        <span><span class="legend-swatch fp-block-swatch cage"></span> Cage &amp; export</span>
+                    }
                     <span><span class="legend-swatch cell-empty"></span> Empty</span>
                     <span><span class="legend-swatch cell-partial"></span> Part used</span>
                     <span><span class="legend-swatch cell-full"></span> Full</span>
@@ -225,6 +244,8 @@
 
     private int? _warehouseId;
     private FloorLayoutDto? _layout;
+    private FloorPlanDto? _plan;
+    private bool _planView = true;
     private FloorLocationDto? _selected;
     private string? _error;
     private string _search = string.Empty;
@@ -232,6 +253,9 @@
     private int _areaFilter;
     private int _zoneFilter;
     private bool _heatmapMode;
+    private ILookup<int, FloorLocationDto> _byArea = Enumerable.Empty<FloorLocationDto>().ToLookup(l => 0);
+
+    private bool ShowPlan => _planView && _plan is { HasPlan: true };
 
     protected override async Task OnInitializedAsync()
     {
@@ -253,6 +277,8 @@
         try
         {
             _layout = await Mediator.Send(new GetFloorLayoutQuery(warehouseId.Value));
+            _plan = await Mediator.Send(new GetFloorPlanQuery(warehouseId.Value));
+            _byArea = _layout.Zones.SelectMany(z => z.Locations).ToLookup(l => l.RackId);
             if (_areaFilter != 0 && _layout.Areas.All(a => a.RackId != _areaFilter)) _areaFilter = 0;
         }
         catch (Exception ex)
@@ -282,6 +308,28 @@
             || (loc.FlatLabel?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
             || loc.Items.Any(i => i.MaterialNumber.ToString().Contains(term) || i.MaterialDescription.Contains(term, StringComparison.OrdinalIgnoreCase));
     }
+
+    /// <summary>The cells of one floor area on the floor plan: one square per location, coloured by fill like the tiles.</summary>
+    private RenderFragment PlanCells(FloorPlanItemDto item) => __builder =>
+    {
+        var byColumn = _byArea[item.RackId ?? 0].GroupBy(l => l.Column).ToDictionary(g => g.Key, g => g.First());
+        var filtering = _areaFilter != 0 || _stateFilter.Length > 0 || _zoneFilter != 0 || _search.Length > 0;
+        for (var column = item.FirstColumn; column < item.FirstColumn + item.Columns; column++)
+        {
+            if (!byColumn.TryGetValue(column, out var loc))
+            {
+                <span class="fp-gap"></span>
+                continue;
+            }
+
+            var current = loc;
+            var show = (_zoneFilter == 0 || loc.ZoneTypeId == _zoneFilter) && Matches(loc);
+            <button type="button"
+                    class="fp-cell fp-@loc.State @(_heatmapMode ? HeatClass(loc) : null) @(_selected?.Id == loc.Id ? "selected" : null) @(filtering ? (show ? (_search.Length > 0 ? "search-hit" : null) : "dim") : null)"
+                    title="@($"{loc.LocationCode}: {loc.PalletsUsed}/{loc.MaxPallets} pallets, {loc.Boxes:0.###} boxes")"
+                    @onclick="() => _selected = current"></button>
+        }
+    };
 
     private static string HeatClass(FloorLocationDto loc) => !loc.IsActive ? "heat-off" : loc.FillPercent switch
     {

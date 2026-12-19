@@ -26,6 +26,27 @@ public class VirtualLocationAndPostingTests
     }
 
     [Fact]
+    public async Task Acquire_WhenTheWarehouseAlsoHasTheGitSystemRack_UsesItsOwnOverflowRack()
+    {
+        var (db, _, _) = await SeedAsync();
+        using var _ = db;
+        // The picker set-aside rack is a system rack too, with its location at column 1 / level 1. The overflow locations used to be
+        // numbered from column 1 of "the first system rack", which was this one - a duplicate-key failure on the first overflow pallet.
+        var git = new Rack { WarehouseId = 1, Code = "GIT1", Columns = 0, Levels = 1, IsSystem = true, ShelfLengthMm = 1, ShelfWidthMm = 1, ShelfHeightMm = 1 };
+        git.PalletPositions.Add(new PalletPosition { Column = 1, Level = 1, LocationCode = "GIT-GDR1", ZoneTypeId = ZoneTypeIds.Git, MaxPallets = 1, IsVirtual = true, VirtualStatus = VirtualLocationStatus.InUse });
+        db.Racks.Add(git);
+        await db.SaveChangesAsync();
+
+        var first = await TestServices.Virtuals(db).AcquireAsync(1, 7);
+        await db.SaveChangesAsync();
+
+        var overflowRack = await db.Racks.SingleAsync(r => r.Code == "OV1");
+        Assert.Equal(overflowRack.Id, first.RackId);
+        Assert.NotEqual(git.Id, first.RackId);
+        Assert.Equal("VL-GDR1-000001", first.LocationCode);
+    }
+
+    [Fact]
     public async Task Acquire_CreatesCodedVirtualLocationsInTheSystemRack_AndMarksThemInUse()
     {
         var (db, _, _) = await SeedAsync();

@@ -546,7 +546,7 @@
         if (_form.FromColumn < 1) AddFieldError(nameof(RackFormModel.FromColumn), "From Column must be 1 or greater.");
         if (_form.ToColumn < 1) AddFieldError(nameof(RackFormModel.ToColumn), "To Column must be 1 or greater.");
         else if (_form.ToColumn < _form.FromColumn) AddFieldError(nameof(RackFormModel.ToColumn), "To Column must be greater than or equal to From Column.");
-        else if (_form.ToColumn - _form.FromColumn + 1 > 50) AddFieldError(nameof(RackFormModel.ToColumn), "A rack segment can span at most 50 columns.");
+        else if (_form.ToColumn - _form.FromColumn + 1 > LocationTypeIds.MaxColumnsPerArea(_form.LocationTypeId)) AddFieldError(nameof(RackFormModel.ToColumn), $"A {(_form.LocationTypeId == LocationTypeIds.Floor ? "floor area" : "rack segment")} can span at most {LocationTypeIds.MaxColumnsPerArea(_form.LocationTypeId)} columns.");
         if (_form.Levels is < 1 or > 20) AddFieldError(nameof(RackFormModel.Levels), "Levels must be between 1 and 20.");
         if (_form.MaxPallets is < 1 or > 10) AddFieldError(nameof(RackFormModel.MaxPallets), "Max pallets must be between 1 and 10.");
         if (!_locationTypes.Any(x => x.Id == _form.LocationTypeId)) AddFieldError(nameof(RackFormModel.LocationTypeId), "Select a location type.");

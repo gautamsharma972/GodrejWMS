@@ -8689,6 +8689,11 @@ button.cpl-card:hover, .cpl-card.cpl-clickable:hover { border-color: #2563eb; }
 .heatmap-canvas { border: 1px solid var(--wms-border); border-radius: 12px; padding: 0.75rem; background: #fff; overflow-x: auto; }
 .heatmap-row { display: flex; gap: 1rem; margin-bottom: 0.45rem; align-items: flex-start; }
 .heatmap-strip { display: flex; flex-direction: column; gap: 2px; }
+/* Rack rows stretch edge to edge (same span as F-03 to F-02); each rack's share is its column count. */
+.heatmap-row.rack-fit { flex-wrap: nowrap; }
+.heatmap-row.rack-fit .heatmap-strip { min-width: 0; }
+.heatmap-row.rack-fit .heatmap-cells { width: 100%; }
+.heatmap-row.rack-fit .heat-cell { flex: 1 1 0; width: auto; min-width: 4px; }
 .heatmap-strip-label { font-size: 0.68rem; font-weight: 800; color: #475569; white-space: nowrap; }
 .heatmap-cells { display: flex; gap: 2px; flex-wrap: nowrap; }
 .heatmap-block { display: flex; flex-direction: column; gap: 2px; margin-right: 0.75rem; }
@@ -8709,3 +8714,74 @@ button.cpl-card:hover, .cpl-card.cpl-clickable:hover { border-color: #2563eb; }
 
 .heat-legend { display: flex; flex-wrap: wrap; gap: 0.8rem; font-size: 0.78rem; font-weight: 700; color: var(--wms-muted); margin-top: 0.6rem; }
 .heat-legend .heat-cell { display: inline-block; vertical-align: middle; margin-right: 4px; cursor: default; }
+
+/* ---------- Floor plan (Floor Map and Warehouse Heatmap): the floor drawn north to south ---------- */
+.floor-plan {
+    /* exactly as wide as the holder allows: tracks + 2px gaps fill 100% of the holder (cqw = the holder's width) */
+    --fp-cell: clamp(6px, calc((100cqw - 2px * (var(--fp-cols, 67) - 1)) / var(--fp-cols, 67)), 18px);
+    display: grid;
+    grid-template-columns: repeat(var(--fp-cols), var(--fp-cell));
+    column-gap: 2px;
+    row-gap: 3px;
+    align-items: start;
+    justify-content: start;
+    padding: 0.25rem 0;
+}
+.rack-map-toolbar .rack-map-actions { flex-wrap: wrap; }
+.fp-item { min-width: 0; }
+.fp-area { display: flex; flex-direction: column; gap: 1px; }
+.fp-label { font-size: 0.62rem; font-weight: 800; color: #475569; line-height: 1.1; white-space: nowrap; padding-top: 7px; }
+.fp-cells { display: grid; gap: 2px; }
+.fp-cell, .fp-gap { width: var(--fp-cell); height: var(--fp-cell); border-radius: 2px; padding: 0; box-sizing: border-box; }
+.fp-cell { border: 1px solid rgba(15, 23, 42, 0.16); background: #fff; cursor: pointer; }
+.fp-cell.fp-empty { background: #fff; border-color: #94a3b8; }
+.fp-cell.fp-partial { background: #fdba74; border-color: #f59e0b; }
+.fp-cell.fp-full { background: #f87171; border-color: #dc2626; }
+.fp-cell.fp-inactive { background: #cbd5e1; border-color: #94a3b8; }
+/* Highlights stay inside the tile (no outline), so they never spill onto the neighbouring tiles or blocks */
+.fp-cell.selected, .fp-cell.search-hit { background: var(--wms-primary); border-color: #1e3a8a; box-shadow: inset 0 0 0 1px #fff; position: relative; z-index: 1; }
+.fp-cell.dim { opacity: 0.18; }
+.fp-cell.heat-0 { background: #fff; border-color: #94a3b8; }
+.fp-cell.heat-2 { background: #bbf7d0; }
+.fp-cell.heat-3 { background: #fde68a; }
+.fp-cell.heat-4 { background: #fdba74; }
+.fp-cell.heat-5 { background: #f87171; }
+.fp-cell.heat-off { background: #cbd5e1; border-color: #94a3b8; }
+.fp-cell.heat-cell { width: var(--fp-cell); height: var(--fp-cell); }
+.fp-pallets { display: flex; flex-direction: column; overflow: hidden; }
+.fp-pallets > span { flex: 1; }
+.fp-pallets > span.used { background: #f97316; }
+.fp-pallets > span.free { background: #fff; }
+
+/* Non-storage blocks: they hold no stock, so they never look like a location */
+.fp-block {
+    display: flex; align-items: center; justify-content: center; text-align: center; box-sizing: border-box;
+    border: 1px dashed #94a3b8; border-radius: 4px; color: #475569; font-size: 0.68rem; font-weight: 700; min-height: 16px; align-self: stretch;
+    background: repeating-linear-gradient(135deg, #f1f5f9 0 6px, #e8eef5 6px 12px);
+}
+.fp-block.fp-gangway { background: repeating-linear-gradient(135deg, #f8fafc 0 5px, #eef2f7 5px 10px); border-color: #cbd5e1; color: #94a3b8; min-height: 14px; }
+.fp-block.fp-gangway.fp-narrow { writing-mode: vertical-rl; }
+.fp-block.fp-freearea { background: #ecfdf5; border-color: #6ee7b7; color: #047857; min-height: 52px; }
+.fp-block.fp-cage { background: #eff6ff; border-color: #93c5fd; color: #1d4ed8; min-height: 46px; }
+.fp-block.fp-office { background: #faf5ff; border-color: #d8b4fe; color: #7e22ce; min-height: 36px; }
+.fp-block.fp-other { min-height: 30px; }
+.floor-plan-scroll { overflow-x: auto; container-type: inline-size; }
+.fp-cell.band-0 { background: #fff; border-color: #94a3b8; }
+.fp-cell.band-1 { background: #16a34a; }
+.fp-cell.band-2 { background: #84cc16; }
+.fp-cell.band-3 { background: #facc15; }
+.fp-cell.band-4 { background: #f97316; }
+.fp-cell.band-5 { background: #dc2626; }
+.fp-cell.band-off { background: #cbd5e1; border-color: #94a3b8; }
+.fp-cell.hit { background: #1d4ed8; border-color: #1e3a8a; box-shadow: inset 0 0 0 1px #fff; }
+.fp-cell:has(.fp-pallets) { overflow: hidden; }
+.legend-swatch.fp-block-swatch { border: 1px dashed #94a3b8; }
+.legend-swatch.fp-block-swatch.gang { background: repeating-linear-gradient(135deg, #f8fafc 0 3px, #e2e8f0 3px 6px); }
+.legend-swatch.fp-block-swatch.free { background: #ecfdf5; border-color: #6ee7b7; }
+.legend-swatch.fp-block-swatch.cage { background: #eff6ff; border-color: #93c5fd; }
+
+/* Space between a floor area and the block beside it (free pallet area, office, side gangway) so nothing touches */
+.fp-block.fp-after { margin-left: 8px; }
+.fp-block.fp-gangway.fp-narrow.fp-after { margin-left: 4px; margin-right: 4px; }
+.fp-block.fp-gangway.fp-wide { margin-top: 2px; margin-bottom: 2px; }
+.fp-area { overflow: hidden; }

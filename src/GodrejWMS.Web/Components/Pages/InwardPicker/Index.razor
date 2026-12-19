@@ -351,9 +351,17 @@
                                         <div class="alert alert-warning" role="alert"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> @_warning</div>
                                     }
 
+                                    @if (_needsReason)
+                                    {
+                                        <div class="mb-3">
+                                            <label class="form-label" for="override-reason">Reason for overriding the storage rule <span class="text-danger">*</span></label>
+                                            <input id="override-reason" class="form-control form-control-lg" maxlength="200" placeholder="Why does this stock go here?" @bind="_overrideReason" @bind:event="oninput" />
+                                        </div>
+                                    }
+
                                     <div class="picker-form-actions">
                                         <button type="button" class="btn btn-outline-secondary btn-lg" @onclick="BackToList">Cancel</button>
-                                        <button type="button" class="btn btn-primary btn-lg picker-submit-button" disabled="@(_submitting || !CanSubmit)" @onclick="SubmitAsync">
+                                        <button type="button" class="btn btn-primary btn-lg picker-submit-button" disabled="@(_submitting || !CanSubmit || (_needsReason && string.IsNullOrWhiteSpace(_overrideReason)))" @onclick="SubmitAsync">
                                             <i class="bi bi-check2-circle" aria-hidden="true"></i>
                                             @(_submitting ? "Submitting..." : _warning is null ? "Submit location" : "Submit anyway")
                                         </button>
@@ -710,6 +718,8 @@
     private int _pkmMonth;
     private int _newLocationId;
     private string? _warning;
+    private bool _needsReason;
+    private string? _overrideReason;
     private bool _submitting;
 
     /// <param name="Posted">The GRN was posted to inventory on upload: stock is already at the suggested location and
@@ -854,6 +864,8 @@
         _selectedPutawayId = row.Putaway.Id;
         _qty = row.Putaway.QuantityBoxes;
         _warning = null;
+        _needsReason = false;
+        _overrideReason = null;
         _submitError = null;
         _newLocationId = row.Putaway.ExcludedLocation switch { "GIT" => GitOptionId, "NO RACK" => NoRackOptionId, _ => row.Putaway.PalletPositionId };
         if (MfgMonthParser.TryParse(row.Line.MfgMonthLabel, out var pkm))
@@ -872,11 +884,13 @@
     {
         _selectedPutawayId = null;
         _warning = null;
+        _needsReason = false;
+        _overrideReason = null;
         _submitError = null;
     }
 
     // Picking another location invalidates a warning that was raised for the previous one.
-    private void OnLocationChanged() => _warning = null;
+    private void OnLocationChanged() { _warning = null; _needsReason = false; _overrideReason = null; }
 
     private async Task ConfirmGrnAsync()
     {
@@ -913,14 +927,17 @@
         try
         {
             var result = await SendAsync(new PickerPlaceInwardPutawayCommand(
-                id, _qty, pkmText, excluded is null ? _newLocationId : null, excluded, AcknowledgeWarning: _warning is not null));
+                id, _qty, pkmText, excluded is null ? _newLocationId : null, excluded, AcknowledgeWarning: _warning is not null && !_needsReason, OverrideReason: string.IsNullOrWhiteSpace(_overrideReason) ? null : _overrideReason));
             if (!result.Saved)
             {
                 _warning = result.Warning;
+                _needsReason = result.NeedsReason;
                 return;
             }
 
             _warning = null;
+            _needsReason = false;
+            _overrideReason = null;
             _selectedPutawayId = null;
             await JsRuntime.InvokeVoidAsync("godrejWms.showToast", excluded is null ? "Put-away location saved." : $"Set aside as {excluded}.", "success");
             _detail = await SendAsync(new GetInwardDetailQuery(_detail.Id));

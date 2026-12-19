@@ -219,6 +219,11 @@ public class FloorStockScreensTests
         Assert.Null(supervisor);
     }
 
+    private static Task<PickerPlaceInwardPutawayResult> PickerPlaceWithReason(World w, string code, decimal boxes, string reason, params string[] permissions) =>
+        new PickerPlaceInwardPutawayHandler(w.Db, TestServices.Posting(w.Db), TestServices.Git(w.Db), TestServices.Uow(w.Db),
+                new Perms([PermissionKeys.Inward.AssignPkm, .. permissions]), new SvcUser(), new SvcClock())
+            .Handle(new PickerPlaceInwardPutawayCommand(w.Putaway.Id, boxes, null, w.At(code).Id, null, OverrideReason: reason), CancellationToken.None);
+
     private static Task<PickerPlaceInwardPutawayResult> PickerPlace(World w, string code, decimal boxes, params string[] permissions) =>
         new PickerPlaceInwardPutawayHandler(w.Db, TestServices.Posting(w.Db), TestServices.Git(w.Db), TestServices.Uow(w.Db),
                 new Perms([PermissionKeys.Inward.AssignPkm, .. permissions]), new SvcUser(), new SvcClock())
@@ -257,9 +262,21 @@ public class FloorStockScreensTests
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => PickerPlace(w, "A-01-03", 20));
         Assert.Contains("A supervisor can override this.", error.Message);
 
-        var result = await PickerPlace(w, "A-01-03", 20, PermissionKeys.Inward.OverrideGroundFloor);
+        // The supervisor is asked for a reason first; nothing is saved without one.
+        var asked = await PickerPlace(w, "A-01-03", 20, PermissionKeys.Inward.OverrideGroundFloor);
+        Assert.False(asked.Saved);
+        Assert.True(asked.NeedsReason);
+        Assert.Contains("Enter a reason", asked.Warning);
+        Assert.NotEqual(w.At("A-01-03").Id, w.Db.InwardPutaways.Single().PalletPositionId);
+
+        var blank = await PickerPlaceWithReason(w, "A-01-03", 20, "   ", PermissionKeys.Inward.OverrideGroundFloor);
+        Assert.True(blank.NeedsReason);
+
+        var result = await PickerPlaceWithReason(w, "A-01-03", 20, "Only free spot near the dock", PermissionKeys.Inward.OverrideGroundFloor);
         Assert.True(result.Saved, result.Warning);
-        Assert.Equal(w.At("A-01-03").Id, w.Db.InwardPutaways.Single().PalletPositionId);
+        var putaway = w.Db.InwardPutaways.Single();
+        Assert.Equal(w.At("A-01-03").Id, putaway.PalletPositionId);
+        Assert.Equal("Storage rule overridden: Only free spot near the dock", putaway.OverrideReason);
     }
 
     private static PulloutPick AddOpenPick(World w, Material material, string code, decimal boxes)

@@ -15,7 +15,7 @@
         <div>
             <div class="eyebrow">Warehouse Heatmap</div>
             <h1>Every rack and floor location</h1>
-            <p class="page-kicker">One square per location, seen from above. Racks are strips (one square per column), one row per rack name; floor areas are blocks grouped by zone. Hover a square for details; click it to open its map.</p>
+            <p class="page-kicker">One square per location, seen from above. Racks are strips (one square per column), one row per rack name. The floor is drawn north to south as laid out in the building, with gangways, the free pallet area and the cage and export area as blocks that hold no stock. Hover a square for details; click it to open its map.</p>
         </div>
         <div class="d-flex gap-2 align-items-center">
             <WarehouseSelect WarehouseId="_warehouseId" WarehouseIdChanged="OnWarehouseChangedAsync" RememberLastSelection="true" />
@@ -116,33 +116,35 @@
             </div>
 
             <div class="heatmap-canvas">
-                @{
-                    var rackStrips = _data.Racks.Where(r => !r.IsFloor).ToList();
-                    var placed = rackStrips.Where(r => r.MapRow is not null).GroupBy(r => r.MapRow!.Value).OrderBy(g => g.Key).ToList();
-                    // Racks without a Map row: one row per rack name (rack name A = codes A, A1; B = B, B1, B2 ...), in name order.
-                    var unplaced = rackStrips.Where(r => r.MapRow is null)
-                        .GroupBy(r => r.Name.Trim(), StringComparer.OrdinalIgnoreCase)
-                        .OrderBy(g => g.Key, NaturalOrder.Instance)
-                        .Select(g => g.OrderBy(r => r.MapOrder ?? int.MaxValue).ThenBy(r => r.Code, NaturalOrder.Instance).ToList())
-                        .ToList();
-                }
-                @foreach (var row in placed)
+                @if (_plan is { HasPlan: true } && OfficeRow is { } officeRow)
                 {
-                    <div class="heatmap-row">
-                        @foreach (var rack in row) { @RackStrip(rack) }
+                    @* The building, north to south: cage and export area, the floor bands down to F-03 / F-02, then racks A to Q2,
+                       then F-01 beside the office. *@
+                    <div class="heatmap-zone-title">Floor plan · north to south</div>
+                    <div class="floor-plan-scroll">
+                        <FloorPlan Plan="_plan" RowTo="@(officeRow - 1)" AreaCells="PlanCells" />
+                    </div>
+                    @RackRows()
+                    <div class="floor-plan-scroll">
+                        <FloorPlan Plan="_plan" RowFrom="@officeRow" AreaCells="PlanCells" />
                     </div>
                 }
-                @foreach (var row in unplaced)
+                else
                 {
-                    <div class="heatmap-row flex-wrap">
-                        @foreach (var rack in row) { @RackStrip(rack) }
-                    </div>
+                    @RackRows()
+                    @if (_plan is { HasPlan: true })
+                    {
+                        <div class="heatmap-zone-title">Floor plan · north to south</div>
+                        <div class="floor-plan-scroll">
+                            <FloorPlan Plan="_plan" AreaCells="PlanCells" />
+                        </div>
+                    }
                 }
 
-                @foreach (var zone in FloorCells().GroupBy(c => c.ZoneName).OrderBy(g => g.Key))
+                @foreach (var zone in FloorCells().Where(c => _plan is null || !_plan.PlacedRackIds.Contains(c.RackId)).GroupBy(c => c.ZoneName).OrderBy(g => g.Key))
                 {
                     <div class="heatmap-zone-title">Floor · @zone.Key</div>
-                    <div class="heatmap-row flex-wrap">
+                    <div class="heatmap-row rack-fit">
                         @foreach (var area in zone.GroupBy(c => c.RackId))
                         {
                             var rack = _data.Racks.First(r => r.RackId == area.Key);
@@ -187,6 +189,7 @@
 @code {
     private int? _warehouseId;
     private WarehouseHeatmapDto? _data;
+    private FloorPlanDto? _plan;
     private string? _error;
     private HeatmapBasis _basis = HeatmapBasis.Fill;
     private int? _level;
@@ -217,6 +220,7 @@
         try
         {
             _data = await Mediator.Send(new GetWarehouseHeatmapQuery(_warehouseId.Value, _basis, _level, _days));
+            _plan = await Mediator.Send(new GetFloorPlanQuery(_warehouseId.Value));
         }
         catch (Exception ex)
         {
@@ -233,7 +237,9 @@
     {
         var cells = _data!.Cells.Where(c => c.RackId == rack.RackId && Passes(c)).ToList();
         if (cells.Count == 0) return;
-        <div class="heatmap-strip">
+        // A rack's share of the row is its number of drawn columns (rack.Columns is the highest column number, which can start above 1).
+        var drawnColumns = cells.Select(c => c.Column).Distinct().Count();
+        <div class="heatmap-strip" style="flex: @drawnColumns 1 calc(@(drawnColumns * 2)px - 2px); min-width: @(drawnColumns * 4)px">
             <span class="heatmap-strip-label">@rack.Code</span>
             <div class="heatmap-cells">
                 @if (_data.Level is null)
@@ -255,6 +261,67 @@
                 }
             </div>
         </div>
+    };
+
+    /// <summary>The cells of one floor area on the floor plan: one per column, coloured like the rest of the heatmap.</summary>
+    /// <summary>The first plan row that holds the office block; the plan rows from there down (F-01 beside the office) are drawn below the racks.</summary>
+    private int? OfficeRow => _plan is null ? null : _plan.Items.Where(i => i.Kind == "Office").Select(i => (int?)i.Row).Min();
+
+    private int DrawnColumns(HeatmapRackDto rack) =>
+        _data!.Cells.Where(c => c.RackId == rack.RackId && Passes(c)).Select(c => c.Column).Distinct().Count();
+
+    private RenderFragment RackRows() => __builder =>
+    {
+        var rackStrips = _data!.Racks.Where(r => !r.IsFloor).ToList();
+        // Drawn from the south: rack A sits right after F-01 at the bottom and the last rack (Q) ends up directly below F-03 / F-02.
+        var placed = rackStrips.Where(r => r.MapRow is not null).GroupBy(r => r.MapRow!.Value).OrderByDescending(g => g.Key).ToList();
+        // Racks without a Map row: one row per rack name (rack name A = codes A, A1; B = B, B1, B2 ...), in name order.
+        var unplaced = rackStrips.Where(r => r.MapRow is null)
+            .GroupBy(r => r.Name.Trim(), StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Key, NaturalOrder.Instance)
+            .Select(g => g.OrderBy(r => r.MapOrder ?? int.MaxValue).ThenBy(r => r.Code, NaturalOrder.Instance).ToList())
+            .ToList();
+        // Every square is the size it has in the fullest row (D to Q: three racks across the whole width); shorter rows (A to C) keep that
+        // square size and so come out shorter instead of being stretched.
+        var allRows = placed.Select(g => g.ToList()).Concat(unplaced).ToList();
+        var widest = allRows.OrderByDescending(r => r.Sum(DrawnColumns)).FirstOrDefault() ?? new List<HeatmapRackDto>();
+        var widestCols = Math.Max(1, widest.Sum(DrawnColumns));
+        var widestStrips = Math.Max(1, widest.Count(r => DrawnColumns(r) > 0));
+        foreach (var row in allRows)
+        {
+            var cols = row.Sum(DrawnColumns);
+            var strips = Math.Max(1, row.Count(r => DrawnColumns(r) > 0));
+            var width = FormattableString.Invariant($"calc((100% - 1rem * {widestStrips - 1} - 2px * {widestCols - widestStrips}) * {cols} / {widestCols} + 2px * {cols - strips} + 1rem * {strips - 1})");
+            <div class="heatmap-row rack-fit" style="width: @width; max-width: 100%">
+                @foreach (var rack in row) { @RackStrip(rack) }
+            </div>
+        }
+    };
+
+    private RenderFragment PlanCells(FloorPlanItemDto item) => __builder =>
+    {
+        var byColumn = _data!.Cells.Where(c => c.RackId == item.RackId).GroupBy(c => c.Column).ToDictionary(g => g.Key, g => g.First());
+        for (var column = item.FirstColumn; column < item.FirstColumn + item.Columns; column++)
+        {
+            if (!byColumn.TryGetValue(column, out var cell) || !Passes(cell))
+            {
+                <span class="fp-gap"></span>
+                continue;
+            }
+
+            var current = cell;
+            <button type="button" class="fp-cell @BandClass(cell.Band) @SearchClass(cell)" title="@CellTitle(cell)" @onclick="() => Open(current)">
+                @if (_palletView && cell.IsActive && cell.MaxPallets > 1)
+                {
+                    <span class="fp-pallets">
+                        @for (var i = cell.MaxPallets - 1; i >= 0; i--)
+                        {
+                            <span class="@(i < cell.PalletsUsed ? "used" : "free")"></span>
+                        }
+                    </span>
+                }
+            </button>
+        }
     };
 
     private static string BandClass(int band) => band < 0 ? "band-off" : $"band-{band}";

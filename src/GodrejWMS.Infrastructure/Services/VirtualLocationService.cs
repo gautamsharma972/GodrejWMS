@@ -145,13 +145,17 @@ public sealed class VirtualLocationService(AppDbContext db, IDateTimeProvider cl
             ?? throw new InvalidOperationException("The warehouse for this order no longer exists.");
         var codePart = warehouseCode.Length <= MaxCodeWarehouseLength ? warehouseCode : $"W{warehouseId}";
 
-        var rack = await db.Racks.FirstOrDefaultAsync(r => r.WarehouseId == warehouseId && r.IsSystem, cancellationToken);
+        // The warehouse's overflow rack. A warehouse can have other system racks (the picker set-aside rack GIT1), so find
+        // this one by its own code - taking "any system rack" put new virtual locations on GIT1, where column 1 / level 1 is
+        // already taken by the GIT location, and the first overflow pallet failed with a duplicate-key error.
+        var overflowRackCode = $"OV{warehouseId}";
+        var rack = await db.Racks.FirstOrDefaultAsync(r => r.WarehouseId == warehouseId && r.IsSystem && r.Code == overflowRackCode, cancellationToken);
         if (rack is null)
         {
             rack = new Rack
             {
                 WarehouseId = warehouseId,
-                Code = $"OV{warehouseId}",
+                Code = overflowRackCode,
                 Name = "Overflow (virtual locations)",
                 Columns = 0,
                 Levels = 1,
