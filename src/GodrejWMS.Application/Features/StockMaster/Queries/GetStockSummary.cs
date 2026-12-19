@@ -1,3 +1,4 @@
+using GodrejWMS.Application.Common;
 using GodrejWMS.Domain.Entities;
 using GodrejWMS.Application.Common.Interfaces;
 using GodrejWMS.Application.Features.Inward;
@@ -40,6 +41,7 @@ public sealed class GetStockSummaryHandler(IApplicationDbContext db, IOptions<St
             .Where(p => p.IsActive && !p.IsVirtual)
             .Select(p => new
             {
+                p.Id,
                 p.MaxPallets,
                 Occupied = p.StockBatches.Where(b => b.Material.IsActive).Sum(b => (decimal?)b.QuantityBoxes) ?? 0m,
                 Reserved = db.InwardPutaways.Where(r => !r.IsConfirmed && r.PalletPositionId == p.Id).Sum(r => (decimal?)r.QuantityBoxes) ?? 0m,
@@ -55,6 +57,18 @@ public sealed class GetStockSummaryHandler(IApplicationDbContext db, IOptions<St
         var totalCapacityBoxes = (int)positionCapacities.Sum(p => p.MaxPallets * (p.PalletCapacityBoxes ?? 0)) + emptyCapacityBoxes;
         var fullLocationCount = positionCapacities.Count(p =>
             p.PalletCapacityBoxes is { } cap && p.Occupied + p.Reserved >= p.MaxPallets * cap);
+
+        // Floor (mixed-material) locations count pallets per material, boxes waiting to be picked included (see LocationFill): their
+        // capacity and "full" come from that instead of Max Pallets x the smallest pallet size.
+        var floorFills = await LocationFill.FloorFillsAsync(db, null, cancellationToken);
+        foreach (var p in positionCapacities.Where(p => floorFills.ContainsKey(p.Id)))
+        {
+            var floor = floorFills[p.Id];
+            var rackCapacity = p.PalletCapacityBoxes is { } cap ? p.MaxPallets * cap : p.MaxPallets * defaultPalletCapacity;
+            totalCapacityBoxes += (int)(floor.CapacityBoxes ?? p.MaxPallets * defaultPalletCapacity) - rackCapacity;
+            var wasFull = p.PalletCapacityBoxes is { } c && p.Occupied + p.Reserved >= p.MaxPallets * c;
+            fullLocationCount += (floor.IsFull ? 1 : 0) - (wasFull ? 1 : 0);
+        }
 
         var occupiedPositions = await db.PalletPositions
             .Where(p => p.IsActive && !p.IsVirtual && p.StockBatches.Where(b => b.Material.IsActive).Sum(b => b.QuantityBoxes) > 0)

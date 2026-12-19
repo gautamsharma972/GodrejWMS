@@ -245,7 +245,10 @@ public sealed class CorrectCycleCountCardHandler(
         CycleCountRules.AddHistory(db, card.CycleCountBatch, wasCompleted ? CycleCountActions.Reopened : CycleCountActions.Corrected, user, now,
             previous, CycleCountCounting.Describe(card, numbers), rackCode: card.RackCode, cardId: card.Id);
         await db.SaveChangesAsync(cancellationToken);
-        return (await CycleCountCounting.MapAsync(db, [card], cancellationToken))[0];
+        var dto = (await CycleCountCounting.MapAsync(db, [card], cancellationToken))[0];
+        return materialId is { } found && found != card.SystemMaterialId
+            ? dto with { StorageWarning = await CycleCountStorage.WarningAsync(db, found, card.PalletPositionId, cancellationToken) }
+            : dto;
     }
 
     /// <summary>Two cards of one location may not claim the same material + PKM: the stock would be counted twice.</summary>
@@ -305,7 +308,8 @@ public sealed class AddCycleCountFoundStockHandler(
         CycleCountRules.AddHistory(db, batch, CycleCountActions.FoundStockAdded, user, now, null,
             $"{material.MaterialNumber} {MfgMonthParser.Format(pkm)} x {request.PhysicalQuantityBoxes:0.###}", rackCode: anchor.RackCode);
         await db.SaveChangesAsync(cancellationToken);
-        return (await CycleCountCounting.MapAsync(db, [card], cancellationToken))[0];
+        var dto = (await CycleCountCounting.MapAsync(db, [card], cancellationToken))[0];
+        return dto with { StorageWarning = await CycleCountStorage.WarningAsync(db, material.Id, request.PalletPositionId, cancellationToken) };
     }
 }
 
@@ -329,4 +333,23 @@ public sealed class EnableCycleCountDamageCountingHandler(
             await db.SaveChangesAsync(ct);
             return added;
         }, cancellationToken);
+}
+
+/// <summary>Counted stock is recorded where it physically is, whatever the rules say; a count that puts a material somewhere its storage
+/// rule forbids (floor only, rack only, highest rack level) only gets a warning, so the supervisor can move it later.</summary>
+internal static class CycleCountStorage
+{
+    public static async Task<string?> WarningAsync(IApplicationDbContext db, int materialId, int palletPositionId, CancellationToken cancellationToken)
+    {
+        var position = await db.PalletPositions.AsNoTracking().FirstOrDefaultAsync(p => p.Id == palletPositionId, cancellationToken);
+        if (position is null)
+        {
+            return null;
+        }
+
+        var rules = await StorageRules.LoadAsync(db, [materialId], cancellationToken);
+        return rules.Restriction(materialId, position) is { } restriction
+            ? $"{restriction} The count was recorded; move the stock later if needed."
+            : null;
+    }
 }

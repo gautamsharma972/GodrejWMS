@@ -8,6 +8,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GodrejWMS.Application.Features.Warehouses.Commands;
 
+/// <remarks><c>AllowPkmMixing</c> is deprecated and ignored: PKM mixing is set per location type on the Location Types screen.
+/// It is still accepted so existing callers keep working.</remarks>
 [RequiresPermission(PermissionKeys.Masters.Edit, PermissionKeys.Masters.Deactivate)]
 public sealed record UpdateWarehouseCommand(
     int Id, string Code, string Name, int WarehouseCategoryId, int CityId, string? Address,
@@ -46,26 +48,8 @@ public sealed class UpdateWarehouseHandler(IApplicationDbContext db)
         warehouse.WarehouseCategoryId = request.WarehouseCategoryId;
         warehouse.CityId = request.CityId;
         warehouse.Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim();
-        warehouse.AllowPkmMixing = request.AllowPkmMixing;
         warehouse.IsActive = request.IsActive;
 
-        await db.SaveChangesAsync(cancellationToken);
-    }
-}
-
-/// <summary>Updates only the inward PKM-mixing policy from Warehouse Master's quick switch.</summary>
-[RequiresPermission(PermissionKeys.Masters.Edit)]
-public sealed record UpdateWarehousePkmMixingCommand(int Id, bool AllowPkmMixing) : IRequest;
-
-public sealed class UpdateWarehousePkmMixingHandler(IApplicationDbContext db)
-    : IRequestHandler<UpdateWarehousePkmMixingCommand>
-{
-    public async Task Handle(UpdateWarehousePkmMixingCommand request, CancellationToken cancellationToken)
-    {
-        var warehouse = await db.Warehouses.FindAsync([request.Id], cancellationToken)
-            ?? throw new NotFoundException(nameof(Warehouse), request.Id);
-
-        warehouse.AllowPkmMixing = request.AllowPkmMixing;
         await db.SaveChangesAsync(cancellationToken);
     }
 }

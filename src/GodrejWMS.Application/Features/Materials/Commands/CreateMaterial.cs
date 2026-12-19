@@ -1,6 +1,8 @@
 using GodrejWMS.Application.Common.Permissions;
 using FluentValidation;
 using GodrejWMS.Application.Common.Interfaces;
+using GodrejWMS.Application.Common;
+using GodrejWMS.Application.Features.Materials.Dtos;
 using GodrejWMS.Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -26,7 +28,8 @@ public sealed record CreateMaterialCommand(
     int MovementTypeId,
     int SeasonId,
     int? PreferredZoneTypeId = null,
-    bool RequirePreferredZone = false) : IRequest<int>;
+    bool RequirePreferredZone = false,
+    MaterialStorageOverride? Storage = null) : IRequest<int>;
 
 public sealed class CreateMaterialValidator : AbstractValidator<CreateMaterialCommand>
 {
@@ -68,6 +71,10 @@ public sealed class CreateMaterialValidator : AbstractValidator<CreateMaterialCo
             .MustAsync(async (id, ct) => await db.ZoneTypes.AnyAsync(z => z.Id == id, ct))
             .When(x => x.PreferredZoneTypeId.HasValue)
             .WithMessage("Preferred zone is invalid.");
+        RuleFor(x => x.Storage!.MaxRackLevel).InclusiveBetween(1, 20).When(x => x.Storage?.MaxRackLevel is not null).WithName("Highest rack level");
+        RuleFor(x => x.Storage!.FloorPalletCapacityBoxes).InclusiveBetween(1, 99999).When(x => x.Storage?.FloorPalletCapacityBoxes is not null)
+            .WithMessage("Floor pallet size must be a positive number of boxes.");
+        RuleFor(x => x.Storage!.StorageMode).IsInEnum().When(x => x.Storage?.StorageMode is not null);
     }
 }
 
@@ -100,6 +107,16 @@ public sealed class CreateMaterialHandler(IApplicationDbContext db, IDateTimePro
             CreatedAt = clock.UtcNow,
             CreatedByUserId = currentUser.UserId
         };
+        if (request.Storage is { } storage)
+        {
+            material.StorageMode = storage.StorageMode;
+            material.MaxRackLevel = storage.MaxRackLevel;
+            if (storage.FloorPalletCapacityBoxes is { } floorSize)
+            {
+                StorageRuleFields.AddPalletSize(db, null, material, LocationTypeIds.Floor, floorSize, clock.UtcNow, currentUser.UserId);
+            }
+        }
+
         material.RecalculateDerivedFields();
 
         db.Materials.Add(material);

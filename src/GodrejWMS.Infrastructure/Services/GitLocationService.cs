@@ -48,7 +48,7 @@ public sealed class GitLocationService(AppDbContext db) : IGitLocationService
             Column = 1,
             Level = 1,
             LocationCode = $"GIT-{codePart}",
-            LocationTypeId = LocationTypeIds.Floor,
+            LocationTypeId = LocationTypeIds.Virtual,
             LocationSubtypeId = LocationSubtypeIds.Good,
             ZoneTypeId = ZoneTypeIds.Git,
             DistancePriority = 9999,

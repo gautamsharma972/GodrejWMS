@@ -60,8 +60,9 @@ public class MySqlSupervisorFlowTests
             new SkuMovementType { Id = SkuMovementTypeIds.FastMoving, Code = "FAST", DisplayName = "Fast" },
             new SkuMovementType { Id = SkuMovementTypeIds.SlowMoving, Code = "SLOW", DisplayName = "Slow" });
         db.LocationTypes.AddRange(
-            new LocationType { Id = LocationTypeIds.Rack, Code = "RACK", DisplayName = "Rack" },
-            new LocationType { Id = LocationTypeIds.Floor, Code = "FLOOR", DisplayName = "Floor" });
+            new LocationType { Id = LocationTypeIds.Rack, Code = "RACK", DisplayName = "Rack", AutoPutaway = true },
+            new LocationType { Id = LocationTypeIds.Floor, Code = "FLOOR", DisplayName = "Floor" },
+            new LocationType { Id = LocationTypeIds.Virtual, Code = "VIRTUAL", DisplayName = "Virtual", AutoPutaway = true });
         db.LocationSubtypes.AddRange(
             new LocationSubtype { Id = LocationSubtypeIds.Good, Code = "GOOD", DisplayName = "Good" },
             new LocationSubtype { Id = LocationSubtypeIds.Damage, Code = "DAMAGE", DisplayName = "Damage" });

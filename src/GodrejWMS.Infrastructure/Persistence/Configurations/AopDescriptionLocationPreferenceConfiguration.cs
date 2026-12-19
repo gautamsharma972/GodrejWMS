@@ -12,6 +12,7 @@ public sealed class AopDescriptionLocationPreferenceConfiguration : IEntityTypeC
         // Exact-duplicate guard at the database level; range overlap is enforced in the command
         // validation (AopDescriptionLocationPreferenceRules), since it cannot be expressed as an index.
         builder.HasIndex(x => new { x.AopDescriptionId, x.FromPalletPositionId, x.ToPalletPositionId }).IsUnique();
+        builder.Property(x => x.Priority).HasDefaultValue(1);
         builder.Property(x => x.CreatedByUserId).HasMaxLength(450);
         builder.Property(x => x.UpdatedByUserId).HasMaxLength(450);
 

@@ -121,16 +121,18 @@ public class InwardPutawayReroutingTests
     }
 
     [Fact]
-    public async Task ChangeLocation_Throws_WhenWarehouseBlocksPkmMixingAndTargetHasDifferentPkm()
+    public async Task ChangeLocation_Throws_WhenLocationTypeBlocksPkmMixingAndTargetHasDifferentPkm()
     {
         var (db, materialA, _, _, target, putaway) = SeedScenario();
+        // PKM mixing is decided by the target's location type; the warehouse switch is no longer read, so it is left on here.
         db.Warehouses.Add(new Warehouse
         {
             Id = 1,
             Code = "GCPL",
             Name = "GCPL",
-            AllowPkmMixing = false
+            AllowPkmMixing = true
         });
+        db.LocationTypes.Add(new LocationType { Id = target.LocationTypeId, Code = "Rack", DisplayName = "Rack", AllowPkmMixing = false, AutoPutaway = true });
         db.StockBatches.Add(new StockBatch
         {
             MaterialId = materialA.Id,

@@ -1,3 +1,4 @@
+using GodrejWMS.Application.Common;
 using GodrejWMS.Application.Common.Interfaces;
 using GodrejWMS.Application.Features.Reports.Dtos;
 using MediatR;
@@ -21,6 +22,7 @@ public sealed class GetWarehouseUtilizationByZoneHandler(IApplicationDbContext d
             .Where(p => p.IsActive && !p.IsVirtual)
             .Select(p => new
             {
+                p.Id,
                 ZoneCode = p.ZoneType.Code,
                 ZoneName = p.ZoneType.DisplayName,
                 LocationTypeCode = p.LocationType.Code,
@@ -31,6 +33,17 @@ public sealed class GetWarehouseUtilizationByZoneHandler(IApplicationDbContext d
                 OccupiedBoxes = p.StockBatches.Sum(b => (decimal?)b.QuantityBoxes) ?? 0m
             })
             .ToListAsync(cancellationToken);
+
+        // Floor (mixed-material) locations count pallets per material (see LocationFill): their capacity and boxes replace the rack formula.
+        var floorFills = await LocationFill.FloorFillsAsync(db, null, cancellationToken);
+        if (floorFills.Count > 0)
+        {
+            perPosition = perPosition
+                .Select(p => floorFills.TryGetValue(p.Id, out var floor)
+                    ? p with { CapacityBoxes = (int)(floor.CapacityBoxes ?? 0), OccupiedBoxes = floor.Boxes }
+                    : p)
+                .ToList();
+        }
 
         var byZone = perPosition
             .GroupBy(p => new { p.ZoneCode, p.ZoneName })

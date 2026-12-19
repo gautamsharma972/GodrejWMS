@@ -13,7 +13,8 @@ public static class GroundFloorRule
 {
     public const int GroundLevel = 1;
 
-    public static bool IsGround(PalletPosition position) => position.Level == GroundLevel;
+    /// <summary>Level 1 of a rack, or any floor location (floor storage is on the ground by definition).</summary>
+    public static bool IsGround(PalletPosition position) => position.Level == GroundLevel || position.LocationTypeId == LocationTypeIds.Floor;
 
     /// <summary>True when the material's (active) design type is restricted to ground-floor locations.</summary>
     public static async Task<bool> IsRestrictedAsync(IApplicationDbContext db, string? designType, CancellationToken cancellationToken)

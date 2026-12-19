@@ -1,3 +1,5 @@
+using GodrejWMS.Domain.Enums;
+
 namespace GodrejWMS.Application.Features.Materials.Dtos;
 
 public sealed record MaterialDto(
@@ -32,7 +34,24 @@ public sealed record MaterialDto(
     int? PreferredZoneTypeId,
     string? PreferredZoneTypeName,
     bool RequirePreferredZone,
-    bool IsActive);
+    bool IsActive,
+    // Storage overrides on the material itself (null = use the AOP Description's value) ...
+    StorageMode? StorageMode = null,
+    int? MaxRackLevel = null,
+    int? FloorPalletCapacityBoxes = null,
+    // ... and the AOP Description's values they override.
+    StorageMode? AopStorageMode = null,
+    int? AopMaxRackLevel = null,
+    int? AopFloorPalletCapacityBoxes = null)
+{
+    public StorageMode EffectiveStorageMode => StorageMode ?? AopStorageMode ?? Domain.Enums.StorageMode.RackAndFloor;
+    public int? EffectiveMaxRackLevel => MaxRackLevel ?? AopMaxRackLevel;
+    public int? EffectiveFloorPalletCapacityBoxes => FloorPalletCapacityBoxes ?? AopFloorPalletCapacityBoxes;
+}
+
+/// <summary>The storage overrides of a material, set exactly as given (null fields = use the AOP Description's value).
+/// Commands take this as one optional value so callers that don't know about it leave the stored overrides alone.</summary>
+public sealed record MaterialStorageOverride(StorageMode? StorageMode, int? MaxRackLevel, int? FloorPalletCapacityBoxes);
 
 /// <summary>One parsed row from a MaterialMaster Excel import, before it is validated/persisted.</summary>
 public sealed record MaterialImportRow(
@@ -52,4 +71,8 @@ public sealed record MaterialImportRow(
     int PalletCapacityBoxes,
     string MovementTypeCode,
     string SeasonCode,
-    int RowNumber);
+    int RowNumber,
+    // Optional trailing columns; null when the sheet has no such column (older files), "" when the cell is blank.
+    string? StorageRuleText = null,
+    string? HighestRackLevelText = null,
+    string? FloorPalletSizeText = null);

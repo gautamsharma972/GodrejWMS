@@ -38,6 +38,11 @@ public sealed class CreateLocationTypeHandler(IApplicationDbContext db, IDateTim
             Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
             SortOrder = request.SortOrder,
             IsActive = true,
+            // A new type starts as a plain single-material location with automatic put-away off;
+            // the admin switches on what it needs on the Location Types screen.
+            AllowMixedMaterials = false,
+            AllowPkmMixing = false,
+            AutoPutaway = false,
             CreatedAt = clock.UtcNow,
             CreatedByUserId = currentUser.UserId
         };

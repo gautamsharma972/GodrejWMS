@@ -6,7 +6,6 @@ using GodrejWMS.Application.Common.Permissions;
 using GodrejWMS.Application.Features.Inward.Dtos;
 using GodrejWMS.Application.Features.StockMaster;
 using GodrejWMS.Domain.Entities;
-using GodrejWMS.Domain.Services;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -76,11 +75,7 @@ public sealed class ChangeInwardPutawayRackHandler(IApplicationDbContext db, IPe
             .AsNoTracking()
             .FirstOrDefaultAsync(r => r.IsActive && r.Code == rackCode, cancellationToken)
             ?? throw new InvalidOperationException($"Rack {rackCode} is inactive or was not found.");
-        var allowPkmMixing = await db.Warehouses
-            .AsNoTracking()
-            .Where(w => w.Id == rack.WarehouseId)
-            .Select(w => (bool?)w.AllowPkmMixing)
-            .SingleOrDefaultAsync(cancellationToken) ?? true;
+        var rules = await StorageRules.LoadAsync(db, putaways.Select(p => p.InwardTransactionLine.MaterialId), cancellationToken);
 
         var positions = await db.PalletPositions
             .Include(p => p.StockBatches)
@@ -88,9 +83,11 @@ public sealed class ChangeInwardPutawayRackHandler(IApplicationDbContext db, IPe
             .OrderBy(p => p.DistancePriority)
             .ThenBy(p => p.LocationCode)
             .ToListAsync(cancellationToken);
-        // The system chooses the cells here, so locations with a pick still pending (GIT-OUT) are skipped, as in automatic put-away.
+        // The system chooses the cells here, so single-material locations with a pick still pending (GIT-OUT) are skipped, as in
+        // automatic put-away. A floor location stays usable: the boxes waiting there are counted as occupied pallets below.
         var pickPending = await StockFlowStatus.PickPendingPositionsAsync(db, rack.WarehouseId, cancellationToken);
-        positions.RemoveAll(p => pickPending.ContainsKey(p.Id));
+        positions.RemoveAll(p => pickPending.ContainsKey(p.Id) && !rules.IsMixed(p));
+        var waiting = await StorageGuard.WaitingPicksAsync(db, rules, positions, cancellationToken);
 
         var otherReservations = await db.InwardPutaways
             .AsNoTracking()
@@ -108,26 +105,17 @@ public sealed class ChangeInwardPutawayRackHandler(IApplicationDbContext db, IPe
         // location can take a different material.
         var inactiveMaterialIds = (await db.Materials.AsNoTracking().Where(m => !m.IsActive).Select(m => m.Id).ToListAsync(cancellationToken)).ToHashSet();
 
-        var occupied = positions.ToDictionary(
-            p => p.Id,
-            p => p.StockBatches.Where(b => b.QuantityBoxes > 0 && !inactiveMaterialIds.Contains(b.MaterialId)).Sum(b => b.QuantityBoxes)
-                + otherReservations.Where(r => r.PalletPositionId == p.Id).Sum(r => r.QuantityBoxes));
-        var materialIds = positions.ToDictionary(
+        var contents = positions.ToDictionary(
             p => p.Id,
             p => p.StockBatches
                 .Where(b => b.QuantityBoxes > 0 && !inactiveMaterialIds.Contains(b.MaterialId))
-                .Select(b => b.MaterialId)
-                .Concat(otherReservations.Where(r => r.PalletPositionId == p.Id).Select(r => r.MaterialId))
-                .ToHashSet());
-        var mfgMonths = positions.ToDictionary(
-            p => p.Id,
-            p => p.StockBatches
-                .Where(b => b.QuantityBoxes > 0 && !inactiveMaterialIds.Contains(b.MaterialId))
-                .Select(b => (int?)b.MfgMonth)
-                .Concat(otherReservations.Where(r => r.PalletPositionId == p.Id).Select(r => r.MfgMonth))
-                .ToHashSet());
+                .Select(b => new LocationContent(b.MaterialId, b.MfgMonth, b.QuantityBoxes))
+                .Concat(otherReservations.Where(r => r.PalletPositionId == p.Id).Select(r => new LocationContent(r.MaterialId, r.MfgMonth, r.QuantityBoxes)))
+                .Concat(waiting.TryGetValue(p.Id, out var picks) ? picks : [])
+                .ToList());
+        await StorageGuard.LoadContentMaterialsAsync(db, rules, contents.Values.SelectMany(c => c), cancellationToken);
 
-        var canOverrideGroundFloor = await GroundFloorRule.CanOverrideAsync(permissions, cancellationToken);
+        var canOverride = await GroundFloorRule.CanOverrideAsync(permissions, cancellationToken);
         var plan = new Dictionary<int, PalletPosition>();
         foreach (var putaway in putaways
                      .OrderBy(p => p.InwardTransactionLine.MaterialId)
@@ -135,16 +123,18 @@ public sealed class ChangeInwardPutawayRackHandler(IApplicationDbContext db, IPe
                      .ThenBy(p => p.Id))
         {
             var material = putaway.InwardTransactionLine.Material;
-            // A ground-floor-only design is only moved to this rack's ground locations (unless the user may override).
-            var groundOnly = !canOverrideGroundFloor && await GroundFloorRule.IsRestrictedAsync(db, material.DesignType, cancellationToken);
+            var mfgMonth = putaway.InwardTransactionLine.MfgMonth;
+            // A ground-floor-only design is only moved to this rack's ground locations, and a storage rule (floor only, rack only,
+            // highest level) is kept, unless the user may override them.
+            var groundOnly = !canOverride && await GroundFloorRule.IsRestrictedAsync(db, material.DesignType, cancellationToken);
             var candidate = positions
                 .Where(p => !groundOnly || GroundFloorRule.IsGround(p))
+                .Where(p => canOverride || rules.Restriction(material.Id, p) is null)
                 .Where(p => p.LocationSubtypeId == putaway.PalletPosition.LocationSubtypeId)
                 .Where(p => !material.RequirePreferredZone || !material.PreferredZoneTypeId.HasValue || p.ZoneTypeId == material.PreferredZoneTypeId.Value)
-                .Where(p => materialIds[p.Id].Count == 0 || materialIds[p.Id].SetEquals([material.Id]))
-                .Where(p => allowPkmMixing || mfgMonths[p.Id].Count == 0 || mfgMonths[p.Id].SetEquals([putaway.InwardTransactionLine.MfgMonth]))
-                .Where(p => PalletCapacityCalculator.EffectiveCapacityBoxes(p, material) - occupied[p.Id] >= putaway.QuantityBoxes)
-                .OrderByDescending(p => materialIds[p.Id].Contains(material.Id))
+                .Where(p => StorageGuard.MixingProblem(rules, p, material.Id, mfgMonth, contents[p.Id]) is null)
+                .Where(p => StorageGuard.SpareBoxes(rules, p, material.Id, contents[p.Id]) >= putaway.QuantityBoxes)
+                .OrderByDescending(p => contents[p.Id].Any(c => c.MaterialId == material.Id && c.Boxes > 0))
                 .ThenBy(p => p.DistancePriority)
                 .ThenBy(p => p.LocationCode)
                 .FirstOrDefault();
@@ -156,9 +146,7 @@ public sealed class ChangeInwardPutawayRackHandler(IApplicationDbContext db, IPe
             }
 
             plan[putaway.Id] = candidate;
-            occupied[candidate.Id] += putaway.QuantityBoxes;
-            materialIds[candidate.Id].Add(material.Id);
-            mfgMonths[candidate.Id].Add(putaway.InwardTransactionLine.MfgMonth);
+            contents[candidate.Id].Add(new LocationContent(material.Id, mfgMonth, putaway.QuantityBoxes));
         }
 
         var touchedPositions = new HashSet<int>();

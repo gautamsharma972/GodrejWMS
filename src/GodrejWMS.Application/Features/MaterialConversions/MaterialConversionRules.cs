@@ -1,3 +1,4 @@
+using GodrejWMS.Application.Common;
 using GodrejWMS.Application.Common.Interfaces;
 using GodrejWMS.Application.Features.MaterialConversions.Dtos;
 using GodrejWMS.Domain.Entities;
@@ -80,10 +81,38 @@ internal static class MaterialConversionRules
             .Where(b => positionIds.Contains(b.PalletPositionId) && b.QuantityBoxes > 0)
             .Select(b => new { b.PalletPositionId, b.MaterialId, b.QuantityBoxes })
             .ToListAsync(ct);
-        var maxPallets = await db.PalletPositions.AsNoTracking().Where(p => positionIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.MaxPallets, ct);
+        var positions = await db.PalletPositions.AsNoTracking().Where(p => positionIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
+        var rules = await StorageRules.LoadAsync(db, held.Select(h => h.MaterialId).Append(to.Id), ct);
         foreach (var cell in cells)
         {
             var inCell = held.Where(h => h.PalletPositionId == cell.PositionId).ToList();
+            var position = positions.GetValueOrDefault(cell.PositionId);
+            var mixed = position is not null && rules.IsMixed(position);
+            if (position is not null && rules.Restriction(to.Id, position) is { } restriction)
+            {
+                warnings.Add($"{cell.Location}: the new code's storage rule - {restriction}");
+            }
+
+            if (mixed)
+            {
+                // A floor location holds several materials: only its pallets matter. Converted boxes take the new code's pallet size.
+                var after = inCell.Select(h => new LocationContent(h.MaterialId == from.Id ? to.Id : h.MaterialId, null, h.QuantityBoxes));
+                if (cell.Quantity < cell.Available)
+                {
+                    after = inCell.Where(h => h.MaterialId != from.Id).Select(h => new LocationContent(h.MaterialId, null, h.QuantityBoxes))
+                        .Append(new LocationContent(from.Id, null, cell.Available - cell.Quantity))
+                        .Append(new LocationContent(to.Id, null, cell.Quantity));
+                    await rules.LoadMaterialsAsync(db, [from.Id], ct);
+                }
+
+                if (StorageGuard.MixedOverfullText(rules, position!, after) is { } over)
+                {
+                    warnings.Add(over);
+                }
+
+                continue;
+            }
+
             var others = inCell.Where(h => h.MaterialId != from.Id && h.MaterialId != to.Id).Select(h => h.MaterialId).Distinct().Count();
             var partial = cell.Quantity < cell.Available;
             if (others > 0 || partial)
@@ -94,7 +123,7 @@ internal static class MaterialConversionRules
             }
 
             var total = inCell.Sum(h => h.QuantityBoxes);
-            var capacity = PalletCapacityCalculator.EffectiveCapacityBoxes(maxPallets.GetValueOrDefault(cell.PositionId, 1), to.PalletCapacityBoxes);
+            var capacity = PalletCapacityCalculator.EffectiveCapacityBoxes(position?.MaxPallets ?? 1, to.PalletCapacityBoxes);
             if (total > capacity)
             {
                 warnings.Add($"{cell.Location} holds {total:0.###} box(es), more than {capacity:0.###} for a pallet of {to.MaterialNumber}.");

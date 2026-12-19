@@ -1,7 +1,9 @@
 using GodrejWMS.Application.Common.Permissions;
 using FluentValidation;
 using GodrejWMS.Application.Common.Interfaces;
+using GodrejWMS.Application.Common;
 using GodrejWMS.Domain.Entities;
+using GodrejWMS.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -45,6 +47,9 @@ public sealed class ImportMaterialsFromExcelHandler(
             .ToDictionaryAsync(x => x.Code, x => x.Id, StringComparer.OrdinalIgnoreCase, cancellationToken);
         var movementTypeIdsByCode = await db.SkuMovementTypes
             .ToDictionaryAsync(s => s.Code, s => s.Id, StringComparer.OrdinalIgnoreCase, cancellationToken);
+        var floorSizes = await db.StoragePalletSizes
+            .Where(s => s.MaterialId != null && s.LocationTypeId == LocationTypeIds.Floor)
+            .ToDictionaryAsync(s => s.MaterialId!.Value, cancellationToken);
         var seasonIdsByCode = await db.Seasons
             .ToDictionaryAsync(s => s.Code, s => s.Id, StringComparer.OrdinalIgnoreCase, cancellationToken);
 
@@ -83,6 +88,27 @@ public sealed class ImportMaterialsFromExcelHandler(
             if (row.PalletCapacityBoxes <= 0)
             {
                 errors.Add($"Row {row.RowNumber}: Pallet Size is required and must be greater than 0.");
+                continue;
+            }
+
+            // Optional storage columns: absent column = leave unchanged; blank cell = clear the override (use the AOP value).
+            StorageMode? storageMode = null;
+            int? maxLevel = null;
+            int? floorSize = null;
+            var storageProblems = new List<string>();
+            if (row.StorageRuleText is not null && !StorageRuleFields.TryParseMode(row.StorageRuleText, out storageMode))
+                storageProblems.Add($"Storage Rule '{row.StorageRuleText}' is not one of {StorageRuleFields.RackAndFloorText}, {StorageRuleFields.RackOnlyText}, {StorageRuleFields.FloorOnlyText}");
+            if (row.HighestRackLevelText is not null && !StorageRuleFields.TryParseLevel(row.HighestRackLevelText, out maxLevel))
+                storageProblems.Add($"Highest Rack Level '{row.HighestRackLevelText}' is not Ground, Level 1, Level 2 ... or a code ending like -03");
+            if (!string.IsNullOrWhiteSpace(row.FloorPalletSizeText))
+            {
+                if (decimal.TryParse(row.FloorPalletSizeText, out var n) && n >= 1 && n <= 99999 && n == Math.Floor(n)) floorSize = (int)n;
+                else storageProblems.Add($"Floor Pallet Size '{row.FloorPalletSizeText}' must be a whole number of boxes");
+            }
+
+            if (storageProblems.Count > 0)
+            {
+                errors.Add($"Row {row.RowNumber}: {string.Join("; ", storageProblems)}.");
                 continue;
             }
 
@@ -139,6 +165,29 @@ public sealed class ImportMaterialsFromExcelHandler(
                 db.Materials.Add(material);
                 existing[row.MaterialNumber] = material;
                 created++;
+            }
+
+            if (row.StorageRuleText is not null) material.StorageMode = storageMode;
+            if (row.HighestRackLevelText is not null) material.MaxRackLevel = maxLevel;
+            if (row.FloorPalletSizeText is not null)
+            {
+                var current = material.Id != 0 ? floorSizes.GetValueOrDefault(material.Id) : null;
+                if (floorSize is { } boxes)
+                {
+                    if (current is null)
+                    {
+                        StorageRuleFields.AddPalletSize(db, null, material, LocationTypeIds.Floor, boxes, clock.UtcNow, currentUser.UserId);
+                    }
+                    else
+                    {
+                        current.PalletCapacityBoxes = boxes;
+                    }
+                }
+                else if (current is not null)
+                {
+                    db.StoragePalletSizes.Remove(current);
+                    floorSizes.Remove(material.Id);
+                }
             }
         }
 

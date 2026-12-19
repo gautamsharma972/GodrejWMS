@@ -23,4 +23,8 @@ public class AopDescriptionLocationPreference : AuditableEntity
     public PalletPosition ToPalletPosition { get; set; } = null!;
 
     public bool IsActive { get; set; } = true;
+
+    /// <summary>Lower runs first. Ranges with the same priority are used together, as one preferred area (all existing
+    /// mappings are priority 1).</summary>
+    public int Priority { get; set; } = 1;
 }

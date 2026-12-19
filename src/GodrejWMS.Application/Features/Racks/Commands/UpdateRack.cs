@@ -23,7 +23,9 @@ public sealed record UpdateRackCommand(
     int LocationSubtypeId,
     int ZoneTypeId,
     int StartingDistancePriority,
-    int MaxPallets) : IRequest;
+    int MaxPallets,
+    int? MapRow = null,
+    int? MapOrder = null) : IRequest;
 
 public sealed class UpdateRackValidator : AbstractValidator<UpdateRackCommand>
 {
@@ -64,6 +66,8 @@ public sealed class UpdateRackValidator : AbstractValidator<UpdateRackCommand>
             .WithMessage("Zone type is invalid.");
         RuleFor(x => x.StartingDistancePriority).InclusiveBetween(1, 9999);
         RuleFor(x => x.MaxPallets).InclusiveBetween(1, 10);
+        RuleFor(x => x.MapRow).InclusiveBetween(1, 999).When(x => x.MapRow.HasValue);
+        RuleFor(x => x.MapOrder).InclusiveBetween(1, 999).When(x => x.MapOrder.HasValue);
 
         RuleFor(x => x).CustomAsync(async (command, context, ct) =>
         {
@@ -178,6 +182,8 @@ public sealed class UpdateRackHandler(
         rack.ShelfWidthMm = request.ShelfWidthMm;
         rack.ShelfHeightMm = request.ShelfHeightMm;
         rack.StartingDistancePriority = request.StartingDistancePriority;
+        rack.MapRow = request.MapRow;
+        rack.MapOrder = request.MapOrder;
 
         var existingPositions = rack.PalletPositions
             .Where(p => p.Column >= request.FromColumn && p.Column <= request.ToColumn && p.Level <= request.Levels)

@@ -10,6 +10,7 @@ import { SearchField } from "./ui/SearchField";
 import { TextField } from "./ui/TextField";
 import { colors, radius, spacing, typography, themed } from "../theme";
 import type { InwardPalletChangeOptionDto } from "../types/api";
+import { locationTypeMeta, nonRackTypeName, palletsFreeText } from "../utils/location";
 
 interface Props {
   putawayId: number | null;
@@ -96,7 +97,9 @@ export function InwardLocationChangeModal({ putawayId, token, onClose, onSubmit 
                 {item.hasOpenPick && <Text style={styles.gitOutTag}>GIT-OUT</Text>}
               </View>
               <Text style={styles.rowMeta}>
-                {item.zoneTypeName} · {item.freeBoxes} free of {item.capacityBoxes} boxes
+                {item.zoneTypeName} · {palletsFreeText(item.maxPallets, item.palletsUsed) != null
+                  ? `${locationTypeMeta(item.locationTypeName, item.maxPallets, item.palletsUsed)} · room for ${item.freeBoxes} box(es)`
+                  : `${nonRackTypeName(item.locationTypeName) ? nonRackTypeName(item.locationTypeName) + " · " : ""}${item.freeBoxes} free of ${item.capacityBoxes} boxes`}
               </Text>
             </TouchableOpacity>
           )}

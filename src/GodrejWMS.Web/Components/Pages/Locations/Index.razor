@@ -13,6 +13,8 @@
 @using GodrejWMS.Application.Features.ZoneTypes.Queries
 @using GodrejWMS.Application.Features.LocationTypes.Dtos
 @using GodrejWMS.Application.Features.LocationTypes.Queries
+@using GodrejWMS.Application.Features.Racks.Queries
+@using GodrejWMS.Domain.Entities
 @inject IMediator Mediator
 @inject IExcelService ExcelService
 @inject IJSRuntime JsRuntime
@@ -25,10 +27,14 @@
         <div>
             <div class="eyebrow">Warehouse Master Data</div>
             <h1>Location Master</h1>
-            <p class="page-kicker">Review rack, pallet, floor, and yard locations with zone, subtype, distance, and occupancy controls.</p>
+            <p class="page-kicker">Review rack, floor and other locations with zone, subtype, distance, and occupancy controls. Add a single location, or update many with Excel.</p>
         </div>
         <PermissionAuthorize Permission="@GodrejWMS.Application.Common.Permissions.PermissionKeys.Inventory.ManageLocations">
             <div class="header-actions">
+                <button class="btn btn-outline-primary" @onclick="ShowAddAsync">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    Add Location
+                </button>
                 <button class="btn btn-outline-secondary" @onclick="DownloadSampleFormatAsync">
                     <i class="bi bi-download" aria-hidden="true"></i>
                     Sample Format
@@ -195,6 +201,155 @@
         </nav>
     }
 
+    @if (_showAdd)
+    {
+        <div class="slide-over-backdrop" role="presentation" @onclick="CloseAdd">
+            <section class="slide-over-panel" role="dialog" aria-modal="true" aria-labelledby="location-add-title" @onclick:stopPropagation="true">
+                <div class="slide-over-header">
+                    <div>
+                        <div class="eyebrow">Location Master</div>
+                        <h2 class="slide-over-title" id="location-add-title">Add Location</h2>
+                        <p class="slide-over-subtitle">Add one location to an existing rack or floor area. The location code is built from the rack name, column and level.</p>
+                    </div>
+                    <button type="button" class="slide-over-close" title="Close" aria-label="Close add location" @onclick="CloseAdd">
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </button>
+                </div>
+                <EditForm Model="_add" FormName="location-add-form" OnValidSubmit="AddAsync" class="slide-over-form">
+                    <div class="slide-over-body">
+                        @if (_added is not null)
+                        {
+                            <div class="alert alert-success">
+                                <strong>@_added.LocationCode</strong> @(_added.Reactivated ? "reactivated" : "added").
+                                <a href="@LabelLink(_added.LocationCode)">Print its barcode label</a>
+                                or add another below.
+                            </div>
+                        }
+                        <div class="row g-3">
+                            <div class="col-md-12">
+                                <label class="form-label">Warehouse <span class="required-indicator" aria-hidden="true">*</span></label>
+                                <WarehouseSelect WarehouseId="_add.WarehouseId" WarehouseIdChanged="OnAddWarehouseChangedAsync" />
+                            </div>
+                            <div class="col-md-12">
+                                <label class="form-label" for="add-rack">Rack or floor area <span class="required-indicator" aria-hidden="true">*</span></label>
+                                <select id="add-rack" class="form-select" value="@_add.RackId" @onchange="OnAddRackChangedAsync" disabled="@(_addRacks.Count == 0)">
+                                    <option value="">@(_add.WarehouseId is null ? "Select a warehouse first" : "Select rack or floor area...")</option>
+                                    @foreach (var r in _addRacks.Where(r => r.IsActive))
+                                    {
+                                        <option value="@r.Id">@r.Code @(r.Name != r.Code ? $"({r.Name})" : "") - @r.LocationTypeName, columns @r.FromColumn-@r.ToColumn x @r.Levels</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label" for="add-column">Column <span class="required-indicator" aria-hidden="true">*</span></label>
+                                <InputNumber id="add-column" class="form-control" @bind-Value="_add.Column" @bind-Value:after="RefreshPreviewAsync" />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label" for="add-level">Level <span class="required-indicator" aria-hidden="true">*</span></label>
+                                <InputNumber id="add-level" class="form-control" @bind-Value="_add.Level" @bind-Value:after="RefreshPreviewAsync" />
+                            </div>
+                            <div class="col-md-4 d-flex align-items-end">
+                                @if (_preview is not null && _preview.NextFreeColumn != _add.Column)
+                                {
+                                    <button type="button" class="btn btn-outline-secondary w-100" @onclick="UseNextFreeAsync">
+                                        Next free: column @_preview.NextFreeColumn
+                                    </button>
+                                }
+                            </div>
+                            @if (_preview is not null)
+                            {
+                                <div class="col-12">
+                                    <div class="putaway-info-bar" role="status">
+                                        <div class="info-bar-icon"><i class="bi bi-upc-scan" aria-hidden="true"></i></div>
+                                        <div class="info-bar-content">
+                                            <h2>@_preview.LocationCode</h2>
+                                            <p>@PreviewMessage(_preview)</p>
+                                        </div>
+                                        <span class="status-pill @PreviewClass(_preview.Status)">@PreviewLabel(_preview.Status)</span>
+                                    </div>
+                                </div>
+                                @if (_preview.WidensRack && _preview.Status == NewLocationStatus.New)
+                                {
+                                    <div class="col-12">
+                                        <div class="alert alert-warning mb-0 small">
+                                            This is outside the rack's current columns or levels, so the rack's range will widen to include it.
+                                            A later edit of the rack will create the other empty locations in that column or level.
+                                        </div>
+                                    </div>
+                                }
+                            }
+                            <div class="col-md-6">
+                                <label class="form-label">Flat Label</label>
+                                <InputText class="form-control" @bind-Value="_add.FlatLabel" placeholder="Optional, e.g. A1" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Location Type</label>
+                                <InputSelect class="form-select" @bind-Value="_add.LocationTypeId" @bind-Value:after="OnAddTypeChanged">
+                                    @foreach (var value in LocationTypeOptions(_add.LocationTypeId).Where(t => !t.IsSystem))
+                                    {
+                                        <option value="@value.Id">@value.DisplayName</option>
+                                    }
+                                </InputSelect>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Location Subtype</label>
+                                <InputSelect class="form-select" @bind-Value="_add.LocationSubtypeId">
+                                    @foreach (var value in SubtypeOptions(_add.LocationSubtypeId))
+                                    {
+                                        <option value="@value.Id">@value.DisplayName</option>
+                                    }
+                                </InputSelect>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Zone Type</label>
+                                <InputSelect class="form-select" @bind-Value="_add.ZoneTypeId">
+                                    @foreach (var value in ZoneOptions(_add.ZoneTypeId))
+                                    {
+                                        <option value="@value.Id">@value.DisplayName</option>
+                                    }
+                                </InputSelect>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Distance Priority</label>
+                                <InputNumber class="form-control" @bind-Value="_add.DistancePriority" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Max Pallets</label>
+                                <InputNumber class="form-control" @bind-Value="_add.MaxPallets" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Status</label>
+                                <div class="form-check mt-2">
+                                    <InputCheckbox class="form-check-input" @bind-Value="_add.IsActive" />
+                                    <span class="form-check-label">Active for warehouse operations</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        @if (!string.IsNullOrWhiteSpace(_addError))
+                        {
+                            <div class="alert alert-danger mt-3 mb-0">@_addError</div>
+                        }
+                    </div>
+                    <div class="slide-over-footer">
+                        <button type="button" class="btn btn-outline-secondary" @onclick="CloseAdd">Close</button>
+                        <button type="submit" class="btn btn-primary" disabled="@(!CanAdd)">
+                            @if (_adding)
+                            {
+                                <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                            }
+                            else
+                            {
+                                <i class="bi @(_preview?.Status == NewLocationStatus.ExistsInactive ? "bi-arrow-counterclockwise" : "bi-plus-lg")" aria-hidden="true"></i>
+                            }
+                            @(_preview?.Status == NewLocationStatus.ExistsInactive ? "Reactivate Location" : "Add Location")
+                        </button>
+                    </div>
+                </EditForm>
+            </section>
+        </div>
+    }
+
     @if (_showForm && _selectedLocation is not null)
     {
         <div class="slide-over-backdrop" role="presentation" @onclick="CloseForm">
@@ -310,8 +465,12 @@
     private IReadOnlyList<ZoneTypeDto> _zoneTypes = [];
     private IReadOnlyList<LocationTypeDto> _locationTypes = [];
 
+    /// <summary>Opens the list already searched for a location, e.g. from the Floor Map's details panel.</summary>
+    [SupplyParameterFromQuery(Name = "search")] public string? SearchFromLink { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
+        if (!string.IsNullOrWhiteSpace(SearchFromLink)) _search = SearchFromLink.Trim();
         _locationSubtypes = await Mediator.Send(new GetLocationSubtypesQuery());
         _zoneTypes = await Mediator.Send(new GetZoneTypesQuery());
         _locationTypes = await Mediator.Send(new GetLocationTypesQuery());
@@ -320,7 +479,8 @@
 
     private IEnumerable<LocationTypeDto> LocationTypeOptions(int? currentId = null) =>
         _locationTypes
-            .Where(l => l.IsActive || l.Id == currentId)
+            // The list filter (no current id) shows every type; an edit offers Virtual only for a location that already is one.
+            .Where(l => (l.IsActive || l.Id == currentId) && (!l.IsSystem || currentId is null || l.Id == currentId))
             .OrderBy(l => l.SortOrder)
             .ThenBy(l => l.DisplayName);
 
@@ -439,6 +599,176 @@
 
         await LoadPage(1);
     }
+
+    private bool _showAdd;
+    private bool _adding;
+    private AddLocationModel _add = new();
+    private IReadOnlyList<RackDto> _addRacks = [];
+    private NewLocationPreview? _preview;
+    private CreatePalletPositionResult? _added;
+    private string? _addError;
+    private int _previewSequence;
+
+    private bool CanAdd => !_adding && _add.RackId is not null && _preview is not null
+        && _preview.Status is NewLocationStatus.New or NewLocationStatus.ExistsInactive;
+
+    private async Task ShowAddAsync()
+    {
+        _add = new AddLocationModel { WarehouseId = _warehouseFilter };
+        _preview = null;
+        _added = null;
+        _addError = null;
+        _addRacks = [];
+        _showAdd = true;
+        if (_add.WarehouseId is { } id)
+        {
+            await OnAddWarehouseChangedAsync(id);
+        }
+    }
+
+    private void CloseAdd()
+    {
+        _showAdd = false;
+        _addError = null;
+    }
+
+    private async Task OnAddWarehouseChangedAsync(int? warehouseId)
+    {
+        _add.WarehouseId = warehouseId;
+        _add.RackId = null;
+        _preview = null;
+        _addRacks = warehouseId is { } id ? await Mediator.Send(new GetRacksQuery(id)) : [];
+    }
+
+    private async Task OnAddRackChangedAsync(ChangeEventArgs e)
+    {
+        _add.RackId = int.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        _preview = null;
+        if (_add.RackId is null) return;
+        await RefreshPreviewAsync(applyDefaults: true);
+        // Floor areas grow by "next number"; start the form there. Racks stay at the typed column (the Next free button is offered).
+        var isFloorArea = _addRacks.FirstOrDefault(r => r.Id == _add.RackId)?.LocationTypeId == LocationTypeIds.Floor;
+        if (isFloorArea && _preview is not null && _preview.Status != NewLocationStatus.New)
+        {
+            _add.Column = _preview.NextFreeColumn;
+            await RefreshPreviewAsync(applyDefaults: true);
+        }
+    }
+
+    private Task RefreshPreviewAsync() => RefreshPreviewAsync(applyDefaults: false);
+
+    /// <summary>Asks the server what the code will be and whether it exists. Type / subtype / zone / pallets take the rack's
+    /// defaults when a rack is picked; distance follows the column and level each time.</summary>
+    private async Task RefreshPreviewAsync(bool applyDefaults)
+    {
+        _addError = null;
+        if (_add.RackId is not { } rackId || _add.Column < 1 || _add.Level < 1)
+        {
+            _preview = null;
+            return;
+        }
+
+        var sequence = ++_previewSequence;
+        try
+        {
+            var preview = await Mediator.Send(new GetNewLocationPreviewQuery(rackId, _add.Column, _add.Level));
+            if (sequence != _previewSequence) return;
+            _preview = preview;
+            _add.DistancePriority = preview.DistancePriority;
+            if (applyDefaults)
+            {
+                _add.LocationTypeId = preview.LocationTypeId;
+                _add.LocationSubtypeId = preview.LocationSubtypeId;
+                _add.ZoneTypeId = preview.ZoneTypeId;
+                _add.MaxPallets = preview.MaxPallets;
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogInformation(ex, "Add location preview failed");
+            _preview = null;
+            _addError = ex.Message;
+        }
+    }
+
+    private async Task UseNextFreeAsync()
+    {
+        if (_preview is null) return;
+        _add.Column = _preview.NextFreeColumn;
+        await RefreshPreviewAsync();
+    }
+
+    private void OnAddTypeChanged()
+    {
+        if (_locationTypes.FirstOrDefault(t => t.Id == _add.LocationTypeId)?.DefaultMaxPallets is { } pallets)
+        {
+            _add.MaxPallets = pallets;
+        }
+    }
+
+    private async Task AddAsync()
+    {
+        if (!CanAdd || _add.RackId is not { } rackId) return;
+        _adding = true;
+        _addError = null;
+        try
+        {
+            _added = await Mediator.Send(new CreatePalletPositionCommand(
+                rackId, _add.Column, _add.Level, _add.FlatLabel, _add.LocationTypeId, _add.LocationSubtypeId, _add.ZoneTypeId,
+                _add.DistancePriority, _add.MaxPallets, _add.IsActive,
+                ReactivateExisting: _preview?.Status == NewLocationStatus.ExistsInactive));
+            await JsRuntime.InvokeVoidAsync("godrejWms.showToast", $"Location {_added.LocationCode} {(_added.Reactivated ? "reactivated" : "added")}.");
+            // Ready for the next one: refresh the rack list (its range may have widened) and move to the next free column.
+            _addRacks = await Mediator.Send(new GetRacksQuery(_add.WarehouseId));
+            _add.FlatLabel = null;
+            await RefreshPreviewAsync();
+            if (_preview is not null) _add.Column = _preview.NextFreeColumn;
+            await RefreshPreviewAsync();
+            await LoadPage(_pageNumber);
+        }
+        catch (GodrejWMS.Application.Common.Exceptions.ValidationException ex)
+        {
+            _addError = string.Join(" ", ex.Errors.SelectMany(e => e.Value));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Failed to add location");
+            _addError = ex.Message;
+        }
+        finally
+        {
+            _adding = false;
+        }
+    }
+
+    private string LabelLink(string locationCode)
+    {
+        var rack = _addRacks.FirstOrDefault(r => r.Id == _add.RackId)?.Code ?? string.Empty;
+        return $"location-barcodes?warehouse={_add.WarehouseId}&rack={Uri.EscapeDataString(rack)}&location={Uri.EscapeDataString(locationCode)}";
+    }
+
+    private static string PreviewLabel(NewLocationStatus status) => status switch
+    {
+        NewLocationStatus.New => "New",
+        NewLocationStatus.ExistsActive => "Already exists",
+        NewLocationStatus.ExistsInactive => "Inactive",
+        _ => "Code in use"
+    };
+
+    private static string PreviewClass(NewLocationStatus status) => status switch
+    {
+        NewLocationStatus.New => "success",
+        NewLocationStatus.ExistsInactive => "warning",
+        _ => "danger"
+    };
+
+    private static string PreviewMessage(NewLocationPreview preview) => preview.Status switch
+    {
+        NewLocationStatus.New => "This location code is free and will be created.",
+        NewLocationStatus.ExistsActive => "This location already exists. Pick another column or level, or edit it from the list.",
+        NewLocationStatus.ExistsInactive => "This location exists but is inactive. Reactivate it instead of creating a duplicate.",
+        _ => "This code is already used by a location in another rack or warehouse."
+    };
 
     private void ShowEdit(PalletPositionDto location)
     {
@@ -583,6 +913,21 @@
             "DispatchNear" => "success",
             _ => "slate"
         };
+
+    private class AddLocationModel
+    {
+        public int? WarehouseId { get; set; }
+        public int? RackId { get; set; }
+        public int Column { get; set; } = 1;
+        public int Level { get; set; } = 1;
+        public string? FlatLabel { get; set; }
+        public int LocationTypeId { get; set; } = LocationTypeIds.Rack;
+        public int LocationSubtypeId { get; set; } = LocationSubtypeIds.Good;
+        public int ZoneTypeId { get; set; } = ZoneTypeIds.Reserve;
+        public int DistancePriority { get; set; } = 1;
+        public int MaxPallets { get; set; } = 1;
+        public bool IsActive { get; set; } = true;
+    }
 
     private class LocationFormModel
     {

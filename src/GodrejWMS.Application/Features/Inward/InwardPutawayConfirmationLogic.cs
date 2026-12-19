@@ -1,6 +1,6 @@
 using GodrejWMS.Application.Common.Interfaces;
 using GodrejWMS.Domain.Entities;
-using GodrejWMS.Domain.Services;
+using GodrejWMS.Application.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace GodrejWMS.Application.Features.Inward;
@@ -53,41 +53,27 @@ internal static class InwardPutawayConfirmationLogic
             return;
         }
 
-        var otherMaterialAtPosition = await db.StockBatches
+        // Book stock now in the location (and, on a floor location, boxes still waiting to be picked there). The storage rule is
+        // not rechecked: it was applied when the location was suggested or chosen, possibly with a supervisor's override.
+        var rules = await StorageRules.LoadAsync(db, [line.MaterialId], cancellationToken);
+        var contents = await db.StockBatches
             .AsNoTracking()
-            .AnyAsync(b => b.PalletPositionId == putaway.PalletPositionId && b.MaterialId != line.MaterialId && b.QuantityBoxes > 0, cancellationToken);
-        if (otherMaterialAtPosition)
+            .Where(b => b.PalletPositionId == putaway.PalletPositionId && b.QuantityBoxes > 0)
+            .Select(b => new LocationContent(b.MaterialId, b.MfgMonth, b.QuantityBoxes))
+            .ToListAsync(cancellationToken);
+        if ((await StorageGuard.WaitingPicksAsync(db, rules, [position], cancellationToken)).TryGetValue(position.Id, out var waiting))
+        {
+            contents.AddRange(waiting);
+        }
+
+        if (StorageGuard.MixingProblem(rules, position, line.MaterialId, line.MfgMonth, contents) is { } mixing)
         {
             throw new InvalidOperationException(
-                $"Location {position.LocationCode} now holds a different material and cannot receive this put-away. Re-route it to a new location.");
+                mixing.Replace("already holds", "now holds").TrimEnd('.') + " and cannot receive this put-away. Re-route it to a new location.");
         }
 
-        var allowPkmMixing = await db.Warehouses
-            .AsNoTracking()
-            .Where(w => db.InwardTransactions.Any(t => t.Id == line.InwardTransactionId && t.WarehouseId == w.Id))
-            .Select(w => (bool?)w.AllowPkmMixing)
-            .SingleOrDefaultAsync(cancellationToken) ?? true;
-        if (!allowPkmMixing)
-        {
-            var differentPkmAtPosition = await db.StockBatches
-                .AsNoTracking()
-                .AnyAsync(b => b.PalletPositionId == putaway.PalletPositionId
-                    && b.MaterialId == line.MaterialId
-                    && b.MfgMonth != line.MfgMonth
-                    && b.QuantityBoxes > 0, cancellationToken);
-            if (differentPkmAtPosition)
-            {
-                throw new InvalidOperationException(
-                    $"Location {position.LocationCode} now holds a different PKM and this warehouse does not allow PKM mixing. Re-route it to a new location.");
-            }
-        }
-
-        var confirmedAtPosition = await db.StockBatches
-            .AsNoTracking()
-            .Where(b => b.PalletPositionId == putaway.PalletPositionId && b.MaterialId == line.MaterialId)
-            .SumAsync(b => (decimal?)b.QuantityBoxes, cancellationToken) ?? 0m;
-        var effectiveCapacity = PalletCapacityCalculator.EffectiveCapacityBoxes(position, line.Material);
-        var free = effectiveCapacity - confirmedAtPosition;
+        await StorageGuard.LoadContentMaterialsAsync(db, rules, contents, cancellationToken);
+        var free = StorageGuard.SpareBoxes(rules, position, line.MaterialId, contents);
         if (free < putaway.QuantityBoxes)
         {
             throw new InvalidOperationException(

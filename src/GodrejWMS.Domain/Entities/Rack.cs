@@ -51,5 +51,10 @@ public class Rack : AuditableEntity
     /// It never appears in rack layouts, rack lists or physical capacity totals.</summary>
     public bool IsSystem { get; set; }
 
+    /// <summary>Optional placement on the Warehouse Heatmap (row, then order within the row). Null = by code.</summary>
+    public int? MapRow { get; set; }
+
+    public int? MapOrder { get; set; }
+
     public ICollection<PalletPosition> PalletPositions { get; set; } = new List<PalletPosition>();
 }

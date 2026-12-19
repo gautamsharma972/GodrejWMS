@@ -22,4 +22,15 @@ public static class PalletCapacityCalculator
 
     public static decimal EffectiveCapacityBoxes(PalletPosition position, Material material) =>
         EffectiveCapacityBoxes(position.MaxPallets, material.PalletCapacityBoxes);
+
+    /// <summary>Pallets one material occupies in a mixed-material location (FLOOR): its boxes divided by its pallet size, rounded
+    /// up. Different PKMs of the same material share pallets, so the boxes are the material's total in the location.</summary>
+    public static int PalletsFor(decimal boxes, int palletCapacityBoxes) =>
+        boxes <= 0 ? 0 : palletCapacityBoxes <= 0 ? int.MaxValue : (int)Math.Ceiling(boxes / palletCapacityBoxes);
+
+    /// <summary>Boxes of one material a mixed-material location can still take: the pallets the other materials leave free, at
+    /// this material's pallet size, less what this material already holds there (its part-used last pallet is filled first).
+    /// Example: 3 pallets, another material on 2, this material 10 boxes at 40 per pallet - 1 x 40 - 10 = 30 more.</summary>
+    public static decimal MixedSpareBoxes(int maxPallets, int palletsUsedByOthers, decimal ownBoxes, int ownPalletCapacityBoxes) =>
+        Math.Max(0m, (decimal)(maxPallets - palletsUsedByOthers) * ownPalletCapacityBoxes - Math.Max(0m, ownBoxes));
 }

@@ -45,11 +45,12 @@ public sealed class CopyAopDescriptionLocationPreferencesHandler(
     {
         var sourceRanges = await db.AopDescriptionLocationPreferences.AsNoTracking()
             .Where(x => x.AopDescriptionId == request.SourceAopDescriptionId && x.IsActive)
-            .OrderBy(x => x.FromPalletPosition.Rack.Code).ThenBy(x => x.FromPalletPosition.Column).ThenBy(x => x.FromPalletPosition.Level)
+            .OrderBy(x => x.Priority).ThenBy(x => x.FromPalletPosition.Rack.Code).ThenBy(x => x.FromPalletPosition.Column).ThenBy(x => x.FromPalletPosition.Level)
             .Select(x => new
             {
                 x.FromPalletPositionId,
                 x.ToPalletPositionId,
+                x.Priority,
                 RackCode = x.FromPalletPosition.Rack.Code,
                 From = x.FromPalletPosition.LocationCode,
                 To = x.ToPalletPosition.LocationCode
@@ -84,6 +85,7 @@ public sealed class CopyAopDescriptionLocationPreferencesHandler(
                 AopDescriptionId = request.TargetAopDescriptionId,
                 FromPalletPositionId = range.FromPalletPositionId,
                 ToPalletPositionId = range.ToPalletPositionId,
+                Priority = range.Priority,
                 IsActive = true,
                 CreatedAt = now,
                 CreatedByUserId = currentUser.UserId

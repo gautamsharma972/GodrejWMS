@@ -6,7 +6,6 @@ using GodrejWMS.Application.Common.Permissions;
 using GodrejWMS.Application.Features.Inward.Dtos;
 using GodrejWMS.Domain.Entities;
 using GodrejWMS.Domain.Enums;
-using GodrejWMS.Domain.Services;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -69,21 +68,24 @@ public sealed class ChangeInwardPutawayAllocationsHandler(IApplicationDbContext 
         if (positions.Count != positionIds.Length)
             throw new InvalidOperationException("One or more selected put-away locations no longer exist.");
 
-        var allowPkmMixing = await db.Warehouses.AsNoTracking()
-            .Where(w => w.Id == line.InwardTransaction.WarehouseId)
-            .Select(w => (bool?)w.AllowPkmMixing).SingleOrDefaultAsync(cancellationToken) ?? true;
-        var otherReservations = await db.InwardPutaways.AsNoTracking()
-            .Where(p => !p.IsConfirmed && p.InwardTransactionLine.Material.IsActive && p.Id != putaway.Id && positionIds.Contains(p.PalletPositionId))
-            .Select(p => new { p.PalletPositionId, p.QuantityBoxes, p.InwardTransactionLine.MaterialId, p.InwardTransactionLine.MfgMonth })
-            .ToListAsync(cancellationToken);
-        var batches = await db.StockBatches.AsNoTracking()
-            .Where(b => positionIds.Contains(b.PalletPositionId) && b.QuantityBoxes > 0 && b.Material.IsActive)
-            .Select(b => new { b.PalletPositionId, b.QuantityBoxes, b.MaterialId, b.MfgMonth })
-            .ToListAsync(cancellationToken);
+        var rules = await StorageRules.LoadAsync(db, [line.MaterialId], cancellationToken);
+        var contents = (await db.InwardPutaways.AsNoTracking()
+                .Where(p => !p.IsConfirmed && p.InwardTransactionLine.Material.IsActive && p.Id != putaway.Id && positionIds.Contains(p.PalletPositionId))
+                .Select(p => new { p.PalletPositionId, Content = new LocationContent(p.InwardTransactionLine.MaterialId, p.InwardTransactionLine.MfgMonth, p.QuantityBoxes) })
+                .ToListAsync(cancellationToken))
+            .Concat(await db.StockBatches.AsNoTracking()
+                .Where(b => positionIds.Contains(b.PalletPositionId) && b.QuantityBoxes > 0 && b.Material.IsActive)
+                .Select(b => new { b.PalletPositionId, Content = new LocationContent(b.MaterialId, b.MfgMonth, b.QuantityBoxes) })
+                .ToListAsync(cancellationToken))
+            .GroupBy(x => x.PalletPositionId)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.Content).ToList());
+        foreach (var (id, waiting) in await StorageGuard.WaitingPicksAsync(db, rules, positions.Values, cancellationToken))
+        {
+            contents.TryAdd(id, []);
+            contents[id].AddRange(waiting);
+        }
 
-        var occupied = positionIds.Distinct().ToDictionary(id => id,
-            id => otherReservations.Where(r => r.PalletPositionId == id).Sum(r => r.QuantityBoxes)
-                + batches.Where(b => b.PalletPositionId == id).Sum(b => b.QuantityBoxes));
+        await StorageGuard.LoadContentMaterialsAsync(db, rules, contents.Values.SelectMany(c => c), cancellationToken);
         foreach (var destination in request.Destinations)
         {
             var position = positions[destination.PalletPositionId];
@@ -93,18 +95,14 @@ public sealed class ChangeInwardPutawayAllocationsHandler(IApplicationDbContext 
                 && position.ZoneTypeId != line.Material.PreferredZoneTypeId.Value)
                 throw new InvalidOperationException($"Location {position.LocationCode} is outside this SKU's required zone.");
             await GroundFloorRule.EnsureAllowedAsync(db, permissions, line.Material.DesignType, position, cancellationToken);
-            if (otherReservations.Any(r => r.PalletPositionId == position.Id && r.MaterialId != line.MaterialId)
-                || batches.Any(b => b.PalletPositionId == position.Id && b.MaterialId != line.MaterialId))
-                throw new InvalidOperationException($"Location {position.LocationCode} already holds a different material.");
-            if (!allowPkmMixing && (otherReservations.Any(r => r.PalletPositionId == position.Id && r.MfgMonth != line.MfgMonth)
-                || batches.Any(b => b.PalletPositionId == position.Id && b.MfgMonth != line.MfgMonth)))
-                throw new InvalidOperationException($"Location {position.LocationCode} already holds a different PKM and this warehouse does not allow PKM mixing.");
+            await StorageGuard.EnsureRuleAllowsAsync(rules, permissions, line.MaterialId, position, cancellationToken);
+            var here = contents.TryGetValue(position.Id, out var found) ? found : [];
+            if (StorageGuard.MixingProblem(rules, position, line.MaterialId, line.MfgMonth, here) is { } mixing)
+                throw new InvalidOperationException(mixing);
 
-            var capacity = PalletCapacityCalculator.EffectiveCapacityBoxes(position, line.Material);
-            var free = capacity - occupied[position.Id];
+            var free = StorageGuard.SpareBoxes(rules, position, line.MaterialId, here);
             if (destination.QuantityBoxes > free)
                 throw new InvalidOperationException($"Location {position.LocationCode} has only {Math.Max(0, free):0.###} free box(es).");
-            occupied[position.Id] += destination.QuantityBoxes;
         }
 
         var reason = request.Reason.Trim();

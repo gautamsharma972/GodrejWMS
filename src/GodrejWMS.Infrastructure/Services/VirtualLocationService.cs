@@ -168,7 +168,7 @@ public sealed class VirtualLocationService(AppDbContext db, IDateTimeProvider cl
             Column = sequence,
             Level = 1,
             LocationCode = $"VL-{codePart}-{sequence:D6}",
-            LocationTypeId = LocationTypeIds.Floor,
+            LocationTypeId = LocationTypeIds.Virtual,
             LocationSubtypeId = LocationSubtypeIds.Good,
             ZoneTypeId = ZoneTypeIds.Overflow,
             DistancePriority = 9999,

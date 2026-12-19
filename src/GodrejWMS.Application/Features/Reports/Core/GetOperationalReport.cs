@@ -1,3 +1,4 @@
+using GodrejWMS.Application.Common;
 using GodrejWMS.Application.Common.Interfaces;
 using GodrejWMS.Application.Common.Models;
 using GodrejWMS.Application.Common.Permissions;
@@ -42,6 +43,10 @@ public sealed class GetOperationalReportHandler(
         // (e.g. GetInwardPutawayTurnaroundHandler) already make for complex in-memory shaping.
         var totalCount = await query.CountAsync(ct);
         var rows = await query.ToListAsync(ct);
+        if (request.Kind is ReportKind.Capacity or ReportKind.RackStock or ReportKind.RackLevel or ReportKind.ZoneStock)
+        {
+            await CorrectFloorCapacityAsync(request.Kind, request.Filter, rows, ct);
+        }
 
         IOrderedEnumerable<ReportRow> ordered = (request.Sort, request.Descending) switch
         {
@@ -72,6 +77,38 @@ public sealed class GetOperationalReportHandler(
         }
 
         return new PaginatedList<ReportRow>(page, totalCount, request.Page, request.PageSize);
+    }
+
+    /// <summary>The capacity reports add up Max Pallets x the occupying material's pallet size per location, in SQL. A floor (mixed-material)
+    /// location counts pallets per material instead (see <see cref="LocationFill"/>), so its share is swapped for the pallet-based figures
+    /// here. Nothing changes when there are no floor locations.</summary>
+    private async Task CorrectFloorCapacityAsync(ReportKind kind, ReportFilter filter, List<ReportRow> groups, CancellationToken ct)
+    {
+        var fills = await LocationFill.FloorFillsAsync(db, filter.WarehouseId, ct);
+        if (fills.Count == 0)
+        {
+            return;
+        }
+
+        var ids = fills.Keys.ToList();
+        var floorRows = await Apply(Positions(), filter).Where(r => ids.Contains(r.Id)).ToListAsync(ct);
+        foreach (var row in floorRows)
+        {
+            var fill = fills[row.Id];
+            var capacity = fill.CapacityBoxes ?? 0m;
+            var available = Math.Max(0m, capacity - fill.Boxes);
+            var group = groups.FirstOrDefault(g => g.WarehouseId == row.WarehouseId
+                && g.Zone == (kind == ReportKind.ZoneStock ? row.Zone : "")
+                && g.Rack == (kind is ReportKind.RackStock or ReportKind.RackLevel ? row.Rack : "")
+                && g.Level == (kind == ReportKind.RackLevel ? row.Level : null));
+            if (group is null)
+            {
+                continue;
+            }
+
+            group.Capacity += capacity - row.Capacity;
+            group.Available += available - row.Available;
+        }
     }
 
     private IQueryable<ReportRow> Apply(IQueryable<ReportRow> q, ReportFilter f)

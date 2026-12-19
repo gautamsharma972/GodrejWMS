@@ -200,16 +200,38 @@ public sealed class ImportStockMasterFromExcelHandler(
         var allBatches = new List<StockBatch>(existingBatches);
         allBatches.AddRange(db.ChangeTracker.Entries<StockBatch>().Where(e => e.State == EntityState.Added).Select(e => e.Entity));
 
-        // A location holding several materials is only as roomy as its smallest pallet. Stock that already exists
-        // physically is still loaded; an over-full location is reported as a warning instead of rejecting rows.
+        // A location holding several materials is only as roomy as its smallest pallet (a floor location counts pallets per material
+        // instead). Stock that already exists physically is still loaded; an over-full location, or stock against a material's storage
+        // rule, is reported as a warning instead of rejecting rows.
         var warnings = new List<string>();
         var positionsById = positions.Values.ToDictionary(p => p.Id);
         var touchedPositions = valid.Select(v => v.PositionId).ToHashSet();
-        foreach (var group in allBatches
-                     .Where(b => touchedPositions.Contains(b.PalletPositionId) && b.QuantityBoxes > 0 && materialsById[b.MaterialId].IsActive)
-                     .GroupBy(b => b.PalletPositionId))
+        var touchedBatches = allBatches
+            .Where(b => touchedPositions.Contains(b.PalletPositionId) && b.QuantityBoxes > 0 && materialsById[b.MaterialId].IsActive)
+            .ToList();
+        var rules = await StorageRules.LoadAsync(db, touchedBatches.Select(b => b.MaterialId).Concat(valid.Select(v => v.MaterialId)), cancellationToken);
+        foreach (var group in touchedBatches.GroupBy(b => b.PalletPositionId))
         {
             var position = positionsById[group.Key];
+            if (positionEntities.TryGetValue(group.Key, out var entity))
+            {
+                foreach (var restricted in valid.Where(v => v.PositionId == group.Key).Select(v => v.MaterialId).Distinct()
+                             .Select(id => rules.Restriction(id, entity)).OfType<string>().Distinct())
+                {
+                    warnings.Add($"{position.LocationCode}: {restricted} Stock was loaded.");
+                }
+
+                if (rules.IsMixed(entity))
+                {
+                    if (StorageGuard.MixedOverfullText(rules, entity, group.Select(b => new LocationContent(b.MaterialId, b.MfgMonth, b.QuantityBoxes))) is { } over)
+                    {
+                        warnings.Add($"{over} Stock was loaded.");
+                    }
+
+                    continue;
+                }
+            }
+
             var palletSizes = group.Select(b => materialsById[b.MaterialId].PalletCapacityBoxes).ToList();
             var capacity = PalletCapacityCalculator.EffectiveCapacityBoxes(position.MaxPallets, palletSizes);
             var total = group.Sum(b => b.QuantityBoxes);

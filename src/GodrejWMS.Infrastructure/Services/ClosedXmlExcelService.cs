@@ -208,6 +208,16 @@ public class ClosedXmlExcelService : IExcelService
         var headerRow = FindHeaderRow(ws, "Material Number");
         var rows = new List<MaterialImportRow>();
 
+        // Optional storage columns, found by header so older 18-column files still import (they leave the overrides alone).
+        var lastHeader = ws.Row(headerRow).LastCellUsed()?.Address.ColumnNumber ?? 0;
+        int? ColumnOf(string header) => Enumerable.Range(1, lastHeader)
+            .Where(c => ws.Cell(headerRow, c).GetString().Trim().Equals(header, StringComparison.OrdinalIgnoreCase))
+            .Select(c => (int?)c).FirstOrDefault();
+        var storageRuleColumn = ColumnOf("Storage Rule");
+        var highestLevelColumn = ColumnOf("Highest Rack Level");
+        var floorSizeColumn = ColumnOf("Floor Pallet Size");
+        string? Optional(int? column, int row) => column is { } c ? ws.Cell(row, c).GetFormattedString().Trim() : null;
+
         var row = headerRow + 1;
         while (true)
         {
@@ -237,7 +247,10 @@ public class ClosedXmlExcelService : IExcelService
                 PalletCapacityBoxes: (int)ReadDecimal(ws.Cell(row, 15)),
                 MovementTypeCode: movementTypeCode,
                 SeasonCode: seasonCode,
-                RowNumber: row));
+                RowNumber: row,
+                StorageRuleText: Optional(storageRuleColumn, row),
+                HighestRackLevelText: Optional(highestLevelColumn, row),
+                FloorPalletSizeText: Optional(floorSizeColumn, row)));
 
             row++;
         }
@@ -266,7 +279,11 @@ public class ClosedXmlExcelService : IExcelService
             "Pallet Size",
             "Weight (KG)",
             "Season",
-            "Velocity"
+            "Velocity",
+            // Optional storage overrides; blank = the AOP Description's value.
+            "Storage Rule",
+            "Highest Rack Level",
+            "Floor Pallet Size"
         ];
 
         using var workbook = new XLWorkbook();
@@ -283,9 +300,9 @@ public class ClosedXmlExcelService : IExcelService
 
         var samples = new object[][]
         {
-            [40019311, "GK ADV FAST CARD PO10 P480 M10 CSD", "GK", "FAST CARD", "GGAF1", 480, 10, "GGAF1", 41.7, 23.9, 22.4, 22325, 0.08, 0.152, 20, 3.04, "Rainy", "FastMoving"],
-            [40031422, "GodprotektMagicHwNEEM 99.9%9gCombiM40P48", "Magic", "PROTEKT COMBI", "MPHRCN", 48, 40, "MPHRCN", 54, 24, 33, 42768, 0.08, 0.152, 20, 3.04, "Summer", "FastMoving"],
-            [40034354, "HIT CIK 125ML MRP75 P90", "Hit", "HIT CIK SMALL PACK", "SHAC1", 90, 75, "SHAC1", 50, 29.3, 34, 49810, 0.08, 0.152, 40, 6.08, "Rainy", "FastMoving"]
+            [40019311, "GK ADV FAST CARD PO10 P480 M10 CSD", "GK", "FAST CARD", "GGAF1", 480, 10, "GGAF1", 41.7, 23.9, 22.4, 22325, 0.08, 0.152, 20, 3.04, "Rainy", "FastMoving", "", "", ""],
+            [40031422, "GodprotektMagicHwNEEM 99.9%9gCombiM40P48", "Magic", "PROTEKT COMBI", "MPHRCN", 48, 40, "MPHRCN", 54, 24, 33, 42768, 0.08, 0.152, 20, 3.04, "Summer", "FastMoving", "Floor only", "", 30],
+            [40034354, "HIT CIK 125ML MRP75 P90", "Hit", "HIT CIK SMALL PACK", "SHAC1", 90, 75, "SHAC1", 50, 29.3, 34, 49810, 0.08, 0.152, 40, 6.08, "Rainy", "FastMoving", "Rack and floor", "Level 2 (-03)", 60]
         };
 
         for (var r = 0; r < samples.Length; r++)
@@ -310,7 +327,9 @@ public class ClosedXmlExcelService : IExcelService
             "Material Code", "Description", "Brand Code", "AOP Code", "Design Type", "Characteristic Value", "Pack Size",
             "MRP", "Velocity", "Length (mm)", "Width (mm)", "Height (mm)", "Volume (mm3)",
             "Net Weight (kg)", "Gross Weight (kg)", "Box Weight (kg)", "Pallet Size",
-            "Pallet Weight (kg)", "Preferred Zone", "Season", "Status"
+            "Pallet Weight (kg)", "Preferred Zone", "Season", "Status",
+            "Storage Rule", "Highest Rack Level", "Floor Pallet Size",
+            "Storage Rule (applied)", "Highest Rack Level (applied)", "Floor Pallet Size (applied)"
         ];
 
         using var workbook = new XLWorkbook();
@@ -343,6 +362,13 @@ public class ClosedXmlExcelService : IExcelService
                 : item.PreferredZoneTypeName + (item.RequirePreferredZone ? " (required)" : string.Empty);
             ws.Cell(rowNumber, 20).Value = item.SeasonName;
             ws.Cell(rowNumber, 21).Value = item.IsActive ? "Active" : "Inactive";
+            // The material's own overrides (blank = from the AOP Description), then what applies after inheritance.
+            ws.Cell(rowNumber, 22).Value = StorageRuleFields.ModeText(item.StorageMode) ?? string.Empty;
+            ws.Cell(rowNumber, 23).Value = StorageRuleFields.LevelText(item.MaxRackLevel) ?? string.Empty;
+            if (item.FloorPalletCapacityBoxes is { } ownFloor) ws.Cell(rowNumber, 24).Value = ownFloor;
+            ws.Cell(rowNumber, 25).Value = StorageRuleFields.ModeText(item.EffectiveStorageMode);
+            ws.Cell(rowNumber, 26).Value = StorageRuleFields.LevelText(item.EffectiveMaxRackLevel) ?? "No limit";
+            ws.Cell(rowNumber, 27).Value = item.EffectiveFloorPalletCapacityBoxes is { } floor ? floor : "Material pallet size";
             rowNumber++;
         }
 
@@ -357,6 +383,36 @@ public class ClosedXmlExcelService : IExcelService
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
         return stream.ToArray();
+    }
+
+    public IReadOnlyList<ExcelTableRow> ReadTable(Stream fileStream, string firstHeader)
+    {
+        using var workbook = LoadWorkbook(fileStream);
+        var ws = workbook.Worksheets.First();
+        var headerRow = FindHeaderRow(ws, firstHeader);
+        if (!ws.Cell(headerRow, 1).GetString().Contains(firstHeader, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"The sheet must have a header row starting with \"{firstHeader}\". Download the sample format.");
+        }
+
+        var lastColumn = ws.Row(headerRow).LastCellUsed()?.Address.ColumnNumber ?? 1;
+        var headers = Enumerable.Range(1, lastColumn).Select(c => ws.Cell(headerRow, c).GetString().Trim()).ToList();
+        var rows = new List<ExcelTableRow>();
+        for (var row = headerRow + 1; !string.IsNullOrWhiteSpace(ws.Cell(row, 1).GetString()); row++)
+        {
+            var cells = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            for (var c = 0; c < headers.Count; c++)
+            {
+                if (headers[c].Length > 0)
+                {
+                    cells.TryAdd(headers[c], ws.Cell(row, c + 1).GetFormattedString().Trim());
+                }
+            }
+
+            rows.Add(new ExcelTableRow(row, cells));
+        }
+
+        return rows;
     }
 
     public IReadOnlyList<LocationImportRow> ReadLocationMaster(Stream fileStream)
@@ -436,7 +492,7 @@ public class ClosedXmlExcelService : IExcelService
 
     public byte[] WriteAopLocationPreferences(IReadOnlyList<AopDescriptionLocationPreferenceDto> rows)
     {
-        string[] headers = ["AOP Code", "AOP Description", "Warehouse", "Rack", "Location From", "Location To", "Status"];
+        string[] headers = ["AOP Code", "AOP Description", "Warehouse", "Rack", "Location From", "Location To", "Status", "Priority", "Location Type", "Rule Warning"];
 
         using var workbook = new XLWorkbook();
         var ws = workbook.Worksheets.Add("AOP Location Preferences");
@@ -452,6 +508,9 @@ public class ClosedXmlExcelService : IExcelService
             ws.Cell(rowNum, 5).Value = item.FromLocationCode;
             ws.Cell(rowNum, 6).Value = item.ToLocationCode;
             ws.Cell(rowNum, 7).Value = item.IsActive ? "Active" : "Inactive";
+            ws.Cell(rowNum, 8).Value = item.Priority;
+            ws.Cell(rowNum, 9).Value = item.LocationTypeName;
+            ws.Cell(rowNum, 10).Value = item.RuleWarning ?? string.Empty;
             rowNum++;
         }
 
@@ -464,7 +523,7 @@ public class ClosedXmlExcelService : IExcelService
     public byte[] WriteLocationStockReport(IReadOnlyList<LocationStockReportRowDto> rows)
     {
         string[] headers =
-            ["Pallet Position", "Material Code", "Material Description", "AOP Description", "Design Type", "MFG Month", "Stock Qty", "Capacity", "In-stock", "GIT-IN", "GIT-OUT"];
+            ["Pallet Position", "Material Code", "Material Description", "AOP Description", "Design Type", "MFG Month", "Stock Qty", "Capacity", "In-stock", "GIT-IN", "GIT-OUT", "Location Type", "Pallets Used", "Max Pallets"];
 
         using var workbook = new XLWorkbook();
         var ws = workbook.Worksheets.Add("Location Stock");
@@ -492,6 +551,13 @@ public class ClosedXmlExcelService : IExcelService
             {
                 ws.Cell(rowNum, 7).Value = 0;
             }
+
+            // Appended columns (older readers of this file keep their column positions).
+            ws.Cell(rowNum, 12).Value = item.LocationType ?? string.Empty;
+            if (item.PalletsUsed is int palletsUsed)
+                ws.Cell(rowNum, 13).Value = palletsUsed;
+            if (item.MaxPallets is int maxPallets)
+                ws.Cell(rowNum, 14).Value = maxPallets;
 
             rowNum++;
         }

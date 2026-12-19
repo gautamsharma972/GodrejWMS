@@ -1,5 +1,7 @@
+using GodrejWMS.Application.Common;
 using GodrejWMS.Application.Common.Exceptions;
 using GodrejWMS.Application.Common.Interfaces;
+using GodrejWMS.Application.Common.Permissions;
 using GodrejWMS.Application.Features.Inward.Dtos;
 using GodrejWMS.Domain.Entities;
 using GodrejWMS.Domain.Services;
@@ -16,7 +18,7 @@ namespace GodrejWMS.Application.Features.Inward.Queries;
 /// </summary>
 public sealed record GetInwardPalletChangeOptionsQuery(int PutawayId) : IRequest<IReadOnlyList<InwardPalletChangeOptionDto>>;
 
-public sealed class GetInwardPalletChangeOptionsHandler(IApplicationDbContext db)
+public sealed class GetInwardPalletChangeOptionsHandler(IApplicationDbContext db, IPermissionService? permissions = null)
     : IRequestHandler<GetInwardPalletChangeOptionsQuery, IReadOnlyList<InwardPalletChangeOptionDto>>
 {
     public async Task<IReadOnlyList<InwardPalletChangeOptionDto>> Handle(
@@ -37,97 +39,71 @@ public sealed class GetInwardPalletChangeOptionsHandler(IApplicationDbContext db
         var material = await db.Materials
             .AsNoTracking()
             .FirstAsync(m => m.Id == putaway.InwardTransactionLine.MaterialId, cancellationToken);
-        var allowPkmMixing = await db.InwardTransactions
-            .AsNoTracking()
-            .Where(t => t.Id == putaway.InwardTransactionLine.InwardTransactionId)
-            .Select(t => (bool?)t.Warehouse.AllowPkmMixing)
-            .SingleOrDefaultAsync(cancellationToken) ?? true;
-
         // Every OTHER unconfirmed reservation counts as occupied; this putaway's own current
         // reservation is excluded so a location can show its true free capacity once this
         // quantity is moved off it.
-        var reservedByPosition = await db.InwardPutaways
+        var reservations = await db.InwardPutaways
             .AsNoTracking()
             .Where(p => !p.IsConfirmed && p.Id != putaway.Id)
-            .GroupBy(p => p.PalletPositionId)
-            .Select(g => new { PalletPositionId = g.Key, QuantityBoxes = g.Sum(p => p.QuantityBoxes) })
-            .ToDictionaryAsync(g => g.PalletPositionId, g => g.QuantityBoxes, cancellationToken);
-
-        // Same rule the allocation engine's Tier 2 consolidation and the manual-reroute command
-        // enforce: a position may only ever hold one material at a time, so a location already
-        // committed to a different SKU (by confirmed stock or another pending reservation) must
-        // not be offered as a candidate here.
-        var blockedByOtherMaterial = (await db.StockBatches
+            .Select(p => new
+            {
+                p.PalletPositionId, p.InwardTransactionLine.MaterialId, p.InwardTransactionLine.MfgMonth, p.QuantityBoxes,
+                p.InwardTransactionLine.Material.IsActive
+            })
+            .ToListAsync(cancellationToken);
+        var batches = await db.StockBatches
             .AsNoTracking()
-            .Where(b => b.QuantityBoxes > 0 && b.Material.IsActive && b.MaterialId != material.Id)
-            .Select(b => b.PalletPositionId)
-            .Distinct()
-            .ToListAsync(cancellationToken))
-            .Concat(await db.InwardPutaways
-                .AsNoTracking()
-                .Where(p => !p.IsConfirmed && p.InwardTransactionLine.Material.IsActive && p.Id != putaway.Id && p.InwardTransactionLine.MaterialId != material.Id)
-                .Select(p => p.PalletPositionId)
-                .Distinct()
-                .ToListAsync(cancellationToken))
-            .ToHashSet();
-
-        var blockedByDifferentPkm = allowPkmMixing
-            ? []
-            : (await db.StockBatches
-                .AsNoTracking()
-                .Where(b => b.QuantityBoxes > 0 && b.Material.IsActive && b.MaterialId == material.Id
-                    && b.MfgMonth != putaway.InwardTransactionLine.MfgMonth)
-                .Select(b => b.PalletPositionId)
-                .Distinct()
-                .ToListAsync(cancellationToken))
-                .Concat(await db.InwardPutaways
-                    .AsNoTracking()
-                    .Where(p => !p.IsConfirmed && p.Id != putaway.Id
-                        && p.InwardTransactionLine.MaterialId == material.Id
-                        && p.InwardTransactionLine.MfgMonth != putaway.InwardTransactionLine.MfgMonth)
-                    .Select(p => p.PalletPositionId)
-                    .Distinct()
-                    .ToListAsync(cancellationToken))
-                .ToHashSet();
+            .Where(b => b.QuantityBoxes > 0 && b.Material.IsActive)
+            .Select(b => new { b.PalletPositionId, b.MaterialId, b.MfgMonth, b.QuantityBoxes })
+            .ToListAsync(cancellationToken);
 
         var positions = await db.PalletPositions
             .AsNoTracking()
+            .Include(p => p.LocationSubtype)
+            .Include(p => p.ZoneType)
             .Where(p => p.IsActive && !p.IsVirtual)
-            .Select(p => new
-            {
-                p.Id,
-                p.LocationCode,
-                p.LocationSubtypeId,
-                LocationSubtypeCode = p.LocationSubtype.Code,
-                LocationSubtypeName = p.LocationSubtype.DisplayName,
-                p.ZoneTypeId,
-                ZoneTypeCode = p.ZoneType.Code,
-                ZoneTypeName = p.ZoneType.DisplayName,
-                p.DistancePriority,
-                p.MaxPallets,
-                OccupiedBoxes = p.StockBatches.Where(b => b.Material.IsActive).Sum(b => (decimal?)b.QuantityBoxes) ?? 0m
-            })
             .ToListAsync(cancellationToken);
 
         var pickPending = await StockFlowStatus.PickPendingPositionsAsync(db, null, cancellationToken);
+        var rules = await StorageRules.LoadAsync(db, [material.Id], cancellationToken);
+        var waiting = await StorageGuard.WaitingPicksAsync(db, rules, positions, cancellationToken);
+
+        // Capacity counts every reservation; the material / PKM mixing rule (the same one the engine and the manual-reroute command
+        // enforce) ignores deactivated materials, which no longer occupy their location.
+        var contents = batches.Select(b => (b.PalletPositionId, Content: new LocationContent(b.MaterialId, b.MfgMonth, b.QuantityBoxes), Active: true))
+            .Concat(reservations.Select(r => (r.PalletPositionId, Content: new LocationContent(r.MaterialId, r.MfgMonth, r.QuantityBoxes), Active: r.IsActive)))
+            .Concat(waiting.SelectMany(w => w.Value.Select(c => (PalletPositionId: w.Key, Content: c, Active: true))))
+            .GroupBy(x => x.PalletPositionId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+        await StorageGuard.LoadContentMaterialsAsync(db, rules, contents.Values.SelectMany(c => c.Select(x => x.Content)), cancellationToken);
+
+        // A location the material's storage rule forbids (floor only, rack only, highest level) is offered only to a supervisor.
+        var canOverride = await GroundFloorRule.CanOverrideAsync(permissions, cancellationToken);
+        var typeNames = await db.LocationTypes.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.DisplayName, cancellationToken);
 
         var options = positions
             .Select(p =>
             {
-                var reserved = reservedByPosition.GetValueOrDefault(p.Id);
-                var occupied = p.OccupiedBoxes + reserved;
-                var effectiveCapacity = PalletCapacityCalculator.EffectiveCapacityBoxes(p.MaxPallets, material.PalletCapacityBoxes);
-                var free = Math.Max(0, effectiveCapacity - occupied);
+                var here = contents.TryGetValue(p.Id, out var found) ? found : [];
+                var all = here.Select(x => x.Content).ToList();
+                var occupied = all.Where(c => c.Boxes > 0).Sum(c => c.Boxes);
+                var effectiveCapacity = PalletCapacityCalculator.EffectiveCapacityBoxes(p.MaxPallets, rules.PalletSize(material.Id, p));
+                var free = Math.Max(0, StorageGuard.SpareBoxes(rules, p, material.Id, all));
                 var isCurrent = p.Id == putaway.PalletPositionId;
+                var compatible = StorageGuard.MixingProblem(rules, p, material.Id, putaway.InwardTransactionLine.MfgMonth,
+                        here.Where(x => x.Active).Select(x => x.Content)) is null
+                    && (canOverride || rules.Restriction(material.Id, p) is null);
 
-                return new InwardPalletChangeOptionDto(
-                    p.Id, p.LocationCode, p.LocationSubtypeId, p.LocationSubtypeCode, p.LocationSubtypeName,
-                    p.ZoneTypeId, p.ZoneTypeCode, p.ZoneTypeName, p.DistancePriority,
-                    (int)effectiveCapacity, occupied, free, isCurrent, pickPending.ContainsKey(p.Id));
+                return (Compatible: compatible, Dto: new InwardPalletChangeOptionDto(
+                    p.Id, p.LocationCode, p.LocationSubtypeId, p.LocationSubtype.Code, p.LocationSubtype.DisplayName,
+                    p.ZoneTypeId, p.ZoneType.Code, p.ZoneType.DisplayName, p.DistancePriority,
+                    (int)effectiveCapacity, occupied, free, isCurrent, pickPending.ContainsKey(p.Id),
+                    typeNames.GetValueOrDefault(p.LocationTypeId, ""), p.MaxPallets,
+                    rules.IsMixed(p) ? rules.PalletsUsed(p, all.Where(c => c.Boxes > 0).Select(c => (c.MaterialId, c.Boxes))) : null));
             })
-            .Where(o => o.IsCurrent || (o.LocationSubtypeId == putaway.PalletPosition.LocationSubtypeId && o.FreeBoxes > 0
-                && !blockedByOtherMaterial.Contains(o.Id) && !blockedByDifferentPkm.Contains(o.Id)
-                && (!material.RequirePreferredZone || !material.PreferredZoneTypeId.HasValue || o.ZoneTypeId == material.PreferredZoneTypeId.Value)))
+            .Where(o => o.Dto.IsCurrent || (o.Compatible && o.Dto.LocationSubtypeId == putaway.PalletPosition.LocationSubtypeId && o.Dto.FreeBoxes > 0
+                && (!material.RequirePreferredZone || !material.PreferredZoneTypeId.HasValue || o.Dto.ZoneTypeId == material.PreferredZoneTypeId.Value)))
+            .Select(o => o.Dto)
             .OrderByDescending(o => o.IsCurrent)
             .ThenBy(o => o.DistancePriority)
             .ThenBy(o => o.LocationCode)

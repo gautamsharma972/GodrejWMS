@@ -247,4 +247,8 @@ public sealed record InwardPalletChangeOptionDto(
     decimal FreeBoxes,
     bool IsCurrent,
     // GIT-OUT: a pick here is not submitted yet. Still selectable, but the screens warn.
-    bool HasOpenPick = false);
+    bool HasOpenPick = false,
+    // Location type and pallets, for the screens to show "Floor · 1 of 3 pallets free". PalletsUsed is set for floor (mixed) locations only.
+    string LocationTypeName = "",
+    int MaxPallets = 1,
+    int? PalletsUsed = null);

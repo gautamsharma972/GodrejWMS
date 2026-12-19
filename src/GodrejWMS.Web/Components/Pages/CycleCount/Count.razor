@@ -23,6 +23,7 @@
 
     @if (_error is not null) { <div class="alert alert-danger" role="alert">@_error</div> }
     @if (_message is not null) { <div class="alert alert-success" role="status">@_message</div> }
+    @if (_storageWarning is not null) { <div class="alert alert-warning" role="status">@_storageWarning</div> }
 
     @if (_batch is null)
     {
@@ -464,6 +465,7 @@
     private bool _busy;
     private string? _error;
     private string? _message;
+    private string? _storageWarning;
 
     private static readonly string[] MonthLabels = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
@@ -608,19 +610,22 @@
         if (_busy || _edit is null) return;
         _busy = true;
         _editError = null;
+        _storageWarning = null;
         try
         {
             var number = SelectedMaterial?.MaterialNumber;
+            CycleCountCardDto saved;
             if (_edit.Id == 0)
             {
                 if (_edit.PalletPositionId == 0) throw new InvalidOperationException("Select the location where the stock was found.");
-                await Mediator.Send(new AddCycleCountFoundStockCommand(_batch!.Id, _edit.PalletPositionId, number ?? 0, PkmText(_edit), _edit.Quantity, _edit.StockSubtype));
+                saved = await Mediator.Send(new AddCycleCountFoundStockCommand(_batch!.Id, _edit.PalletPositionId, number ?? 0, PkmText(_edit), _edit.Quantity, _edit.StockSubtype));
             }
             else
             {
-                await Mediator.Send(new CorrectCycleCountCardCommand(_edit.Id, number, PkmText(_edit) is { Length: > 0 } pt ? pt : null, _edit.Quantity, _edit.StockSubtype));
+                saved = await Mediator.Send(new CorrectCycleCountCardCommand(_edit.Id, number, PkmText(_edit) is { Length: > 0 } pt ? pt : null, _edit.Quantity, _edit.StockSubtype));
             }
 
+            _storageWarning = saved.StorageWarning is { } w ? $"{saved.LocationCode}: {w}" : null;
             _edit = null;
             await LoadCardsAsync();
         }

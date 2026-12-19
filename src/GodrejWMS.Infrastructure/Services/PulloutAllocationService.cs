@@ -83,6 +83,13 @@ public class PulloutAllocationService(IApplicationDbContext db, IOptions<Picking
         // material/order trait, independent of any one location's MaxPallets.
         var palletCapacityBoxes = batches.Count > 0 ? (decimal)batches[0].Material.PalletCapacityBoxes : 0m;
 
+        // A rack batch is full when it fills the location (Max Pallets x pallet size, unchanged). A floor location is shared by
+        // several materials, so there a batch counts as full when it holds at least one whole pallet at the material's floor size.
+        var rules = await StorageRules.LoadAsync(db, [materialId], cancellationToken);
+        bool IsFull(StockBatch b) => rules.IsMixed(b.PalletPosition)
+            ? b.QuantityBoxes >= rules.PalletSize(materialId, b.PalletPosition)
+            : b.QuantityBoxes >= b.Material.PalletCapacityBoxes * b.PalletPosition.MaxPallets;
+
         // Recover the (PKM, virtual-tier) buckets the static sort already produced - a grouping,
         // not a re-sort, since the list is already sorted contiguously by this key.
         var buckets = batches.GroupBy(b => (b.MfgMonth, Tier: virtualFirst && b.PalletPosition.IsVirtual ? 0 : 1));
@@ -98,7 +105,7 @@ public class PulloutAllocationService(IApplicationDbContext db, IOptions<Picking
             var partial = new List<StockBatch>();
             foreach (var batch in bucket)
             {
-                if (batch.QuantityBoxes >= batch.Material.PalletCapacityBoxes * batch.PalletPosition.MaxPallets)
+                if (IsFull(batch))
                     full.Add(batch);
                 else
                     partial.Add(batch);

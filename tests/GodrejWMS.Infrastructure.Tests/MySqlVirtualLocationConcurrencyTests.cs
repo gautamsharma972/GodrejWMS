@@ -41,7 +41,7 @@ public class MySqlVirtualLocationConcurrencyTests
         {
             await setup.Database.EnsureCreatedAsync();
             setup.Warehouses.Add(new Warehouse { Id = 1, Code = "GDR1", Name = "Godrej 1" });
-            setup.LocationTypes.Add(new LocationType { Id = LocationTypeIds.Floor, Code = "FLOOR", DisplayName = "Floor" });
+            setup.LocationTypes.Add(new LocationType { Id = LocationTypeIds.Virtual, Code = "VIRTUAL", DisplayName = "Virtual", AutoPutaway = true });
             setup.LocationSubtypes.Add(new LocationSubtype { Id = LocationSubtypeIds.Good, Code = "GOOD", DisplayName = "Good" });
             setup.ZoneTypes.Add(new ZoneType { Id = ZoneTypeIds.Overflow, Code = "Overflow", DisplayName = "Overflow" });
             await setup.SaveChangesAsync();
@@ -113,7 +113,7 @@ public class MySqlVirtualLocationCreationConcurrencyTests
         {
             await setup.Database.EnsureCreatedAsync();
             setup.Warehouses.Add(new Warehouse { Id = 1, Code = "GDR1", Name = "Godrej 1" });
-            setup.LocationTypes.Add(new LocationType { Id = LocationTypeIds.Floor, Code = "FLOOR", DisplayName = "Floor" });
+            setup.LocationTypes.Add(new LocationType { Id = LocationTypeIds.Virtual, Code = "VIRTUAL", DisplayName = "Virtual", AutoPutaway = true });
             setup.LocationSubtypes.Add(new LocationSubtype { Id = LocationSubtypeIds.Good, Code = "GOOD", DisplayName = "Good" });
             setup.ZoneTypes.Add(new ZoneType { Id = ZoneTypeIds.Overflow, Code = "Overflow", DisplayName = "Overflow" });
             await setup.SaveChangesAsync();

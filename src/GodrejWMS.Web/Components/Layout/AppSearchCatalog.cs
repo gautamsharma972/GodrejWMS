@@ -15,7 +15,9 @@ public static class AppSearchCatalog
     [
         new("Dashboard", "", "Operate", "bi-speedometer2", ["home", "overview"]),
         new("Current Inventory", "inventory-master", "Operate", "bi-database-check", ["inventory master", "stock", "current stock", "sku stock", "pkm"]),
-        new("Racks & Pallets", "racks", "Operate", "bi-grid-3x3-gap", ["rack", "pallet", "layout"]),
+        new("Racks & Floor Areas", "racks", "Operate", "bi-grid-3x3-gap", ["rack", "pallet", "layout", "floor"]),
+        new("Floor Map", "floor-map", "Operate", "bi-grid", ["floor", "map", "zone", "pallet", "2d"]),
+        new("Warehouse Heatmap", "heatmap", "Operate", "bi-thermometer-half", ["heatmap", "heat", "map", "fill", "activity", "utilisation", "utilization"]),
         new("Location Master", "locations", "Operate", "bi-geo-alt", ["location", "bin", "position", "pallet position"]),
         new("Brand Picker Mapping", "brand-pickers", "Operate", "bi-person-lines-fill", ["brand", "picker", "mapping", "my list", "assign"]),
         new("Generate Location Barcode", "location-barcodes", "Operate", "bi-upc-scan", ["barcode", "qr", "label", "print location"]),

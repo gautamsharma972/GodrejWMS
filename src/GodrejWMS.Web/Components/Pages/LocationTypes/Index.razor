@@ -3,6 +3,7 @@
 @using GodrejWMS.Application.Features.LocationTypes.Commands
 @using GodrejWMS.Application.Features.LocationTypes.Dtos
 @using GodrejWMS.Application.Features.LocationTypes.Queries
+@using GodrejWMS.Domain.Entities
 @inject IMediator Mediator
 @inject ILogger<Index> Logger
 
@@ -13,7 +14,7 @@
         <div>
             <div class="eyebrow">Master Data</div>
             <h1>Location Types</h1>
-            <p class="page-kicker">Manage the location types (Rack/Pallet/Floor/Yard and any you add) - display name, description, sort order, and active status.</p>
+            <p class="page-kicker">Manage the location types and how each one stores stock: whether a location may hold several materials or several PKMs of one material, whether put-away suggests it automatically, and how many pallets a new location of the type holds.</p>
         </div>
         <div class="header-actions">
             <PermissionAuthorize Permission="@GodrejWMS.Application.Common.Permissions.PermissionKeys.Masters.Create">
@@ -55,7 +56,7 @@
                     <div>
                         <div class="eyebrow">New code</div>
                         <h2 class="slide-over-title" id="location-type-create-title">Create Location Type</h2>
-                        <p class="slide-over-subtitle">Location type codes are referenced from the Location and Rack Masters. A same-rack consolidation cutoff row (level 2) is created for it automatically.</p>
+                        <p class="slide-over-subtitle">Location type codes are referenced from the Location and Rack Masters. It starts with mixing and automatic put-away off; switch on what it needs in the list.</p>
                     </div>
                     <button type="button" class="slide-over-close" title="Close" aria-label="Close create form" @onclick="CloseCreateForm">
                         <i class="bi bi-x-lg" aria-hidden="true"></i>
@@ -154,6 +155,11 @@
                         <th>Display Name</th>
                         <th>Description</th>
                         <th class="text-end">Sort Order</th>
+                        <th class="text-center" title="A location may hold different materials, each on its own pallet (for example Floor).">Mixed materials</th>
+                        <th class="text-center" title="A location may hold more than one PKM (batch) of the same material. This replaces the old switch on the Warehouses screen.">PKM mixing</th>
+                        <th class="text-center" title="Put-away suggests locations of this type automatically. Leave off until locations, rules and pallet sizes are set up.">Auto put-away</th>
+                        <th class="text-end" title="Pallets per location used when a location of this type is created. Empty = 1.">Default pallets</th>
+                        <th class="text-end">Locations</th>
                         <th>Active</th>
                         <th class="table-actions"></th>
                     </tr>
@@ -196,11 +202,32 @@
                                     </NotAuthorized>
                                 </PermissionAuthorize>
                             </td>
+                            @if (row.IsSystem)
+                            {
+                                <td colspan="4" class="text-muted small">System type for overflow and GIT locations. Its behaviour is fixed.</td>
+                            }
+                            else
+                            {
+                                <td class="text-center">@Switch(row.AllowMixedMaterials, e => Update(row.Id, r => r with { AllowMixedMaterials = IsOn(e) }), $"Mixed materials for {row.DisplayName}")</td>
+                                <td class="text-center">@Switch(row.AllowPkmMixing, e => Update(row.Id, r => r with { AllowPkmMixing = IsOn(e) }), $"PKM mixing for {row.DisplayName}")</td>
+                                <td class="text-center">@Switch(row.AutoPutaway, e => Update(row.Id, r => r with { AutoPutaway = IsOn(e) }), $"Automatic put-away for {row.DisplayName}")</td>
+                                <td class="text-end" style="max-width: 110px">
+                                    <PermissionAuthorize Permission="@GodrejWMS.Application.Common.Permissions.PermissionKeys.Masters.Edit">
+                                        <ChildContent>
+                                            <input type="number" min="1" max="99" class="form-control" value="@row.DefaultMaxPallets" placeholder="-"
+                                                   aria-label="@($"Default pallets for {row.DisplayName}")"
+                                                   @onchange="e => OnDefaultPalletsChanged(row.Id, e)" />
+                                        </ChildContent>
+                                        <NotAuthorized>@(row.DefaultMaxPallets?.ToString() ?? "-")</NotAuthorized>
+                                    </PermissionAuthorize>
+                                </td>
+                            }
+                            <td class="text-end">@row.LocationCount.ToString("N0")</td>
                             <td>
                                 <PermissionAuthorize Permission="@GodrejWMS.Application.Common.Permissions.PermissionKeys.Masters.Deactivate">
                                     <ChildContent>
                                         <div class="form-check">
-                                            <input type="checkbox" class="form-check-input" checked="@row.IsActive"
+                                            <input type="checkbox" class="form-check-input" checked="@row.IsActive" disabled="@row.IsSystem"
                                                    @onchange="e => OnActiveChanged(row.Id, e)" />
                                         </div>
                                     </ChildContent>
@@ -211,9 +238,12 @@
                             </td>
                             <td class="table-actions">
                                 <PermissionAuthorize Permission="@GodrejWMS.Application.Common.Permissions.PermissionKeys.Masters.Delete">
+                                    @if (!LocationTypeCodes.BuiltIn.Contains(row.Code))
+                                    {
                                     <button class="btn btn-sm btn-outline-danger" title="@($"Delete {row.DisplayName}")" aria-label="@($"Delete {row.DisplayName}")" @onclick="() => ShowDeleteConfirm(row)">
                                         <i class="bi bi-trash" aria-hidden="true"></i>
                                     </button>
+                                    }
                                 </PermissionAuthorize>
                             </td>
                         </tr>
@@ -264,6 +294,29 @@
         Update(id, r => r with { IsActive = isActive });
     }
 
+    private static bool IsOn(ChangeEventArgs e) => e.Value is bool b && b;
+
+    private void OnDefaultPalletsChanged(int id, ChangeEventArgs e)
+    {
+        var text = e.Value?.ToString();
+        int? pallets = int.TryParse(text, out var n) && n > 0 ? n : null;
+        Update(id, r => r with { DefaultMaxPallets = pallets });
+    }
+
+    private RenderFragment Switch(bool value, Action<ChangeEventArgs> changed, string label) => __builder =>
+    {
+        <PermissionAuthorize Permission="@GodrejWMS.Application.Common.Permissions.PermissionKeys.Masters.Edit">
+            <ChildContent>
+                <div class="form-check form-switch d-inline-block m-0">
+                    <input type="checkbox" role="switch" class="form-check-input" checked="@value" aria-label="@label" @onchange="changed" />
+                </div>
+            </ChildContent>
+            <NotAuthorized>
+                <span class="status-pill @(value ? "success" : "inactive")">@(value ? "Yes" : "No")</span>
+            </NotAuthorized>
+        </PermissionAuthorize>
+    };
+
     private void Update(int id, Func<LocationTypeDto, LocationTypeDto> apply)
     {
         if (_rows is null)
@@ -291,7 +344,8 @@
         try
         {
             var assignments = _rows
-                .Select(r => new LocationTypeAssignment(r.Id, r.DisplayName, r.Description, r.SortOrder, r.IsActive))
+                .Select(r => new LocationTypeAssignment(r.Id, r.DisplayName, r.Description, r.SortOrder, r.IsActive,
+                    r.AllowMixedMaterials, r.AllowPkmMixing, r.AutoPutaway, r.DefaultMaxPallets ?? 0))
                 .ToList();
             await Mediator.Send(new UpdateLocationTypesCommand(assignments));
             _savedMessage = "Location types saved.";

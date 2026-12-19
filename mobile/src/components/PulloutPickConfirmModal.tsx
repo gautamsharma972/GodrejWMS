@@ -12,6 +12,7 @@ import { SearchField } from "./ui/SearchField";
 import { TextField } from "./ui/TextField";
 import { colors, radius, shadow, spacing, typography, themed } from "../theme";
 import type { AopLocationOptionDto, ConfirmPickResult, PickRemainderDto, RelocationSuggestionDto } from "../types/api";
+import { locationTypeMeta } from "../utils/location";
 import { errorPulse, lightTap, successPulse } from "../utils/haptics";
 
 export interface ConfirmablePick {
@@ -365,7 +366,7 @@ export function PulloutPickConfirmModal({ pick, token, onClose, onDone }: Props)
                 }}
               >
                 <View style={[styles.choiceIcon, moveEnabled && destination?.id === suggestion.palletPositionId && styles.choiceIconActive]}><AppIcon name="arrow-forward" size={20} color={moveEnabled && destination?.id === suggestion.palletPositionId ? colors.primary : colors.textSecondary} /></View>
-                <View style={styles.choiceCopy}><Text style={styles.choiceTitle}>{suggestion.locationCode}{suggestion.isVirtual ? "  (virtual)" : ""}</Text><Text style={styles.choiceMeta}>{suggestion.reason}</Text></View>
+                <View style={styles.choiceCopy}><Text style={styles.choiceTitle}>{suggestion.locationCode}{suggestion.isVirtual ? "  (virtual)" : ""}</Text><Text style={styles.choiceMeta}>{suggestion.reason}</Text>{locationTypeMeta(suggestion.locationTypeName, suggestion.maxPallets, suggestion.palletsUsed) !== "" && <Text style={styles.choiceMeta}>{locationTypeMeta(suggestion.locationTypeName, suggestion.maxPallets, suggestion.palletsUsed)}</Text>}</View>
                 <AppIcon name={moveEnabled && destination?.id === suggestion.palletPositionId ? "checkmark-circle" : "ellipse-outline"} size={22} color={moveEnabled && destination?.id === suggestion.palletPositionId ? colors.primary : colors.borderStrong} />
               </TouchableOpacity>
             ))}

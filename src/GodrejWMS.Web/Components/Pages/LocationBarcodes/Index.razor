@@ -93,6 +93,24 @@
 @code {
     private const int PreviewCount = 6;
 
+    // Deep link from Location Master's Add Location: /location-barcodes?warehouse=1&rack=FL&location=FL-01-04
+    [SupplyParameterFromQuery(Name = "warehouse")] public int? WarehouseParam { get; set; }
+    [SupplyParameterFromQuery(Name = "rack")] public string? RackParam { get; set; }
+    [SupplyParameterFromQuery(Name = "location")] public string? LocationParam { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (WarehouseParam is not { } warehouseId) return;
+        await OnWarehouseChangedAsync(warehouseId);
+        if (string.IsNullOrWhiteSpace(RackParam) || !_racks.Any(r => r.RackCode == RackParam)) return;
+        await OnRackChangedAsync(new ChangeEventArgs { Value = RackParam });
+        if (_locations.FirstOrDefault(l => l.LocationCode == LocationParam) is { } only)
+        {
+            _fromId = _toId = only.PalletPositionId;
+            _context++;
+        }
+    }
+
     private int? _warehouseId;
     private IReadOnlyList<LocationLabelRackDto> _racks = [];
     private string _rack = string.Empty;

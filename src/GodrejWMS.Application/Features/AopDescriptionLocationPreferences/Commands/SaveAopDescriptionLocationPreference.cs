@@ -12,7 +12,8 @@ namespace GodrejWMS.Application.Features.AopDescriptionLocationPreferences.Comma
 public sealed record CreateAopDescriptionLocationPreferenceCommand(
     int AopDescriptionId,
     int FromPalletPositionId,
-    int ToPalletPositionId) : IRequest<int>;
+    int ToPalletPositionId,
+    int Priority = 1) : IRequest<int>;
 
 public sealed class CreateAopDescriptionLocationPreferenceValidator : AbstractValidator<CreateAopDescriptionLocationPreferenceCommand>
 {
@@ -21,6 +22,7 @@ public sealed class CreateAopDescriptionLocationPreferenceValidator : AbstractVa
         RuleFor(x => x.AopDescriptionId).GreaterThan(0).WithMessage("Select an active AOP Description.");
         RuleFor(x => x.FromPalletPositionId).GreaterThan(0);
         RuleFor(x => x.ToPalletPositionId).GreaterThan(0);
+        RuleFor(x => x.Priority).InclusiveBetween(1, 99);
     }
 }
 
@@ -40,6 +42,7 @@ public sealed class CreateAopDescriptionLocationPreferenceHandler(
             AopDescriptionId = request.AopDescriptionId,
             FromPalletPositionId = request.FromPalletPositionId,
             ToPalletPositionId = request.ToPalletPositionId,
+            Priority = request.Priority,
             IsActive = true,
             CreatedAt = clock.UtcNow,
             CreatedByUserId = currentUser.UserId
@@ -56,7 +59,8 @@ public sealed record UpdateAopDescriptionLocationPreferenceCommand(
     int AopDescriptionId,
     int FromPalletPositionId,
     int ToPalletPositionId,
-    bool IsActive) : IRequest;
+    bool IsActive,
+    int? Priority = null) : IRequest; // Priority: null keeps the stored value
 
 public sealed class UpdateAopDescriptionLocationPreferenceValidator : AbstractValidator<UpdateAopDescriptionLocationPreferenceCommand>
 {
@@ -66,6 +70,7 @@ public sealed class UpdateAopDescriptionLocationPreferenceValidator : AbstractVa
         RuleFor(x => x.AopDescriptionId).GreaterThan(0).WithMessage("Select an active AOP Description.");
         RuleFor(x => x.FromPalletPositionId).GreaterThan(0);
         RuleFor(x => x.ToPalletPositionId).GreaterThan(0);
+        RuleFor(x => x.Priority).InclusiveBetween(1, 99).When(x => x.Priority.HasValue);
     }
 }
 
@@ -87,6 +92,7 @@ public sealed class UpdateAopDescriptionLocationPreferenceHandler(
         entity.FromPalletPositionId = request.FromPalletPositionId;
         entity.ToPalletPositionId = request.ToPalletPositionId;
         entity.IsActive = request.IsActive;
+        if (request.Priority is { } priority) entity.Priority = priority;
         entity.UpdatedAt = clock.UtcNow;
         entity.UpdatedByUserId = currentUser.UserId;
         await db.SaveChangesAsync(cancellationToken);

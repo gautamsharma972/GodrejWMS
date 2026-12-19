@@ -69,6 +69,17 @@ public sealed class GetPalletPositionByCodeHandler(IApplicationDbContext db)
         var capacityBoxes = position.OccupyingPalletCapacityBoxes is { } palletCapacity
             ? (int?)PalletCapacityCalculator.EffectiveCapacityBoxes(position.MaxPallets, palletCapacity)
             : null;
+        var occupiedBoxes = position.OccupiedBoxes;
+        var isFull = capacityBoxes is { } capForFull && occupiedBoxes >= capForFull;
+        int? palletsUsed = null;
+        // A floor (mixed-material) location counts pallets per material, boxes waiting to be picked included (see LocationFill).
+        if ((await LocationFill.FloorFillsAsync(db, null, cancellationToken, [position.Id])).TryGetValue(position.Id, out var floor))
+        {
+            capacityBoxes = floor.CapacityBoxes is { } floorCapacity ? (int)floorCapacity : null;
+            occupiedBoxes = floor.Boxes;
+            isFull = floor.IsFull;
+            palletsUsed = floor.PalletsUsed;
+        }
 
         return new PalletPositionDto(
             position.Id,
@@ -89,9 +100,9 @@ public sealed class GetPalletPositionByCodeHandler(IApplicationDbContext db)
             position.DistancePriority,
             position.MaxPallets,
             capacityBoxes,
-            position.OccupiedBoxes,
-            capacityBoxes is { } cap ? Math.Max(0, cap - position.OccupiedBoxes) : null,
-            capacityBoxes is { } capForFull && position.OccupiedBoxes >= capForFull,
+            occupiedBoxes,
+            capacityBoxes is { } cap ? Math.Max(0, cap - occupiedBoxes) : null,
+            isFull,
             position.IsActive,
             position.Stock.Select(s => new PalletPositionStockDto(
                 s.MaterialNumber,
@@ -102,6 +113,7 @@ public sealed class GetPalletPositionByCodeHandler(IApplicationDbContext db)
                 s.StockSubtypeName,
                 s.QuantityBoxes,
                 s.MaterialId,
-                s.MfgMonth)).ToList());
+                s.MfgMonth)).ToList(),
+            PalletsUsed: palletsUsed);
     }
 }

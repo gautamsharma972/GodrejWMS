@@ -540,16 +540,12 @@ public class PalletAllocationServiceTests
     }
 
     [Fact]
-    public async Task AllocateAsync_WhenWarehouseBlocksPkmMixing_UsesEmptyPositionForDifferentMfgMonth()
+    public async Task AllocateAsync_WhenRackTypeBlocksPkmMixing_UsesEmptyPositionForDifferentMfgMonth()
     {
         var (db, material, _) = SeedWarehouse(capacityBoxes: 40);
-        db.Warehouses.Add(new Warehouse
-        {
-            Id = 1,
-            Code = "GCPL",
-            Name = "GCPL",
-            AllowPkmMixing = false
-        });
+        // PKM mixing is decided by the location type (the warehouse switch is no longer read, so it is left on here).
+        db.Warehouses.Add(new Warehouse { Id = 1, Code = "GCPL", Name = "GCPL", AllowPkmMixing = true });
+        db.LocationTypes.Add(new LocationType { Id = LocationTypeIds.Rack, Code = "Rack", DisplayName = "Rack", AllowPkmMixing = false, AutoPutaway = true });
 
         var occupiedPosition = db.PalletPositions.First(p => p.LocationCode == "A-01-01");
         AddStock(db, material, occupiedPosition, mfgMonth: 201001, quantityBoxes: 30);
@@ -564,16 +560,12 @@ public class PalletAllocationServiceTests
     }
 
     [Fact]
-    public async Task AllocateAsync_WhenWarehouseBlocksPkmMixing_DoesNotTopUpLegacyMixedPosition()
+    public async Task AllocateAsync_WhenRackTypeBlocksPkmMixing_DoesNotTopUpLegacyMixedPosition()
     {
         var (db, material, _) = SeedWarehouse(capacityBoxes: 40);
-        db.Warehouses.Add(new Warehouse
-        {
-            Id = 1,
-            Code = "GCPL",
-            Name = "GCPL",
-            AllowPkmMixing = false
-        });
+        // PKM mixing is decided by the location type (the warehouse switch is no longer read, so it is left on here).
+        db.Warehouses.Add(new Warehouse { Id = 1, Code = "GCPL", Name = "GCPL", AllowPkmMixing = true });
+        db.LocationTypes.Add(new LocationType { Id = LocationTypeIds.Rack, Code = "Rack", DisplayName = "Rack", AllowPkmMixing = false, AutoPutaway = true });
 
         var mixedPosition = db.PalletPositions.First(p => p.LocationCode == "A-01-01");
         AddStock(db, material, mixedPosition, mfgMonth: 201001, quantityBoxes: 10);

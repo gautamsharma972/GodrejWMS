@@ -162,7 +162,7 @@ public sealed class ConfirmPulloutPicklistHandler(
             }
 
             var problem = await RelocationRules.ValidateDestinationAsync(
-                db, destination, line.MaterialId, source.Id, transaction.WarehouseId, quantity, cancellationToken);
+                db, destination, line.MaterialId, source.Id, transaction.WarehouseId, quantity, cancellationToken, permissions);
             if (problem is not null)
             {
                 throw new InvalidOperationException($"{problem} Edit the pick and choose another location.");

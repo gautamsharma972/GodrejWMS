@@ -15,7 +15,13 @@ public sealed record RackDto(
     int TotalPositions,
     int TotalCapacityBoxes,
     int OccupiedPositions,
-    decimal OccupancyPercent);
+    decimal OccupancyPercent,
+    int LocationTypeId = GodrejWMS.Domain.Entities.LocationTypeIds.Rack,
+    string LocationTypeName = "Rack",
+    int TotalPallets = 0,
+    int? MapRow = null,
+    int? MapOrder = null,
+    int WarehouseId = 0);
 
 public sealed record PalletPositionDto(
     int Id,
@@ -46,7 +52,9 @@ public sealed record PalletPositionDto(
     IReadOnlyList<PalletPositionStockDto> Stock,
     IReadOnlyList<PalletPositionReservationDto>? PendingReservations = null,
     bool IsVirtual = false,
-    string? VirtualStatus = null);
+    string? VirtualStatus = null,
+    // Floor (mixed-material) locations only: pallets in use, counted per material at its floor pallet size.
+    int? PalletsUsed = null);
 
 public sealed record PalletPositionReservationDto(
     string ReferenceNumber,

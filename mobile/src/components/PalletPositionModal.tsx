@@ -6,6 +6,7 @@ import { LoadingView } from "./ui/LoadingView";
 import { StatusBadge } from "./ui/StatusBadge";
 import { colors, spacing, typography, themed } from "../theme";
 import type { PalletPositionDto } from "../types/api";
+import { palletsFreeText } from "../utils/location";
 
 interface Props {
   locationCode: string | null;
@@ -38,6 +39,9 @@ export function PalletPositionModal({ locationCode, token, onClose }: Props) {
           <Row label="Location type" value={`${data.locationTypeName} / ${data.locationSubtypeName}`} />
           <Row label="Occupied boxes" value={String(data.occupiedBoxes)} />
           <Row label="Capacity boxes" value={data.capacityBoxes != null ? String(data.capacityBoxes) : "—"} />
+          {palletsFreeText(data.maxPallets, data.palletsUsed) != null && (
+            <Row label="Pallets" value={`${data.palletsUsed} used · ${palletsFreeText(data.maxPallets, data.palletsUsed)}`} />
+          )}
           <View style={styles.row}>
             <Text style={styles.rowLabel}>Status</Text>
             <StatusBadge label={data.isFull ? "Full" : "Available"} tone={data.isFull ? "danger" : "success"} />

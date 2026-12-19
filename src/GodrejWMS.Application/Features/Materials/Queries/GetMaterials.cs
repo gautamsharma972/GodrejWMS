@@ -1,6 +1,7 @@
 using GodrejWMS.Application.Common.Interfaces;
 using GodrejWMS.Application.Common.Models;
 using GodrejWMS.Application.Features.Materials.Dtos;
+using GodrejWMS.Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -109,7 +110,13 @@ public sealed class GetMaterialsHandler(IApplicationDbContext db)
                 m.PreferredZoneTypeId,
                 m.PreferredZoneType == null ? null : m.PreferredZoneType.DisplayName,
                 m.RequirePreferredZone,
-                m.IsActive));
+                m.IsActive,
+                m.StorageMode,
+                m.MaxRackLevel,
+                db.StoragePalletSizes.Where(s => s.MaterialId == m.Id && s.LocationTypeId == LocationTypeIds.Floor).Select(s => (int?)s.PalletCapacityBoxes).FirstOrDefault(),
+                m.AopDescription == null ? null : m.AopDescription.StorageMode,
+                m.AopDescription == null ? null : m.AopDescription.MaxRackLevel,
+                db.StoragePalletSizes.Where(s => s.AopDescriptionId == m.AopDescriptionId && s.LocationTypeId == LocationTypeIds.Floor).Select(s => (int?)s.PalletCapacityBoxes).FirstOrDefault()));
 
         return PaginatedList<MaterialDto>.CreateAsync(projected, request.PageNumber, request.PageSize);
     }

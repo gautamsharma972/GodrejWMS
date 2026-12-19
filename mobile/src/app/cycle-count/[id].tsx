@@ -174,16 +174,19 @@ export default function CycleCountScreen() {
     setBusy(true);
     setEditError(null);
     try {
+      let saved: CycleCountCardDto;
       if (edit.card) {
-        await correctCycleCountCard(token, edit.card.id, { materialNumber: edit.materialNumber, mfgMonthText: pkmText(edit) || null, physicalQuantityBoxes: quantity, stockSubtypeId: edit.stockSubtype });
+        saved = await correctCycleCountCard(token, edit.card.id, { materialNumber: edit.materialNumber, mfgMonthText: pkmText(edit) || null, physicalQuantityBoxes: quantity, stockSubtypeId: edit.stockSubtype });
       } else {
         if (edit.materialNumber === null) {
           setEditError("Select the material found.");
           return;
         }
-        await addCycleCountFoundStock(token, batchId, { palletPositionId: edit.palletPositionId, materialNumber: edit.materialNumber, mfgMonthText: pkmText(edit), physicalQuantityBoxes: quantity, stockSubtypeId: edit.stockSubtype });
+        saved = await addCycleCountFoundStock(token, batchId, { palletPositionId: edit.palletPositionId, materialNumber: edit.materialNumber, mfgMonthText: pkmText(edit), physicalQuantityBoxes: quantity, stockSubtypeId: edit.stockSubtype });
       }
       setEdit(null);
+      // Recorded where it physically is; the server only warns when it breaks the storage rule or overfills a floor location.
+      if (saved.storageWarning) Alert.alert("Count saved - please check", saved.storageWarning);
       await loadCards(rack, fromIdx, toIdx, locations);
     } catch (e) {
       setEditError(e instanceof Error ? e.message : "Unable to save.");

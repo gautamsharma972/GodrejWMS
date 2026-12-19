@@ -40,6 +40,7 @@ public interface IApplicationDbContext : IAsyncDisposable
     DbSet<City> Cities { get; }
     DbSet<ZoneType> ZoneTypes { get; }
     DbSet<LocationType> LocationTypes { get; }
+    DbSet<StoragePalletSize> StoragePalletSizes { get; }
     DbSet<Season> Seasons { get; }
 
     DbSet<Rack> Racks { get; }

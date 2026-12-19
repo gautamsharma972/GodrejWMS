@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GodrejWMS.Application.Features.Warehouses.Commands;
 
+/// <remarks><c>AllowPkmMixing</c> is deprecated and ignored: PKM mixing is set per location type on the Location Types screen.</remarks>
 [RequiresPermission(PermissionKeys.Masters.Create)]
 public sealed record CreateWarehouseCommand(
     string Code, string Name, int WarehouseCategoryId, int CityId, string? Address, bool AllowPkmMixing = true) : IRequest<int>;
@@ -53,7 +54,6 @@ public sealed class CreateWarehouseHandler(IApplicationDbContext db)
             WarehouseCategoryId = request.WarehouseCategoryId,
             CityId = request.CityId,
             Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim(),
-            AllowPkmMixing = request.AllowPkmMixing,
             IsActive = true
         };
         db.Warehouses.Add(warehouse);

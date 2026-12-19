@@ -15,20 +15,26 @@
 @inject ILogger<Index> Logger
 @inject IJSRuntime JsRuntime
 
-<PageTitle>Racks - Godrej WMS</PageTitle>
+<PageTitle>Racks &amp; Floor Areas - Godrej WMS</PageTitle>
 
 <div class="page-shell">
     <div class="page-header">
         <div>
             <div class="eyebrow">Storage Configuration</div>
-            <h1>Racks &amp; Pallet Positions</h1>
-            <p class="page-kicker">Manage rack definitions and generated location master records for warehouse storage.</p>
+            <h1>Racks &amp; Floor Areas</h1>
+            <p class="page-kicker">Manage racks and floor areas and the locations generated for them. A floor area is laid out like a rack with one level, and each floor location holds several pallets.</p>
         </div>
         <PermissionAuthorize Permission="@GodrejWMS.Application.Common.Permissions.PermissionKeys.Inventory.ManageRacks">
-            <button class="btn btn-primary" @onclick="ShowCreateForm">
-                <i class="bi bi-plus-lg" aria-hidden="true"></i>
-                New Rack
-            </button>
+            <div class="header-actions">
+                <button class="btn btn-outline-primary" @onclick="ShowCreateFloorForm">
+                    <i class="bi bi-bounding-box" aria-hidden="true"></i>
+                    New Floor Area
+                </button>
+                <button class="btn btn-primary" @onclick="ShowCreateForm">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    New Rack
+                </button>
+            </div>
         </PermissionAuthorize>
     </div>
 
@@ -39,8 +45,10 @@
                 <div class="slide-over-header">
                     <div>
                         <div class="eyebrow">Storage setup</div>
-                        <h2 class="slide-over-title" id="rack-drawer-title">@(_editingRackId.HasValue ? "Edit Rack" : "Create Rack")</h2>
-                        <p class="slide-over-subtitle">Define the rack grid, location classification, and pallet capacity defaults.</p>
+                        <h2 class="slide-over-title" id="rack-drawer-title">@(_editingRackId.HasValue ? $"Edit {FormNoun}" : $"Create {FormNoun}")</h2>
+                        <p class="slide-over-subtitle">@(IsFloorForm
+                            ? "Define the floor area's locations (columns), zone and how many pallets each floor location holds. Locations are numbered like FL-01-01."
+                            : "Define the rack grid, location classification, and pallet capacity defaults.")</p>
                     </div>
                     <button type="button" class="slide-over-close" title="Close" aria-label="Close rack editor" @onclick="CloseForm">
                         <i class="bi bi-x-lg" aria-hidden="true"></i>
@@ -110,7 +118,7 @@
                                 <InputSelect class="@FieldClass(nameof(RackFormModel.LocationTypeId), "form-select")"
                                              aria-invalid="@HasFieldError(nameof(RackFormModel.LocationTypeId))"
                                              @bind-Value="_form.LocationTypeId"
-                                             @bind-Value:after="() => ClearFieldError(nameof(RackFormModel.LocationTypeId))">
+                                             @bind-Value:after="OnLocationTypeChanged">
                                     @foreach (var value in LocationTypeOptions(_form.LocationTypeId))
                                     {
                                         <option value="@value.Id">@value.DisplayName</option>
@@ -152,6 +160,29 @@
                                        @bind:after="() => ClearFieldError(nameof(RackFormModel.StartingDistancePriority))" />
                                 @FieldError(nameof(RackFormModel.StartingDistancePriority))
                             </div>
+                            <div class="col-md-4">
+                                <label class="form-label" for="rack-map-row">Map row</label>
+                                <InputNumber id="rack-map-row" class="@FieldClass(nameof(RackFormModel.MapRow), "form-control")" placeholder="Auto"
+                                             @bind-Value="_form.MapRow" @bind-Value:after="() => ClearFieldError(nameof(RackFormModel.MapRow))" />
+                                @FieldError(nameof(RackFormModel.MapRow))
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label" for="rack-map-order">Map order</label>
+                                <InputNumber id="rack-map-order" class="@FieldClass(nameof(RackFormModel.MapOrder), "form-control")" placeholder="Auto"
+                                             @bind-Value="_form.MapOrder" @bind-Value:after="() => ClearFieldError(nameof(RackFormModel.MapOrder))" />
+                                @FieldError(nameof(RackFormModel.MapOrder))
+                            </div>
+                            <div class="col-md-4 d-flex align-items-end">
+                                <p class="form-text mb-2">Optional. Places this @FormNoun.ToLowerInvariant() on the warehouse heatmap like the real building. Empty = ordered by code.</p>
+                            </div>
+                            @if (IsFloorForm && _editingRackId.HasValue)
+                            {
+                                <div class="col-12">
+                                    <div class="alert alert-warning mb-0 small">
+                                        Saving applies this zone, subtype and pallets per location to every location in the floor area.
+                                    </div>
+                                </div>
+                            }
                             <div class="col-12">
                                 <div class="putaway-info-bar" role="status">
                                     <div class="info-bar-icon">
@@ -222,7 +253,7 @@
                         <button type="button" class="btn btn-outline-secondary" @onclick="CloseForm">Cancel</button>
                         <button type="submit" class="btn btn-primary">
                             <i class='bi @(_editingRackId.HasValue ? "bi-check2" : "bi-grid-3x3-gap")' aria-hidden="true"></i>
-                            @(_editingRackId.HasValue ? "Save Rack & Pallets" : "Create Rack & Generate Locations")
+                            @(_editingRackId.HasValue ? $"Save {FormNoun} & Locations" : $"Create {FormNoun} & Generate Locations")
                         </button>
                     </div>
                 </EditForm>
@@ -239,7 +270,7 @@
     }
     else if (_racks.Count == 0)
     {
-        <div class="empty-state">No racks configured yet.</div>
+        <div class="empty-state">No racks or floor areas configured yet.</div>
     }
     else
     {
@@ -249,6 +280,13 @@
                     <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
                     <input class="form-control" placeholder="Search rack code or name" @bind="_rackSearch" @bind:event="oninput" />
                 </div>
+                <select class="form-select filter-control" @bind="_typeFilter" aria-label="Filter by location type">
+                    <option value="">All types</option>
+                    @foreach (var t in _racks.Select(r => (r.LocationTypeId, r.LocationTypeName)).Distinct().OrderBy(t => t.LocationTypeName))
+                    {
+                        <option value="@t.LocationTypeId">@t.LocationTypeName</option>
+                    }
+                </select>
                 <select class="form-select filter-control" @bind="_occupancyFilter">
                     <option value="">All occupancy</option>
                     <option value="empty">Empty</option>
@@ -258,7 +296,7 @@
                 <WarehouseSelect WarehouseId="_warehouseFilter" WarehouseIdChanged="OnWarehouseFilterChangedAsync"
                                   AllowClear="true" Placeholder="Filter by warehouse..." />
             </div>
-            <span class="sync-chip">@DisplayRacks.Count().ToString("N0") racks</span>
+            <span class="sync-chip">@DisplayRacks.Count().ToString("N0") racks / floor areas</span>
         </div>
 
         <div class="table-responsive panel-table">
@@ -267,9 +305,11 @@
                     <tr>
                         <th><button class="sort-button" @onclick='@(() => SortBy("code"))'>Code <i class='bi @SortIcon("code")'></i></button></th>
                         <th><button class="sort-button" @onclick='@(() => SortBy("name"))'>Name <i class='bi @SortIcon("name")'></i></button></th>
+                        <th><button class="sort-button" @onclick='@(() => SortBy("type"))'>Type <i class='bi @SortIcon("type")'></i></button></th>
                         <th class="text-end"><button class="sort-button" @onclick='@(() => SortBy("grid"))'>Grid <i class='bi @SortIcon("grid")'></i></button></th>
                         <th class="text-end"><button class="sort-button" @onclick='@(() => SortBy("capacity"))'>Capacity <i class='bi @SortIcon("capacity")'></i></button></th>
                         <th class="text-end"><button class="sort-button" @onclick='@(() => SortBy("positions"))'>Positions <i class='bi @SortIcon("positions")'></i></button></th>
+                        <th class="text-end" title="Total pallets the active locations can hold">Pallets</th>
                         <th class="text-end"><button class="sort-button" @onclick='@(() => SortBy("occupied"))'>Occupied <i class='bi @SortIcon("occupied")'></i></button></th>
                         <th class="text-end"><button class="sort-button" @onclick='@(() => SortBy("occupancy"))'>Occupancy <i class='bi @SortIcon("occupancy")'></i></button></th>
                         <th class="table-actions"></th>
@@ -281,20 +321,28 @@
                         <tr>
                             <td><span class="record-code">@r.Code</span></td>
                             <td>@r.Name</td>
+                            <td><span class="status-pill @(r.LocationTypeId == LocationTypeIds.Floor ? "info" : "slate")">@r.LocationTypeName</span></td>
                             <td class="text-end">@r.FromColumn-@r.ToColumn x @r.Levels</td>
                             <td class="text-end">@r.TotalCapacityBoxes.ToString("N0") boxes</td>
                             <td class="text-end fw-semibold">@r.TotalPositions</td>
+                            <td class="text-end">@r.TotalPallets.ToString("N0")</td>
                             <td class="text-end">@r.OccupiedPositions</td>
                             <td class="text-end"><span class="status-pill @OccupancyClass(r.OccupancyPercent)">@r.OccupancyPercent%</span></td>
                             <td class="table-actions">
                                 <PermissionAuthorize Permission="@GodrejWMS.Application.Common.Permissions.PermissionKeys.Inventory.ManageRacks">
-                                    <button type="button" class="btn btn-sm btn-outline-secondary" title="@($"Edit rack {r.Code}")" aria-label="@($"Edit rack {r.Code}")" @onclick="() => ShowEditFormAsync(r)">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" title="@($"Edit {r.Code}")" aria-label="@($"Edit {r.Code}")" @onclick="() => ShowEditFormAsync(r)">
                                         <i class="bi bi-pencil-square" aria-hidden="true"></i>
                                     </button>
                                 </PermissionAuthorize>
-                                <a class="btn btn-sm btn-outline-secondary" title="@($"Open layout for rack {r.Code}")" aria-label="@($"Open layout for rack {r.Code}")" href="@($"racks/{r.Id}/layout")">
+                                <a class="btn btn-sm btn-outline-secondary" title="@($"Open layout for {r.Code}")" aria-label="@($"Open layout for {r.Code}")" href="@($"racks/{r.Id}/layout")">
                                     <i class="bi bi-diagram-3" aria-hidden="true"></i>
                                 </a>
+                                @if (r.LocationTypeId == GodrejWMS.Domain.Entities.LocationTypeIds.Floor)
+                                {
+                                    <a class="btn btn-sm btn-outline-secondary" title="@($"View {r.Code} on the Floor Map")" aria-label="@($"View {r.Code} on the Floor Map")" href="@($"floor-map?warehouse={r.WarehouseId}&area={r.Id}")">
+                                        <i class="bi bi-grid" aria-hidden="true"></i>
+                                    </a>
+                                }
                             </td>
                         </tr>
                     }
@@ -308,6 +356,7 @@
     private IReadOnlyList<RackDto>? _racks;
     private string _rackSearch = string.Empty;
     private string _occupancyFilter = string.Empty;
+    private string _typeFilter = string.Empty;
     private int? _warehouseFilter;
     private string _sortBy = "code";
     private bool _sortDescending;
@@ -342,9 +391,13 @@
 
     private IEnumerable<LocationTypeDto> LocationTypeOptions(int? currentId = null) =>
         _locationTypes
-            .Where(l => l.IsActive || l.Id == currentId)
+            .Where(l => (l.IsActive || l.Id == currentId) && !l.IsSystem) // Virtual is system-managed
             .OrderBy(l => l.SortOrder)
             .ThenBy(l => l.DisplayName);
+
+    private bool IsFloorForm => _form.LocationTypeId == LocationTypeIds.Floor;
+
+    private string FormNoun => IsFloorForm ? "Floor Area" : "Rack";
 
     private void ShowCreateForm()
     {
@@ -353,6 +406,31 @@
         _editingRackId = null;
         _form = new RackFormModel();
         _showForm = true;
+    }
+
+    /// <summary>A floor area: one level, the Floor type's default pallets per location (3), codes like FL-01-01.</summary>
+    private void ShowCreateFloorForm()
+    {
+        ShowCreateForm();
+        _form.LocationTypeId = LocationTypeIds.Floor;
+        _form.Code = "FL";
+        _form.Name = "FL";
+        _form.ToColumn = 10;
+        _form.Levels = 1;
+        _form.MaxPallets = DefaultPalletsFor(LocationTypeIds.Floor) ?? 3;
+    }
+
+    private int? DefaultPalletsFor(int locationTypeId) =>
+        _locationTypes.FirstOrDefault(t => t.Id == locationTypeId)?.DefaultMaxPallets;
+
+    /// <summary>Picking a type with a default pallet count fills it in on a new rack / floor area. Edits keep the stored value.</summary>
+    private void OnLocationTypeChanged()
+    {
+        ClearFieldError(nameof(RackFormModel.LocationTypeId));
+        if (!_editingRackId.HasValue && DefaultPalletsFor(_form.LocationTypeId) is { } pallets)
+        {
+            _form.MaxPallets = pallets;
+        }
     }
 
     private async Task ShowEditFormAsync(RackDto rack)
@@ -381,7 +459,9 @@
             LocationSubtypeId = defaults?.LocationSubtypeId ?? LocationSubtypeIds.Good,
             ZoneTypeId = defaults?.ZoneTypeId ?? ZoneTypeIds.Fast,
             StartingDistancePriority = defaults?.DistancePriority ?? 1,
-            MaxPallets = defaults?.MaxPallets ?? 2
+            MaxPallets = defaults?.MaxPallets ?? 2,
+            MapRow = rack.MapRow,
+            MapOrder = rack.MapOrder
         };
 
         _showForm = true;
@@ -415,6 +495,7 @@
         }
 
         var wasEditing = _editingRackId.HasValue;
+        var noun = FormNoun;
         try
         {
             if (_editingRackId.HasValue)
@@ -424,7 +505,7 @@
                     _form.Code, _form.Name, _form.FromColumn, _form.ToColumn, _form.Levels,
                     _form.ShelfLengthMm, _form.ShelfWidthMm, _form.ShelfHeightMm,
                     _form.LocationTypeId, _form.LocationSubtypeId, _form.ZoneTypeId,
-                    _form.StartingDistancePriority, _form.MaxPallets));
+                    _form.StartingDistancePriority, _form.MaxPallets, _form.MapRow, _form.MapOrder));
             }
             else
             {
@@ -432,14 +513,14 @@
                     _form.Code, _form.Name, _form.FromColumn, _form.ToColumn, _form.Levels,
                     _form.ShelfLengthMm, _form.ShelfWidthMm, _form.ShelfHeightMm,
                     _form.LocationTypeId, _form.LocationSubtypeId, _form.ZoneTypeId,
-                    _form.StartingDistancePriority, _form.MaxPallets, _form.WarehouseId!.Value));
+                    _form.StartingDistancePriority, _form.MaxPallets, _form.WarehouseId!.Value, _form.MapRow, _form.MapOrder));
             }
 
             _showForm = false;
             _editingRackId = null;
             _form = new RackFormModel();
             await LoadAsync();
-            await JsRuntime.InvokeVoidAsync("godrejWms.showToast", wasEditing ? "Rack updated." : "Rack created.");
+            await JsRuntime.InvokeVoidAsync("godrejWms.showToast", wasEditing ? $"{noun} updated." : $"{noun} created.");
         }
         catch (ValidationException ex)
         {
@@ -474,6 +555,8 @@
         if (_form.StartingDistancePriority is < 1 or > 9999) AddFieldError(nameof(RackFormModel.StartingDistancePriority), "Priority must be between 1 and 9,999.");
         if (_form.ShelfLengthMm <= 0) AddFieldError(nameof(RackFormModel.ShelfLengthMm), "Shelf length must be greater than zero.");
         if (_form.ShelfWidthMm <= 0) AddFieldError(nameof(RackFormModel.ShelfWidthMm), "Shelf width must be greater than zero.");
+        if (_form.MapRow is < 1 or > 999) AddFieldError(nameof(RackFormModel.MapRow), "Map row must be between 1 and 999.");
+        if (_form.MapOrder is < 1 or > 999) AddFieldError(nameof(RackFormModel.MapOrder), "Map order must be between 1 and 999.");
         if (_form.ShelfHeightMm <= 0) AddFieldError(nameof(RackFormModel.ShelfHeightMm), "Shelf height must be greater than zero.");
 
         return _fieldErrors.Count == 0;
@@ -525,6 +608,11 @@
                     (r.Name?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false));
             }
 
+            if (int.TryParse(_typeFilter, out var typeId))
+            {
+                query = query.Where(r => r.LocationTypeId == typeId);
+            }
+
             query = _occupancyFilter switch
             {
                 "empty" => query.Where(r => r.OccupancyPercent == 0),
@@ -537,6 +625,8 @@
             {
                 ("name", false) => query.OrderBy(r => r.Name),
                 ("name", true) => query.OrderByDescending(r => r.Name),
+                ("type", false) => query.OrderBy(r => r.LocationTypeName).ThenBy(r => r.Code),
+                ("type", true) => query.OrderByDescending(r => r.LocationTypeName).ThenBy(r => r.Code),
                 ("grid", false) => query.OrderBy(r => (r.ToColumn - r.FromColumn + 1) * r.Levels),
                 ("grid", true) => query.OrderByDescending(r => (r.ToColumn - r.FromColumn + 1) * r.Levels),
                 ("capacity", false) => query.OrderBy(r => r.TotalCapacityBoxes),
@@ -614,6 +704,8 @@
         public int ZoneTypeId { get; set; } = ZoneTypeIds.Fast;
         public int StartingDistancePriority { get; set; } = 1;
         public int MaxPallets { get; set; } = 2;
+        public int? MapRow { get; set; }
+        public int? MapOrder { get; set; }
     }
 }
 

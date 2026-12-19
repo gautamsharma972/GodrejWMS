@@ -19,10 +19,25 @@ namespace GodrejWMS.Application.Common.Interfaces;
 /// <summary>One sheet of <see cref="IExcelService.WriteSheets"/>.</summary>
 public sealed record ExcelSheet(string Name, IReadOnlyList<string> Headers, IReadOnlyList<IReadOnlyList<object?>> Rows);
 
+/// <summary>One data row of <see cref="IExcelService.ReadTable"/>: cell text by header (case-insensitive), and its sheet row number.</summary>
+public sealed record ExcelTableRow(int RowNumber, IReadOnlyDictionary<string, string> Cells)
+{
+    /// <summary>The trimmed cell under <paramref name="header"/>, or null when the column is missing or the cell is blank.</summary>
+    public string? Get(string header) =>
+        Cells.TryGetValue(header, out var value) && !string.IsNullOrWhiteSpace(value) ? value.Trim() : null;
+
+    /// <summary>True when the sheet has this column at all (an old file without new optional columns returns false).</summary>
+    public bool Has(string header) => Cells.ContainsKey(header);
+}
+
 public interface IExcelService
 {
     /// <summary>A workbook with one sheet per entry: bold header row, frozen, filterable; numbers stay numbers.</summary>
     byte[] WriteSheets(IReadOnlyList<ExcelSheet> sheets);
+
+    /// <summary>Reads the first sheet as a table: the header row is the first of rows 1-10 whose first cell contains
+    /// <paramref name="firstHeader"/>; data runs until the first row with an empty first cell.</summary>
+    IReadOnlyList<ExcelTableRow> ReadTable(Stream fileStream, string firstHeader);
 
     /// <summary>Parses a "MaterialMaster" style upload (Material Number.. Season columns).</summary>
     IReadOnlyList<MaterialImportRow> ReadMaterialMaster(Stream fileStream);

@@ -1,3 +1,5 @@
+using GodrejWMS.Application.Common.Permissions;
+using GodrejWMS.Application.Common;
 using GodrejWMS.Application.Common.Interfaces;
 using GodrejWMS.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -5,7 +7,9 @@ using Microsoft.EntityFrameworkCore;
 namespace GodrejWMS.Infrastructure.Services;
 
 /// <inheritdoc cref="IInventoryMovementService"/>
-public class InventoryMovementService(IApplicationDbContext db, IDateTimeProvider clock, ICurrentUserService currentUser, IStockPostingService posting) : IInventoryMovementService
+public class InventoryMovementService(
+    IApplicationDbContext db, IDateTimeProvider clock, ICurrentUserService currentUser, IStockPostingService posting,
+    IPermissionService? permissions = null) : IInventoryMovementService
 {
     public async Task<string?> ValidateAsync(InventoryMovementLineRequest request, CancellationToken cancellationToken = default)
     {
@@ -141,6 +145,15 @@ public class InventoryMovementService(IApplicationDbContext db, IDateTimeProvide
         if (material is null)
         {
             return ("Material not found.", null, null);
+        }
+
+        // The material's storage rule (floor only, rack only, highest rack level) applies to manual moves too; a supervisor
+        // (Override Ground Floor permission) may still move it, as with the ground-floor rule.
+        var rules = await StorageRules.LoadAsync(db, [material.Id], cancellationToken);
+        if (rules.Restriction(material.Id, destinationPosition) is { } restriction
+            && !await GroundFloorRule.CanOverrideAsync(permissions, cancellationToken))
+        {
+            return (restriction + " A supervisor can override this.", null, null);
         }
 
         return (null, sourceBatch, material);

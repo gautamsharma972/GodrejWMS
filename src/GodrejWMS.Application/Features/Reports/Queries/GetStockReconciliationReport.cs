@@ -17,9 +17,11 @@ public static class ReconciliationChecks
     public const string MissingStock = "Put-away without stock";
     public const string ClosedReservation = "Reservation on rejected GRN";
     public const string MixedLocation = "Location holds several materials";
+    public const string AgainstStorageRule = "Stock against storage rule";
+    public const string FloorSizeMissing = "Floor pallet size missing";
 
     public static readonly IReadOnlyList<string> All =
-        [LedgerBalance, NegativeStock, OverAllocated, AllocationTotal, MissingStock, ClosedReservation, MixedLocation];
+        [LedgerBalance, NegativeStock, OverAllocated, AllocationTotal, MissingStock, ClosedReservation, MixedLocation, AgainstStorageRule, FloorSizeMissing];
 }
 
 public sealed record ReconciliationIssueDto(
@@ -46,8 +48,10 @@ public sealed record StockReconciliationReportDto(
 /// be on the shelf, and lists every disagreement. Read-only - it never changes stock; the Detail column says what to do. Checks:
 /// (1) inventory vs the last ledger balance of the same material/PKM/location, (2) negative stock, (3) a GRN line with more boxes put away
 /// than received, (4) a GRN line whose put-away rows do not add up to its allocated total, (5) an unplaced put-away of a posted GRN whose
-/// cell holds fewer boxes than the put-aways expect, (6) an open reservation left on a rejected GRN, (7) a location holding more than
-/// one material.</summary>
+/// cell holds fewer boxes than the put-aways expect, (6) an open reservation left on a rejected GRN, (7) a rack holding more than
+/// one material (floor locations may hold several), (8) stock where the material's storage rule does not allow it (floor only, rack
+/// only, highest rack level - e.g. stock already at -04 for an "up to Level 2" material), (9) stock on the floor of a material with no
+/// floor pallet size set (the Material Master size is used meanwhile). Nothing is moved automatically.</summary>
 public sealed record GetStockReconciliationReportQuery(int? WarehouseId = null) : IRequest<StockReconciliationReportDto>;
 
 public sealed class GetStockReconciliationReportHandler(IApplicationDbContext db, IPermissionService permissions, IWarehouseAccessService warehouseAccess)
@@ -72,7 +76,7 @@ public sealed class GetStockReconciliationReportHandler(IApplicationDbContext db
             {
                 b.MaterialId, b.MfgMonth, b.StockSubtypeId, b.PalletPositionId, b.QuantityBoxes,
                 Location = b.PalletPosition.LocationCode, b.PalletPosition.IsVirtual, ZoneTypeId = b.PalletPosition.ZoneTypeId,
-                MaterialNumber = b.Material.MaterialNumber
+                MaterialNumber = b.Material.MaterialNumber, b.PalletPosition.LocationTypeId, b.PalletPosition.Level
             })
             .ToListAsync(cancellationToken);
 
@@ -200,8 +204,15 @@ public sealed class GetStockReconciliationReportHandler(IApplicationDbContext db
                 "A rejected GRN still reserves this location - it blocks the cell. Run the stale-reservation clean-up."));
         }
 
-        // 7: one material per location (GIT and virtual cells aside).
-        foreach (var g in batches.Where(b => b.QuantityBoxes > 0 && !b.IsVirtual && b.ZoneTypeId != ZoneTypeIds.Git).GroupBy(b => b.PalletPositionId))
+        // 7: one material per rack location (GIT and virtual cells aside; floor locations may hold several materials).
+        var held = batches.Where(b => b.QuantityBoxes > 0 && !b.IsVirtual && b.ZoneTypeId != ZoneTypeIds.Git).ToList();
+        var rules = await StorageRules.LoadAsync(db, held.Select(b => b.MaterialId), cancellationToken);
+        var cells = held.GroupBy(b => b.PalletPositionId).ToDictionary(g => g.Key, g => new PalletPosition
+        {
+            Id = g.Key, LocationCode = g.First().Location, LocationTypeId = g.First().LocationTypeId, Level = g.First().Level,
+            ZoneTypeId = g.First().ZoneTypeId
+        });
+        foreach (var g in held.Where(b => !rules.IsMixed(cells[b.PalletPositionId])).GroupBy(b => b.PalletPositionId))
         {
             var materials = g.Select(b => b.MaterialNumber).Distinct().ToList();
             if (materials.Count > 1)
@@ -209,6 +220,29 @@ public sealed class GetStockReconciliationReportHandler(IApplicationDbContext db
                 issues.Add(new(ReconciliationChecks.MixedLocation, "Medium", "-", g.First().Location, null, null,
                     1, materials.Count, $"Holds materials {string.Join(", ", materials)}. Move one out or confirm it is intended."));
             }
+        }
+
+        // 8: stock where its storage rule does not allow it.
+        foreach (var g in held.GroupBy(b => (b.PalletPositionId, b.MaterialId)))
+        {
+            if (rules.Restriction(g.Key.MaterialId, cells[g.Key.PalletPositionId]) is { } restriction)
+            {
+                var first = g.First();
+                issues.Add(new(ReconciliationChecks.AgainstStorageRule, "Medium", "-", first.Location, first.MaterialNumber,
+                    string.Join(", ", g.Select(b => b.MfgMonth).Distinct().Order().Select(MfgMonthParser.Format)), 0, g.Sum(b => b.QuantityBoxes),
+                    $"{restriction} Move it when convenient, or change the rule if this is intended."));
+            }
+        }
+
+        // 9: floor stock of materials with no floor pallet size.
+        foreach (var g in held.Where(b => rules.IsMixed(cells[b.PalletPositionId]) && !rules.RuleOf(b.MaterialId).HasFloorPalletSize)
+                     .GroupBy(b => b.MaterialId))
+        {
+            var first = g.First();
+            var locations = g.Select(b => b.Location).Distinct().Order().ToList();
+            issues.Add(new(ReconciliationChecks.FloorSizeMissing, "Low", "-", string.Join(", ", locations.Take(5)) + (locations.Count > 5 ? " ..." : ""),
+                first.MaterialNumber, null, 0, g.Sum(b => b.QuantityBoxes),
+                $"No floor pallet size is set for this material or its AOP Code, so the Material Master size ({rules.RuleOf(g.Key).RackPalletCapacityBoxes}) is used to count its floor pallets. Set it on AOP Descriptions or Material Master."));
         }
 
         var counts = ReconciliationChecks.All.ToDictionary(c => c, c => issues.Count(i => i.Check == c));

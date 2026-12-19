@@ -2,6 +2,8 @@ using GodrejWMS.Application.Common.Permissions;
 using FluentValidation;
 using GodrejWMS.Application.Common.Exceptions;
 using GodrejWMS.Application.Common.Interfaces;
+using GodrejWMS.Application.Common;
+using GodrejWMS.Application.Features.Materials.Dtos;
 using GodrejWMS.Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -29,7 +31,8 @@ public sealed record UpdateMaterialCommand(
     int SeasonId,
     bool IsActive,
     int? PreferredZoneTypeId = null,
-    bool RequirePreferredZone = false) : IRequest;
+    bool RequirePreferredZone = false,
+    MaterialStorageOverride? Storage = null) : IRequest;
 
 public sealed class UpdateMaterialValidator : AbstractValidator<UpdateMaterialCommand>
 {
@@ -72,6 +75,10 @@ public sealed class UpdateMaterialValidator : AbstractValidator<UpdateMaterialCo
             .MustAsync(async (id, ct) => await db.ZoneTypes.AnyAsync(z => z.Id == id, ct))
             .When(x => x.PreferredZoneTypeId.HasValue)
             .WithMessage("Preferred zone is invalid.");
+        RuleFor(x => x.Storage!.MaxRackLevel).InclusiveBetween(1, 20).When(x => x.Storage?.MaxRackLevel is not null).WithName("Highest rack level");
+        RuleFor(x => x.Storage!.FloorPalletCapacityBoxes).InclusiveBetween(1, 99999).When(x => x.Storage?.FloorPalletCapacityBoxes is not null)
+            .WithMessage("Floor pallet size must be a positive number of boxes.");
+        RuleFor(x => x.Storage!.StorageMode).IsInEnum().When(x => x.Storage?.StorageMode is not null);
     }
 }
 
@@ -102,6 +109,14 @@ public sealed class UpdateMaterialHandler(IApplicationDbContext db, IDateTimePro
         material.PreferredZoneTypeId = request.PreferredZoneTypeId;
         material.RequirePreferredZone = request.RequirePreferredZone && request.PreferredZoneTypeId.HasValue;
         material.IsActive = request.IsActive;
+        if (request.Storage is { } storage)
+        {
+            material.StorageMode = storage.StorageMode;
+            material.MaxRackLevel = storage.MaxRackLevel;
+            await StorageRuleFields.SetPalletSizeAsync(db, null, material.Id, LocationTypeIds.Floor, storage.FloorPalletCapacityBoxes,
+                clock.UtcNow, currentUser.UserId, cancellationToken);
+        }
+
         material.RecalculateDerivedFields();
         material.UpdatedAt = clock.UtcNow;
         material.UpdatedByUserId = currentUser.UserId;

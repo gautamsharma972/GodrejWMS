@@ -156,9 +156,16 @@ public sealed class PickerPlaceInwardPutawayHandler(
             throw new InvalidOperationException("Select the PKM for this location.");
         }
 
+        // The material's storage rule (floor only, rack only, highest rack level): blocked for pickers, a supervisor may override it.
+        if (target is not null && target.Id != putaway.PalletPositionId)
+        {
+            var rules = await StorageRules.LoadAsync(db, [line.MaterialId], cancellationToken);
+            await StorageGuard.EnsureRuleAllowsAsync(rules, permissions, line.MaterialId, target, cancellationToken);
+        }
+
         if (target is not null && !request.AcknowledgeWarning)
         {
-            var warning = await BuildWarningAsync(putaway, line, target, cancellationToken);
+            var warning = await BuildWarningAsync(putaway, line, target, pkm, request.QuantityBoxes, cancellationToken);
             if (warning is not null)
             {
                 return new PickerPlaceInwardPutawayResult(false, warning);
@@ -479,11 +486,18 @@ public sealed class PickerPlaceInwardPutawayHandler(
     }
 
     /// <summary>A warning when the chosen location already holds confirmed stock or is reserved by another GRN. Warning only.</summary>
-    private async Task<string?> BuildWarningAsync(InwardPutaway putaway, InwardTransactionLine line, PalletPosition target, CancellationToken cancellationToken)
+    private async Task<string?> BuildWarningAsync(
+        InwardPutaway putaway, InwardTransactionLine line, PalletPosition target, int? pkm, decimal quantity, CancellationToken cancellationToken)
     {
         if (target.Id == putaway.PalletPositionId)
         {
             return null;
+        }
+
+        var rules = await StorageRules.LoadAsync(db, [line.MaterialId], cancellationToken);
+        if (rules.IsMixed(target))
+        {
+            return await BuildMixedWarningAsync(rules, putaway, line, target, pkm, quantity, cancellationToken);
         }
 
         var stock = await db.StockBatches.AsNoTracking()
@@ -516,5 +530,44 @@ public sealed class PickerPlaceInwardPutawayHandler(
         }
 
         return $"{(pending is null ? "" : pending + " ")}Location {target.LocationCode} {string.Join(" and ", parts)}. Submit again to put it away here anyway.";
+    }
+
+    /// <summary>A floor (mixed-material) location holds several materials and PKMs by design: warn only when this one would break the
+    /// location type's PKM mixing setting or need more pallets than the location has (stock, other reservations and boxes waiting to be
+    /// picked all take pallets).</summary>
+    private async Task<string?> BuildMixedWarningAsync(
+        StorageRules rules, InwardPutaway putaway, InwardTransactionLine line, PalletPosition target, int? pkm, decimal quantity,
+        CancellationToken cancellationToken)
+    {
+        var contents = await db.StockBatches.AsNoTracking()
+            .Where(b => b.PalletPositionId == target.Id && b.QuantityBoxes > 0)
+            .Select(b => new LocationContent(b.MaterialId, b.MfgMonth, b.QuantityBoxes))
+            .ToListAsync(cancellationToken);
+        contents.AddRange(await db.InwardPutaways.AsNoTracking()
+            .Where(p => p.PalletPositionId == target.Id && p.Id != putaway.Id && !p.IsConfirmed && p.ExcludedLocation == null
+                && !p.InwardTransactionLine.InwardTransaction.IsRejected)
+            .Select(p => new LocationContent(p.InwardTransactionLine.MaterialId, p.InwardTransactionLine.MfgMonth, p.QuantityBoxes))
+            .ToListAsync(cancellationToken));
+        if ((await StorageGuard.WaitingPicksAsync(db, rules, [target], cancellationToken)).TryGetValue(target.Id, out var waiting))
+        {
+            contents.AddRange(waiting);
+        }
+
+        if (StorageGuard.MixingProblem(rules, target, line.MaterialId, pkm, contents) is { } mixing)
+        {
+            return $"{mixing} Submit again to put it away here anyway.";
+        }
+
+        await StorageGuard.LoadContentMaterialsAsync(db, rules, contents, cancellationToken);
+        var spare = StorageGuard.SpareBoxes(rules, target, line.MaterialId, contents);
+        if (quantity <= spare)
+        {
+            return null;
+        }
+
+        contents.Add(new LocationContent(line.MaterialId, pkm, quantity));
+        var used = rules.PalletsUsed(target, contents.Where(c => c.Boxes > 0).Select(c => (c.MaterialId, c.Boxes)));
+        return $"Floor location {target.LocationCode} has room for {spare:0.###} more box(es) of this material; {quantity:0.###} would need {used} pallet(s) "
+            + $"of its {target.MaxPallets}. Submit again to put it away here anyway.";
     }
 }

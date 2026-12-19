@@ -5,6 +5,7 @@ import { FullScreenModal } from "./ui/FullScreenModal";
 import { SearchField } from "./ui/SearchField";
 import { colors, radius, spacing, typography, themed } from "../theme";
 import type { AopLocationOptionDto } from "../types/api";
+import { nonRackTypeName } from "../utils/location";
 
 export const GIT_OPTION_ID = -1;
 export const NO_RACK_OPTION_ID = -2;
@@ -12,6 +13,8 @@ export const NO_RACK_OPTION_ID = -2;
 export interface PickerLocationOption {
   id: number;
   locationCode: string;
+  /** "Floor" etc. for a location that is not a plain rack; shown beside the code. */
+  typeName?: string | null;
 }
 
 interface Props {
@@ -65,7 +68,10 @@ export function PickerLocationPickerModal({ visible, options, onClose, onSelect,
               setSearch("");
             }}
           >
-            <Text style={[styles.rowText, item.id < 0 && styles.rowTextSpecial]}>{item.locationCode}</Text>
+            <Text style={[styles.rowText, item.id < 0 && styles.rowTextSpecial]}>
+              {item.locationCode}
+              {item.typeName ? <Text style={styles.rowType}>{`  · ${item.typeName}`}</Text> : null}
+            </Text>
           </TouchableOpacity>
         )}
         ListEmptyComponent={<Text style={styles.empty}>No matching location.</Text>}
@@ -78,7 +84,7 @@ export function buildPickerLocationOptions(locationOptions: AopLocationOptionDto
   return [
     { id: GIT_OPTION_ID, locationCode: "GIT" },
     { id: NO_RACK_OPTION_ID, locationCode: "NO RACK" },
-    ...locationOptions.map((option) => ({ id: option.id, locationCode: option.locationCode })),
+    ...locationOptions.map((option) => ({ id: option.id, locationCode: option.locationCode, typeName: nonRackTypeName(option.locationTypeName) })),
   ];
 }
 
@@ -96,5 +102,6 @@ const styles = themed(() => ({
   row: { paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border },
   rowText: { ...typography.subtitle, color: colors.textPrimary },
   rowTextSpecial: { color: colors.primaryLink },
+  rowType: { ...typography.caption, color: colors.textMuted },
   empty: { textAlign: "center", color: colors.textMuted, marginTop: spacing.xxxl },
 }));

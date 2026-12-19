@@ -32,6 +32,16 @@ public static class StockFlowStatus
     public static async Task<Dictionary<(int MaterialId, int MfgMonth, int PalletPositionId), decimal>> PendingPutawayByCellAsync(
         IApplicationDbContext db, int? warehouseId, CancellationToken cancellationToken)
     {
+        var rows = await PendingPutawaysAsync(db, warehouseId, cancellationToken);
+        return rows.GroupBy(r => (r.MaterialId, r.MfgMonth, r.PalletPositionId)).ToDictionary(g => g.Key, g => g.Sum(r => r.QuantityBoxes));
+    }
+
+    /// <summary>A put-away still shown as GIT-IN, with its GRN reference.</summary>
+    public sealed record PendingPutaway(int MaterialId, int MfgMonth, int PalletPositionId, decimal QuantityBoxes, string ReferenceNumber);
+
+    /// <summary>The rows behind <see cref="PendingPutawayByCellAsync"/>, one per put-away, with the GRN reference.</summary>
+    public static async Task<List<PendingPutaway>> PendingPutawaysAsync(IApplicationDbContext db, int? warehouseId, CancellationToken cancellationToken)
+    {
         var query = db.InwardPutaways.AsNoTracking()
             .Where(p => p.IsConfirmed && !p.IsPickerPlaced && !p.IsExcludedLocked && p.ExcludedLocation == null && p.QuantityBoxes > 0
                 && p.InwardTransactionLine.MfgMonth != null
@@ -42,10 +52,10 @@ public static class StockFlowStatus
             query = query.Where(p => p.InwardTransactionLine.InwardTransaction.WarehouseId == wh);
         }
 
-        var rows = await query
-            .Select(p => new { p.InwardTransactionLine.MaterialId, Mfg = p.InwardTransactionLine.MfgMonth!.Value, p.PalletPositionId, p.QuantityBoxes })
+        return await query
+            .Select(p => new PendingPutaway(p.InwardTransactionLine.MaterialId, p.InwardTransactionLine.MfgMonth!.Value, p.PalletPositionId,
+                p.QuantityBoxes, p.InwardTransactionLine.InwardTransaction.ReferenceNumber))
             .ToListAsync(cancellationToken);
-        return rows.GroupBy(r => (r.MaterialId, r.Mfg, r.PalletPositionId)).ToDictionary(g => g.Key, g => g.Sum(r => r.QuantityBoxes));
     }
 
     /// <summary>Picks of uploaded, non-rejected pullouts that the picker has not confirmed (and whose pick-list is not confirmed).</summary>

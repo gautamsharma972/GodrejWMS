@@ -1,0 +1,296 @@
+@page "/floor-map"
+@attribute [Authorize(Policy = "Permission:" + GodrejWMS.Application.Common.Permissions.PermissionKeys.Menu.ViewRacks)]
+@using GodrejWMS.Application.Features.Racks.Queries
+@inject IMediator Mediator
+@inject NavigationManager Navigation
+
+<PageTitle>Floor Map - Godrej WMS</PageTitle>
+
+<div class="page-shell">
+    <div class="page-header">
+        <div>
+            <div class="eyebrow">Floor Map</div>
+            <h1>Floor locations by zone</h1>
+            <p class="page-kicker">Each tile is one floor location; each small box is one pallet, coloured by material. Pallets are counted per material at its floor pallet size, the same way put-away counts them.</p>
+        </div>
+        <div class="d-flex gap-2 align-items-center">
+            <WarehouseSelect WarehouseId="_warehouseId" WarehouseIdChanged="OnWarehouseChangedAsync" RememberLastSelection="true" />
+            <a class="btn btn-outline-secondary" href="heatmap"><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i> Warehouse Heatmap</a>
+        </div>
+    </div>
+
+    @if (_error is not null) { <div class="alert alert-danger" role="alert">@_error</div> }
+
+    @if (_warehouseId is null)
+    {
+        <div class="empty-inline">Select a warehouse to see its floor.</div>
+    }
+    else if (_layout is null)
+    {
+        <div class="loading-panel"><div class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></div> Loading floor map...</div>
+    }
+    else if (_layout.Zones.Count == 0)
+    {
+        <div class="empty-inline">This warehouse has no floor locations yet. Create a floor area on the Racks &amp; Floor Areas screen.</div>
+    }
+    else
+    {
+        <div class="transaction-grid">
+            <div class="rack-layout-panel">
+                <div class="rack-map-toolbar">
+                    <div class="rack-map-search">
+                        <i class="bi bi-search" aria-hidden="true"></i>
+                        <input class="form-control" aria-label="Search floor locations" placeholder="Search location, label, SKU, or description" @bind="_search" @bind:event="oninput" />
+                    </div>
+                    <div class="rack-map-actions">
+                        <select class="form-select" aria-label="Filter by fill" @bind="_stateFilter">
+                            <option value="">All locations</option>
+                            <option value="empty">Empty</option>
+                            <option value="partial">Part used</option>
+                            <option value="full">Full</option>
+                            <option value="inactive">Inactive</option>
+                            <option value="free">Has a free pallet</option>
+                        </select>
+                        <select class="form-select" aria-label="Filter by floor area" @bind="_areaFilter">
+                            <option value="0">All floor areas</option>
+                            @foreach (var area in _layout.Areas)
+                            {
+                                <option value="@area.RackId">@area.Code (@area.Locations)</option>
+                            }
+                        </select>
+                        <select class="form-select" aria-label="Filter by zone" @bind="_zoneFilter">
+                            <option value="0">All zones</option>
+                            @foreach (var zone in _layout.Zones)
+                            {
+                                <option value="@zone.ZoneTypeId">@zone.Name</option>
+                            }
+                        </select>
+                        <label class="rack-heatmap-toggle">
+                            <input type="checkbox" @bind="_heatmapMode" />
+                            <span class="rack-toggle-track" aria-hidden="true"><span></span></span>
+                            <span>Heatmap</span>
+                        </label>
+                        <span class="rack-position-count"><strong>@VisibleLocations().Count()</strong> of @_layout.Zones.Sum(z => z.Locations.Count)</span>
+                    </div>
+                </div>
+
+                @foreach (var zone in _layout.Zones.Where(z => _zoneFilter == 0 || z.ZoneTypeId == _zoneFilter))
+                {
+                    var shown = zone.Locations.Where(Matches).ToList();
+                    if (shown.Count == 0) continue;
+                    <section class="floor-zone">
+                        <header class="floor-zone-header">
+                            <div>
+                                <h2>@zone.Name</h2>
+                                <span>@zone.Locations.Count location(s) · @zone.PalletsUsed of @zone.PalletsTotal pallets used · @(zone.PalletsTotal - zone.PalletsUsed) free</span>
+                            </div>
+                            <div class="floor-zone-bar" title="@($"{zone.FillPercent:0}% full")"><span style="@($"width:{Math.Min(100, zone.FillPercent):0.##}%")"></span></div>
+                        </header>
+                        <div class="floor-tile-grid @(_heatmapMode ? "heatmap-mode" : null)">
+                            @foreach (var loc in shown)
+                            {
+                                <button type="button"
+                                        class="floor-tile cell-@loc.State @(_heatmapMode ? HeatClass(loc) : null) @(_selected?.Id == loc.Id ? "selected" : null) @(_search.Length > 0 && MatchesSearch(loc) ? "search-hit" : null)"
+                                        title="@($"{loc.LocationCode}: {loc.PalletsUsed}/{loc.MaxPallets} pallets, {loc.Boxes:0.###} boxes")"
+                                        @onclick="() => _selected = loc">
+                                    <span class="floor-tile-code">
+                                        @loc.LocationCode
+                                        @if (loc.GitInReferences.Count > 0) { <span class="floor-flag git-in" title="GIT-IN: @string.Join(", ", loc.GitInReferences)">IN</span> }
+                                        @if (loc.GitOutReferences.Count > 0) { <span class="floor-flag git-out" title="GIT-OUT: @string.Join(", ", loc.GitOutReferences)">OUT</span> }
+                                    </span>
+                                    @if (!string.IsNullOrEmpty(loc.FlatLabel)) { <span class="floor-tile-label">@loc.FlatLabel</span> }
+                                    <span class="floor-slots">
+                                        @for (var i = 0; i < Math.Max(loc.MaxPallets, loc.Pallets.Count); i++)
+                                        {
+                                            var pallet = i < loc.Pallets.Count ? loc.Pallets[i] : null;
+                                            if (pallet is null)
+                                            {
+                                                <span class="floor-slot free" title="Free pallet"></span>
+                                            }
+                                            else
+                                            {
+                                                <span class="floor-slot mat-@pallet.ColorIndex @(i >= loc.MaxPallets ? "over" : null)"
+                                                      title="@($"{pallet.MaterialNumber} {pallet.MaterialDescription} · PKM {pallet.Pkms} · {pallet.Boxes:0.###}/{pallet.PalletSize} boxes{(pallet.HasWaitingPick ? " · GIT-OUT" : "")}")"></span>
+                                            }
+                                        }
+                                    </span>
+                                    <span class="floor-tile-meta">@loc.PalletsUsed/@loc.MaxPallets pallets · @loc.Boxes.ToString("0.###") boxes</span>
+                                </button>
+                            }
+                        </div>
+                    </section>
+                }
+
+                <div class="legend-row">
+                    <span><span class="legend-swatch cell-empty"></span> Empty</span>
+                    <span><span class="legend-swatch cell-partial"></span> Part used</span>
+                    <span><span class="legend-swatch cell-full"></span> Full</span>
+                    <span><span class="floor-flag git-in">IN</span> GIT-IN (put-away not submitted)</span>
+                    <span><span class="floor-flag git-out">OUT</span> GIT-OUT (waiting to be picked)</span>
+                </div>
+            </div>
+
+            <aside class="panel position-detail-panel">
+                <div class="position-detail-heading">
+                    <h2>Location details</h2>
+                    <p>@(_selected is null ? "Select a floor location on the map." : "Every pallet in this location, with open put-aways and picks.")</p>
+                </div>
+                <div class="panel-body">
+                    @if (_selected is null)
+                    {
+                        <div class="empty-inline">Select a floor location to view its pallets.</div>
+                    }
+                    else
+                    {
+                        <div class="position-detail-shell">
+                            <section class="position-summary-card">
+                                <div class="position-summary-top">
+                                    <div>
+                                        <div class="position-kicker">@ZoneName(_selected.ZoneTypeId) · @_selected.RackCode</div>
+                                        <h2>@_selected.LocationCode</h2>
+                                    </div>
+                                    <span class="status-pill @(_selected.IsActive ? "success" : "inactive")">@(_selected.IsActive ? "Active" : "Inactive")</span>
+                                </div>
+                                <div class="position-utilization-row">
+                                    <span>Pallets used</span>
+                                    <strong>@_selected.PalletsUsed of @_selected.MaxPallets</strong>
+                                    <span>@_selected.PalletsFree free</span>
+                                </div>
+                                <div class="position-progress-track"><span style="@($"width:{Math.Min(100, _selected.FillPercent):0.##}%")"></span></div>
+                            </section>
+
+                            @if (_selected.GitInReferences.Count > 0 || _selected.GitOutReferences.Count > 0)
+                            {
+                                <section class="position-section">
+                                    @if (_selected.GitInReferences.Count > 0)
+                                    {
+                                        <p class="mb-1"><span class="floor-flag git-in">IN</span> Put-away not submitted yet: @string.Join(", ", _selected.GitInReferences)</p>
+                                    }
+                                    @if (_selected.GitOutReferences.Count > 0)
+                                    {
+                                        <p class="mb-1"><span class="floor-flag git-out">OUT</span> Waiting to be picked: @string.Join(", ", _selected.GitOutReferences)</p>
+                                    }
+                                </section>
+                            }
+
+                            <section class="position-section">
+                                <div class="position-section-header">
+                                    <h3>In this location</h3>
+                                    <span>@_selected.Items.Count item(s)</span>
+                                </div>
+                                @if (_selected.Items.Count == 0)
+                                {
+                                    <div class="empty-inline">Nothing stored here.</div>
+                                }
+                                else
+                                {
+                                    <div class="sku-stock-list">
+                                        @foreach (var item in _selected.Items)
+                                        {
+                                            <article class="sku-stock-card">
+                                                <div class="sku-stock-card-header">
+                                                    <span class="sku-code-chip">@item.MaterialNumber</span>
+                                                    <span class="status-pill @(item.Kind == "Stock" ? "success" : "warning")">@item.Kind</span>
+                                                </div>
+                                                <h4>@item.MaterialDescription</h4>
+                                                <dl class="sku-stock-meta">
+                                                    <div><dt>PKM</dt><dd>@item.Pkm</dd></div>
+                                                    <div><dt>Boxes</dt><dd>@item.Boxes.ToString("0.###")</dd></div>
+                                                    <div><dt>Floor pallet size</dt><dd>@item.PalletSize</dd></div>
+                                                </dl>
+                                            </article>
+                                        }
+                                    </div>
+                                }
+                            </section>
+
+                            <div class="d-flex flex-wrap gap-2">
+                                <a class="btn btn-sm btn-outline-secondary" href="@($"reports/location-stock?search={Uri.EscapeDataString(_selected.LocationCode)}")">Location stock</a>
+                                <a class="btn btn-sm btn-outline-secondary" href="@($"location-barcodes?warehouse={_warehouseId}&rack={_selected.RackId}&location={_selected.Id}")">Barcode label</a>
+                                <PermissionAuthorize Permission="@GodrejWMS.Application.Common.Permissions.PermissionKeys.Inventory.ManageLocations">
+                                    <a class="btn btn-sm btn-outline-primary" href="@($"locations?search={Uri.EscapeDataString(_selected.LocationCode)}")">Edit zone, pallets or status</a>
+                                </PermissionAuthorize>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </aside>
+        </div>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "warehouse")] public int? WarehouseFromLink { get; set; }
+    [SupplyParameterFromQuery(Name = "area")] public int? AreaFromLink { get; set; }
+
+    private int? _warehouseId;
+    private FloorLayoutDto? _layout;
+    private FloorLocationDto? _selected;
+    private string? _error;
+    private string _search = string.Empty;
+    private string _stateFilter = string.Empty;
+    private int _areaFilter;
+    private int _zoneFilter;
+    private bool _heatmapMode;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _areaFilter = AreaFromLink ?? 0;
+        if (WarehouseFromLink is { } wh)
+        {
+            await OnWarehouseChangedAsync(wh);
+        }
+    }
+
+    private async Task OnWarehouseChangedAsync(int? warehouseId)
+    {
+        if (warehouseId == _warehouseId && _layout is not null) return;
+        _warehouseId = warehouseId;
+        _layout = null;
+        _selected = null;
+        _error = null;
+        if (warehouseId is null) return;
+        try
+        {
+            _layout = await Mediator.Send(new GetFloorLayoutQuery(warehouseId.Value));
+            if (_areaFilter != 0 && _layout.Areas.All(a => a.RackId != _areaFilter)) _areaFilter = 0;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private IEnumerable<FloorLocationDto> VisibleLocations() =>
+        _layout is null ? [] : _layout.Zones.Where(z => _zoneFilter == 0 || z.ZoneTypeId == _zoneFilter).SelectMany(z => z.Locations).Where(Matches);
+
+    private bool Matches(FloorLocationDto loc) =>
+        (_areaFilter == 0 || loc.RackId == _areaFilter)
+        && (_stateFilter switch
+        {
+            "" => true,
+            "free" => loc.IsActive && loc.PalletsFree > 0,
+            var state => loc.State == state
+        })
+        && (_search.Length == 0 || MatchesSearch(loc));
+
+    private bool MatchesSearch(FloorLocationDto loc)
+    {
+        var term = _search.Trim();
+        return term.Length == 0
+            || loc.LocationCode.Contains(term, StringComparison.OrdinalIgnoreCase)
+            || (loc.FlatLabel?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+            || loc.Items.Any(i => i.MaterialNumber.ToString().Contains(term) || i.MaterialDescription.Contains(term, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string HeatClass(FloorLocationDto loc) => !loc.IsActive ? "heat-off" : loc.FillPercent switch
+    {
+        <= 0 => "heat-0",
+        <= 34 => "heat-2",
+        <= 67 => "heat-3",
+        < 100 => "heat-4",
+        _ => "heat-5"
+    };
+
+    private string ZoneName(int zoneTypeId) => _layout?.Zones.FirstOrDefault(z => z.ZoneTypeId == zoneTypeId)?.Name ?? "-";
+}

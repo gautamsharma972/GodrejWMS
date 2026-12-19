@@ -332,6 +332,12 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<int?>("MaxRackLevel")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("StorageMode")
+                        .HasColumnType("int");
+
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("datetime(6)");
 
@@ -373,6 +379,11 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("Priority")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
 
                     b.Property<int>("ToPalletPositionId")
                         .HasColumnType("int");
@@ -1509,6 +1520,21 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<bool>("AllowMixedMaterials")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("AllowPkmMixing")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("AutoPutaway")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -1520,6 +1546,9 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                     b.Property<string>("CreatedByUserId")
                         .HasMaxLength(450)
                         .HasColumnType("varchar(450)");
+
+                    b.Property<int?>("DefaultMaxPallets")
+                        .HasColumnType("int");
 
                     b.Property<string>("Description")
                         .HasMaxLength(300)
@@ -1608,6 +1637,9 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                     b.Property<long>("MaterialNumber")
                         .HasColumnType("bigint");
 
+                    b.Property<int?>("MaxRackLevel")
+                        .HasColumnType("int");
+
                     b.Property<int>("MovementTypeId")
                         .HasColumnType("int")
                         .HasColumnName("MovementType");
@@ -1639,6 +1671,9 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                     b.Property<int>("SeasonId")
                         .HasColumnType("int")
                         .HasColumnName("Season");
+
+                    b.Property<int?>("StorageMode")
+                        .HasColumnType("int");
 
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("datetime(6)");
@@ -2429,6 +2464,12 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                     b.Property<int>("Levels")
                         .HasColumnType("int");
 
+                    b.Property<int?>("MapOrder")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("MapRow")
+                        .HasColumnType("int");
+
                     b.Property<string>("Name")
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)");
@@ -2939,6 +2980,56 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                     b.HasIndex("StockSubtypeId");
 
                     b.ToTable("StockMovements", (string)null);
+                });
+
+            modelBuilder.Entity("GodrejWMS.Domain.Entities.StoragePalletSize", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("AopDescriptionId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("varchar(450)");
+
+                    b.Property<int>("LocationTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("MaterialId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PalletCapacityBoxes")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("varchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LocationTypeId");
+
+                    b.HasIndex("AopDescriptionId", "LocationTypeId")
+                        .IsUnique();
+
+                    b.HasIndex("MaterialId", "LocationTypeId")
+                        .IsUnique();
+
+                    b.ToTable("StoragePalletSizes", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_StoragePalletSizes_Owner", "(`AopDescriptionId` IS NULL AND `MaterialId` IS NOT NULL) OR (`AopDescriptionId` IS NOT NULL AND `MaterialId` IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("GodrejWMS.Domain.Entities.UserRegion", b =>
@@ -3999,6 +4090,31 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                     b.Navigation("SourcePalletPosition");
 
                     b.Navigation("StockSubtype");
+                });
+
+            modelBuilder.Entity("GodrejWMS.Domain.Entities.StoragePalletSize", b =>
+                {
+                    b.HasOne("GodrejWMS.Domain.Entities.AopDescription", "AopDescription")
+                        .WithMany()
+                        .HasForeignKey("AopDescriptionId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("GodrejWMS.Domain.Entities.LocationType", "LocationType")
+                        .WithMany()
+                        .HasForeignKey("LocationTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GodrejWMS.Domain.Entities.Material", "Material")
+                        .WithMany()
+                        .HasForeignKey("MaterialId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("AopDescription");
+
+                    b.Navigation("LocationType");
+
+                    b.Navigation("Material");
                 });
 
             modelBuilder.Entity("GodrejWMS.Domain.Entities.UserRegion", b =>

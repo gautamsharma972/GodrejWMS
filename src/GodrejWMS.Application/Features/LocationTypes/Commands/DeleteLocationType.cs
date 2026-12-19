@@ -19,6 +19,12 @@ public sealed class DeleteLocationTypeHandler(IApplicationDbContext db)
         var locationType = await db.LocationTypes.FindAsync([request.Id], cancellationToken)
             ?? throw new NotFoundException(nameof(LocationType), request.Id);
 
+        if (LocationTypeCodes.BuiltIn.Contains(locationType.Code))
+        {
+            throw new InvalidOperationException(
+                $"'{locationType.DisplayName}' is a built-in location type and can't be deleted. Untick Active to hide it instead.");
+        }
+
         var locationCount = await db.PalletPositions.CountAsync(p => p.LocationTypeId == request.Id, cancellationToken);
 
         if (locationCount > 0)

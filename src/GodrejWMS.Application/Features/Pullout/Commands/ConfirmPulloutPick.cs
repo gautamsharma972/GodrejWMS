@@ -139,7 +139,7 @@ public sealed class ConfirmPulloutPickHandler(
             var destination = await db.PalletPositions.Include(p => p.Rack)
                 .FirstOrDefaultAsync(p => p.Id == move.DestinationPalletPositionId, cancellationToken);
             var problem = await RelocationRules.ValidateDestinationAsync(
-                db, destination, line.MaterialId, source.Id, transaction.WarehouseId, move.QuantityBoxes, cancellationToken);
+                db, destination, line.MaterialId, source.Id, transaction.WarehouseId, move.QuantityBoxes, cancellationToken, permissions);
             if (problem is not null)
             {
                 throw new InvalidOperationException(problem);

@@ -53,7 +53,8 @@ public sealed record CycleCountCardDto(
     decimal? DifferenceBoxes, CycleCountCardState State, bool IsExtra, bool IsExcluded, bool IsSubmitted,
     string? CountedByUserName, DateTimeOffset? CountedAt, uint RowVersion,
     decimal? BookQuantityBoxes = null, decimal GitInBoxes = 0, decimal GitOutBoxes = 0,
-    IReadOnlyList<string>? GitInReferences = null, IReadOnlyList<string>? GitOutReferences = null)
+    IReadOnlyList<string>? GitInReferences = null, IReadOnlyList<string>? GitOutReferences = null,
+    string? StorageWarning = null)
 {
     /// <summary>Some of this cell's stock is in transit: the card shows the book / GIT-IN / GIT-OUT breakdown.</summary>
     public bool HasTransit => GitInBoxes != 0 || GitOutBoxes != 0;

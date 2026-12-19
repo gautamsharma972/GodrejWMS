@@ -6,6 +6,8 @@
 @using GodrejWMS.Application.Features.Reports.Core
 @using GodrejWMS.Application.Features.Reports.Dtos
 @using GodrejWMS.Application.Features.Reports.Queries
+@using GodrejWMS.Application.Features.LocationTypes.Dtos
+@using GodrejWMS.Application.Features.LocationTypes.Queries
 @inject IMediator Mediator
 @inject IJSRuntime JsRuntime
 @inject IExcelService ExcelService
@@ -57,6 +59,17 @@
             </label>
 
             <label class="filter-field">
+                <span>Location type</span>
+                <select class="form-select" @bind="_typeText">
+                    <option value="">All types</option>
+                    @foreach (var type in _types.Where(t => !t.IsSystem))
+                    {
+                        <option value="@type.Id">@type.DisplayName</option>
+                    }
+                </select>
+            </label>
+
+            <label class="filter-field">
                 <span>Show</span>
                 <select class="form-select" @bind="_statusFilter">
                     <option value="">Occupied and empty</option>
@@ -101,7 +114,7 @@
         <div class="panel-header">
             <div>
                 <h2 class="panel-title">Location details</h2>
-                <p class="panel-subtitle">Capacity is Max Pallets × the occupying material's pallet size; empty locations have none.</p>
+                <p class="panel-subtitle">Rack capacity is Max Pallets × the occupying material's pallet size. A floor location counts pallets per material at its floor pallet size (capacity = its used pallets plus its free pallets at the smallest size there). Empty locations have none.</p>
             </div>
             <span class="sync-chip"><span class="live-dot"></span> Current stock</span>
         </div>
@@ -124,6 +137,7 @@
                     <thead>
                         <tr>
                             <th>Pallet Position</th>
+                            <th>Type</th>
                             <th>Material Code</th>
                             <th>Material Description</th>
                             <th>AOP Description</th>
@@ -134,6 +148,7 @@
                             <th class="text-end" title="Inward uploaded, put-away not confirmed yet (included in Stock Qty)">GIT-IN</th>
                             <th class="text-end" title="Pullout uploaded, pick not confirmed yet: already deducted, NOT in Stock Qty">GIT-OUT</th>
                             <th class="text-end">Capacity</th>
+                            <th class="text-end" title="Floor locations: pallets in use of Max Pallets">Pallets</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -141,9 +156,11 @@
                         {
                             <tr>
                                 <td><span class="record-code">@row.LocationCode</span></td>
+                                <td>@row.LocationType</td>
                                 @if (row.MaterialCode is null)
                                 {
                                     <td colspan="10"><span class="status-pill neutral">Empty</span></td>
+                                    <td class="text-end">@PalletsText(row)</td>
                                 }
                                 else
                                 {
@@ -157,6 +174,7 @@
                                     <td class="text-end">@(row.GitInQty > 0 ? row.GitInQty.ToString("N3") : "-")</td>
                                     <td class="text-end">@(row.GitOutQty > 0 ? row.GitOutQty.ToString("N3") : "-")</td>
                                     <td class="text-end">@row.Capacity</td>
+                                    <td class="text-end">@PalletsText(row)</td>
                                 }
                             </tr>
                         }
@@ -176,6 +194,8 @@
     private string _warehouseText = string.Empty;
     private string _statusFilter = string.Empty;
     private string _flowStatus = string.Empty;
+    private string _typeText = string.Empty;
+    private IReadOnlyList<LocationTypeDto> _types = [];
 
     private IEnumerable<LocationStockReportRowDto> VisibleRows => _statusFilter switch
     {
@@ -184,9 +204,14 @@
         _ => _rows
     };
 
+    /// <summary>Opens the report already searched for a location, e.g. from the Floor Map or the Warehouse Heatmap.</summary>
+    [SupplyParameterFromQuery(Name = "search")] public string? SearchFromLink { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
+        if (!string.IsNullOrWhiteSpace(SearchFromLink)) _search = SearchFromLink.Trim();
         _warehouses = await Mediator.Send(new GetAccessibleWarehousesQuery());
+        _types = await Mediator.Send(new GetLocationTypesQuery());
         await LoadAsync();
     }
 
@@ -199,7 +224,8 @@
             var filter = new LocationStockReportFilter(
                 int.TryParse(_warehouseText, out var warehouseId) ? warehouseId : null,
                 string.IsNullOrWhiteSpace(_search) ? null : _search.Trim(),
-                string.IsNullOrWhiteSpace(_flowStatus) ? null : _flowStatus);
+                string.IsNullOrWhiteSpace(_flowStatus) ? null : _flowStatus,
+                int.TryParse(_typeText, out var typeId) ? typeId : null);
             _rows = await Mediator.Send(new GetLocationStockReportQuery(filter));
         }
         catch (Exception ex)
@@ -215,7 +241,7 @@
 
     private async Task ResetAsync()
     {
-        _search = _warehouseText = _statusFilter = _flowStatus = string.Empty;
+        _search = _warehouseText = _statusFilter = _flowStatus = _typeText = string.Empty;
         await LoadAsync();
     }
 
@@ -224,6 +250,9 @@
         if (args.Key == "Enter")
             await LoadAsync();
     }
+
+    private static string PalletsText(LocationStockReportRowDto row) =>
+        row.PalletsUsed is { } used ? $"{used}/{row.MaxPallets}" : row.MaxPallets is { } max ? $"-/{max}" : "-";
 
     private async Task ExportExcelAsync()
     {

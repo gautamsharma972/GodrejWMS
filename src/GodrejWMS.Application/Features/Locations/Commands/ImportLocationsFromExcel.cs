@@ -2,6 +2,7 @@ using GodrejWMS.Application.Common.Permissions;
 using FluentValidation;
 using GodrejWMS.Application.Common.Interfaces;
 using GodrejWMS.Application.Features.Locations.Dtos;
+using GodrejWMS.Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -70,6 +71,19 @@ public sealed class ImportLocationsFromExcelHandler(IExcelService excel, IApplic
             if (!locationTypesByCode.TryGetValue(row.LocationTypeCode.Trim(), out var locationTypeId))
             {
                 errors.Add($"Row {row.RowNumber}: Location Type '{row.LocationTypeCode}' was not recognized.");
+                continue;
+            }
+
+            // Virtual and GIT locations are system-managed and always keep the Virtual type (older exports list them as Floor);
+            // a physical location can't be turned into one.
+            var isSystemLocation = position.IsVirtual || position.ZoneTypeId == ZoneTypeIds.Git;
+            if (isSystemLocation)
+            {
+                locationTypeId = LocationTypeIds.Virtual;
+            }
+            else if (locationTypeId == LocationTypeIds.Virtual)
+            {
+                errors.Add($"Row {row.RowNumber}: Location Type 'Virtual' is reserved for system overflow and GIT locations.");
                 continue;
             }
 

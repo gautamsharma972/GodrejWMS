@@ -49,7 +49,14 @@ public sealed class UpdatePalletPositionLabelHandler(IApplicationDbContext db)
             ?? throw new NotFoundException(nameof(PalletPosition), request.PalletPositionId);
 
         position.FlatLabel = string.IsNullOrWhiteSpace(request.FlatLabel) ? null : request.FlatLabel.Trim();
-        position.LocationTypeId = request.LocationTypeId;
+        var isSystemLocation = position.IsVirtual || position.ZoneTypeId == ZoneTypeIds.Git;
+        if (!isSystemLocation && request.LocationTypeId == LocationTypeIds.Virtual)
+        {
+            throw new InvalidOperationException("Location type Virtual is reserved for system overflow and GIT locations.");
+        }
+
+        // System locations always keep the Virtual type.
+        position.LocationTypeId = isSystemLocation ? LocationTypeIds.Virtual : request.LocationTypeId;
         position.LocationSubtypeId = request.LocationSubtypeId;
         position.ZoneTypeId = request.ZoneTypeId;
         position.DistancePriority = request.DistancePriority;

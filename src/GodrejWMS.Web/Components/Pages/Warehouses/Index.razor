@@ -97,15 +97,10 @@
                                 <InputText class="form-control" @bind-Value="_form.Address" />
                             </div>
                             <div class="col-12">
-                                <div class="configuration-option">
-                                    <div>
-                                        <label class="configuration-option-title" for="warehouse-pkm-mixing">Allow PKM mixing</label>
-                                        <p class="configuration-option-help">Permit different manufacturing periods of the same material in one pallet position during inward put-away.</p>
-                                    </div>
-                                    <div class="form-check form-switch configuration-option-switch">
-                                        <InputCheckbox class="form-check-input" id="warehouse-pkm-mixing" @bind-Value="_form.AllowPkmMixing" />
-                                    </div>
-                                </div>
+                                <p class="form-text mb-0">
+                                    <i class="bi bi-info-circle" aria-hidden="true"></i>
+                                    PKM mixing is now set per location type, on the <a href="location-types">Location Types</a> screen.
+                                </p>
                             </div>
                             @if (_editingId.HasValue)
                             {
@@ -196,7 +191,6 @@
                         <th>City</th>
                         <th>State</th>
                         <th>Region</th>
-                        <th>PKM Mixing</th>
                         <th>Active</th>
                         <th class="table-actions"></th>
                     </tr>
@@ -211,30 +205,6 @@
                             <td>@(row.CityName ?? "-")</td>
                             <td>@(row.StateName ?? "-")</td>
                             <td>@(row.RegionName ?? "-")</td>
-                            <td>
-                                <AuthorizeView Roles="Superadmin" Context="pkmToggleContext">
-                                    <Authorized>
-                                        <button type="button"
-                                                class="pkm-mixing-toggle @(row.AllowPkmMixing ? "is-on" : "is-off")"
-                                                role="switch"
-                                                aria-checked="@row.AllowPkmMixing.ToString().ToLowerInvariant()"
-                                                aria-label="@($"{(row.AllowPkmMixing ? "Disable" : "Enable")} PKM mixing for {row.Name}")"
-                                                title="@($"PKM mixing: {(row.AllowPkmMixing ? "Allowed" : "Blocked")}")"
-                                                disabled="@_savingPkmWarehouseIds.Contains(row.Id)"
-                                                @onclick="() => TogglePkmMixingAsync(row)">
-                                            <span class="pkm-mixing-toggle-knob" aria-hidden="true"></span>
-                                        </button>
-                                    </Authorized>
-                                    <NotAuthorized>
-                                        <span class="pkm-mixing-toggle @(row.AllowPkmMixing ? "is-on" : "is-off") is-readonly"
-                                              role="switch"
-                                              aria-checked="@row.AllowPkmMixing.ToString().ToLowerInvariant()"
-                                              aria-label="@($"PKM mixing for {row.Name}: {(row.AllowPkmMixing ? "Allowed" : "Blocked")}")">
-                                            <span class="pkm-mixing-toggle-knob" aria-hidden="true"></span>
-                                        </span>
-                                    </NotAuthorized>
-                                </AuthorizeView>
-                            </td>
                             <td><span class="status-pill @(row.IsActive ? "success" : "inactive")">@(row.IsActive ? "Active" : "Inactive")</span></td>
                             <td class="table-actions">
                                 <AuthorizeView Roles="Superadmin" Context="rowEditContext">
@@ -266,7 +236,6 @@
     private FormModel _form = new();
     private string? _formError;
     private string? _tableError;
-    private readonly HashSet<int> _savingPkmWarehouseIds = [];
 
     private WarehouseDto? _deleteTarget;
     private string? _deleteError;
@@ -285,32 +254,6 @@
     {
         var result = await Mediator.Send(new GetWarehousesQuery());
         _rows = result.OrderBy(r => r.Name).ToList();
-    }
-
-    private async Task TogglePkmMixingAsync(WarehouseDto row)
-    {
-        if (!_savingPkmWarehouseIds.Add(row.Id)) return;
-
-        _tableError = null;
-        try
-        {
-            var allowPkmMixing = !row.AllowPkmMixing;
-            await Mediator.Send(new UpdateWarehousePkmMixingCommand(row.Id, allowPkmMixing));
-            await LoadAsync();
-            await JsRuntime.InvokeVoidAsync(
-                "godrejWms.showToast",
-                $"PKM mixing {(allowPkmMixing ? "enabled" : "disabled")} for {row.Name}.");
-        }
-        catch (Exception ex)
-        {
-            Logger.LogWarning(ex, "Failed to update PKM mixing for warehouse {WarehouseId}", row.Id);
-            _tableError = "PKM mixing could not be updated. Please try again.";
-            await LoadAsync();
-        }
-        finally
-        {
-            _savingPkmWarehouseIds.Remove(row.Id);
-        }
     }
 
     private void ShowCreateForm()

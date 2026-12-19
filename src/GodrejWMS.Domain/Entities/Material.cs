@@ -63,6 +63,13 @@ public class Material : AuditableEntity
     /// eligibility gate. Meaningless (and validated as such) unless a preferred zone is also set.</summary>
     public bool RequirePreferredZone { get; set; }
 
+    /// <summary>Where this material may be stored. Null = use its AOP Description's rule.</summary>
+    public GodrejWMS.Domain.Enums.StorageMode? StorageMode { get; set; }
+
+    /// <summary>Highest rack level this material may be put on (1 = ground, the "-01" location code ending; 3 = up to "-03").
+    /// Null = use its AOP Description's rule. Applies to RACK locations only.</summary>
+    public int? MaxRackLevel { get; set; }
+
     public bool IsActive { get; set; } = true;
 
     /// <summary>Box volume in mm^3 (Length x Width x Height). Kept in sync by <see cref="RecalculateDerivedFields"/>.</summary>

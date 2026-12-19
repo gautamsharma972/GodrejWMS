@@ -107,52 +107,36 @@ public sealed class ChangeInwardPutawayLocationHandler(IApplicationDbContext db,
         }
 
         await GroundFloorRule.EnsureAllowedAsync(db, permissions, material.DesignType, newPosition, cancellationToken);
+        var rules = await StorageRules.LoadAsync(db, [material.Id], cancellationToken);
+        await StorageGuard.EnsureRuleAllowsAsync(rules, permissions, material.Id, newPosition, cancellationToken);
 
         // Every OTHER unconfirmed reservation plus confirmed stock counts as occupied; this
         // putaway's own reservation is excluded since it is the one being moved off this line.
-        var otherReservations = await db.InwardPutaways
+        // On a floor location, boxes still waiting to be picked take pallets too.
+        var contents = await db.InwardPutaways
             .AsNoTracking()
             .Where(p => !p.IsConfirmed && p.InwardTransactionLine.Material.IsActive && p.Id != putaway.Id && p.PalletPositionId == newPosition.Id)
-            .Select(p => new { p.QuantityBoxes, p.InwardTransactionLine.MaterialId, p.InwardTransactionLine.MfgMonth })
+            .Select(p => new LocationContent(p.InwardTransactionLine.MaterialId, p.InwardTransactionLine.MfgMonth, p.QuantityBoxes))
             .ToListAsync(cancellationToken);
-        var confirmedBatches = await db.StockBatches
+        contents.AddRange(await db.StockBatches
             .AsNoTracking()
             .Where(b => b.PalletPositionId == newPosition.Id && b.QuantityBoxes > 0 && b.Material.IsActive)
-            .Select(b => new { b.QuantityBoxes, b.MaterialId, b.MfgMonth })
-            .ToListAsync(cancellationToken);
-
-        // Same rule the allocation engine's Tier 2 consolidation uses: a position may only ever
-        // hold one material at a time (StockBatch has no DB constraint preventing this, so it must
-        // be enforced here too, not just when the engine itself picks a location).
-        if (otherReservations.Any(r => r.MaterialId != material.Id) || confirmedBatches.Any(b => b.MaterialId != material.Id))
+            .Select(b => new LocationContent(b.MaterialId, b.MfgMonth, b.QuantityBoxes))
+            .ToListAsync(cancellationToken));
+        if ((await StorageGuard.WaitingPicksAsync(db, rules, [newPosition], cancellationToken)).TryGetValue(newPosition.Id, out var waiting))
         {
-            throw new InvalidOperationException(
-                $"Location {newPosition.LocationCode} already holds a different material and cannot receive this put-away.");
+            contents.AddRange(waiting);
         }
 
-        var targetWarehouseId = await db.Racks
-            .IgnoreQueryFilters()
-            .Where(r => r.Id == newPosition.RackId)
-            .Select(r => r.WarehouseId)
-            .SingleAsync(cancellationToken);
-        var allowPkmMixing = await db.Warehouses
-            .AsNoTracking()
-            .Where(w => w.Id == targetWarehouseId)
-            .Select(w => (bool?)w.AllowPkmMixing)
-            .SingleOrDefaultAsync(cancellationToken) ?? true;
-        if (!allowPkmMixing
-            && (otherReservations.Any(r => r.MfgMonth != putaway.InwardTransactionLine.MfgMonth)
-                || confirmedBatches.Any(b => b.MfgMonth != putaway.InwardTransactionLine.MfgMonth)))
+        // Same rule the allocation engine uses: a rack holds one material at a time, a floor location several
+        // (StockBatch has no DB constraint preventing this, so it must be enforced here too).
+        if (StorageGuard.MixingProblem(rules, newPosition, material.Id, putaway.InwardTransactionLine.MfgMonth, contents) is { } mixing)
         {
-            throw new InvalidOperationException(
-                $"Location {newPosition.LocationCode} already holds a different PKM and this warehouse does not allow PKM mixing.");
+            throw new InvalidOperationException(mixing.TrimEnd('.') + " and cannot receive this put-away.");
         }
 
-        var reservedByOthers = otherReservations.Sum(r => r.QuantityBoxes);
-        var confirmedStock = confirmedBatches.Sum(b => b.QuantityBoxes);
-
-        var effectiveCapacity = PalletCapacityCalculator.EffectiveCapacityBoxes(newPosition, material);
-        var free = effectiveCapacity - reservedByOthers - confirmedStock;
+        await StorageGuard.LoadContentMaterialsAsync(db, rules, contents, cancellationToken);
+        var free = StorageGuard.SpareBoxes(rules, newPosition, material.Id, contents);
 
         if (free < requestedQuantity)
         {

@@ -18,6 +18,8 @@
 @using GodrejWMS.Application.Features.ZoneTypes.Dtos
 @using GodrejWMS.Application.Features.ZoneTypes.Queries
 @using GodrejWMS.Domain.Entities
+@using GodrejWMS.Application.Common
+@using GodrejWMS.Domain.Enums
 @inject IMediator Mediator
 @inject ILogger<Index> Logger
 @inject IExcelService ExcelService
@@ -240,6 +242,17 @@
                                     </div>
                                 }
                             </div>
+                            <div class="col-12">
+                                <h3 class="h6 mb-0 mt-2">Storage</h3>
+                                <p class="form-text mb-0">Leave a field empty to use the AOP Description's value (@(SelectedAop?.Code ?? "no AOP selected")).</p>
+                            </div>
+                            <StorageRuleEditor IdPrefix="material-storage"
+                                               @bind-Mode="_form.StorageMode" @bind-MaxRackLevel="_form.MaxRackLevel"
+                                               @bind-FloorPalletCapacityBoxes="_form.FloorPalletCapacityBoxes"
+                                               InheritedMode="SelectedAop?.StorageMode"
+                                               NoValueText="@($"Same as AOP ({StorageRuleFields.ModeText(SelectedAop?.StorageMode ?? StorageMode.RackAndFloor)})")"
+                                               NoLevelText="@($"Same as AOP ({StorageRuleFields.LevelText(SelectedAop?.MaxRackLevel) ?? "no limit"})")"
+                                               NoFloorSizeText="@(SelectedAop?.FloorPalletCapacityBoxes is { } aopFloor ? $"Same as AOP ({aopFloor})" : $"Pallet size ({_form.PalletCapacityBoxes})")" />
                             <div class="col-md-4">
                                 <label class="form-label">Active</label>
                                 <div class="form-check mt-2">
@@ -318,6 +331,8 @@
                         <th class="text-end">Pallet Size</th>
                         <th class="text-end"><button class="sort-button" @onclick='@(() => SortBy("palletWeight"))'>Pallet Weight <i class='bi @SortIcon("palletWeight")'></i></button></th>
                         <th>Preferred Zone</th>
+                        <th title="Storage rule and highest rack level after inheriting from the AOP Description. * = set on this material.">Storage</th>
+                        <th class="text-end" title="Boxes per pallet on the floor. * = set on this material.">Floor Pallet</th>
                         <th><button class="sort-button" @onclick='@(() => SortBy("season"))'>Season <i class='bi @SortIcon("season")'></i></button></th>
                         <th><button class="sort-button" @onclick='@(() => SortBy("active"))'>Active <i class='bi @SortIcon("active")'></i></button></th>
                         <th class="table-actions"></th>
@@ -352,6 +367,14 @@
                             <td class="text-end">@m.PalletCapacityBoxes</td>
                             <td class="text-end">@m.PalletWeightKg.ToString("N2") kg</td>
                             <td>@(m.PreferredZoneTypeName ?? "No preference")@(m.RequirePreferredZone ? " (required)" : "")</td>
+                            <td class="text-nowrap">
+                                @StorageRuleFields.ModeText(m.EffectiveStorageMode)@(m.StorageMode is not null ? "*" : "")
+                                @if (m.EffectiveMaxRackLevel is { } maxLevel)
+                                {
+                                    <span class="text-muted small"> · up to @StorageRuleFields.LevelText(maxLevel)@(m.MaxRackLevel is not null ? "*" : "")</span>
+                                }
+                            </td>
+                            <td class="text-end">@(m.EffectiveFloorPalletCapacityBoxes is { } floorSize ? $"{floorSize}{(m.FloorPalletCapacityBoxes is not null ? "*" : "")}" : "-")</td>
                             <td><span class="status-pill @SeasonClass(m.SeasonCode)">@m.SeasonName</span></td>
                             <td><span class="status-pill @(m.IsActive ? "success" : "inactive")">@(m.IsActive ? "Active" : "Inactive")</span></td>
                             <td class="table-actions">
@@ -580,7 +603,10 @@ protected override async Task OnInitializedAsync()
                 SeasonId = material.SeasonId,
                 PreferredZoneTypeId = material.PreferredZoneTypeId,
                 RequirePreferredZone = material.RequirePreferredZone,
-                IsActive = material.IsActive
+                IsActive = material.IsActive,
+                StorageMode = material.StorageMode,
+                MaxRackLevel = material.MaxRackLevel,
+                FloorPalletCapacityBoxes = material.FloorPalletCapacityBoxes
             };
         }
         _showForm = true;
@@ -603,7 +629,7 @@ protected override async Task OnInitializedAsync()
                     _form.MaterialNumber, _form.Description, _form.BrandId, _form.AopDescriptionId, _form.DesignType, _form.CharacteristicValue,
                     _form.PackSize, _form.MrpPrice, _form.LengthMm, _form.WidthMm, _form.HeightMm,
                     _form.NetWeightKg, _form.GrossWeightKg, _form.PalletCapacityBoxes, _form.MovementTypeId, _form.SeasonId,
-                    _form.PreferredZoneTypeId, _form.RequirePreferredZone));
+                    _form.PreferredZoneTypeId, _form.RequirePreferredZone, StorageOverride()));
             }
             else
             {
@@ -611,7 +637,7 @@ protected override async Task OnInitializedAsync()
                     _editingId.Value, _form.MaterialNumber, _form.Description, _form.BrandId, _form.AopDescriptionId, _form.DesignType, _form.CharacteristicValue,
                     _form.PackSize, _form.MrpPrice, _form.LengthMm, _form.WidthMm, _form.HeightMm,
                     _form.NetWeightKg, _form.GrossWeightKg, _form.PalletCapacityBoxes, _form.MovementTypeId, _form.SeasonId, _form.IsActive,
-                    _form.PreferredZoneTypeId, _form.RequirePreferredZone));
+                    _form.PreferredZoneTypeId, _form.RequirePreferredZone, StorageOverride()));
             }
 
             _showForm = false;
@@ -719,8 +745,15 @@ protected override async Task OnInitializedAsync()
     private static string OptionText(string code, string? description) =>
         string.IsNullOrWhiteSpace(description) ? code : $"{code} - {description}";
 
+    private AopDescriptionDto? SelectedAop => _aopDescriptions.FirstOrDefault(a => a.Id == _form.AopDescriptionId);
+
+    private MaterialStorageOverride StorageOverride() => new(_form.StorageMode, _form.MaxRackLevel, _form.FloorPalletCapacityBoxes);
+
     private class MaterialFormModel
     {
+        public StorageMode? StorageMode { get; set; }
+        public int? MaxRackLevel { get; set; }
+        public int? FloorPalletCapacityBoxes { get; set; }
         public long MaterialNumber { get; set; }
         public string Description { get; set; } = string.Empty;
         public int BrandId { get; set; }

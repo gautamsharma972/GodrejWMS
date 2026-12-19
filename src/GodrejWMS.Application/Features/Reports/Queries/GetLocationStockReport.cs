@@ -1,3 +1,4 @@
+using GodrejWMS.Application.Common;
 using GodrejWMS.Domain.Entities;
 using GodrejWMS.Application.Common.Interfaces;
 using GodrejWMS.Application.Common.Permissions;
@@ -12,7 +13,9 @@ namespace GodrejWMS.Application.Features.Reports.Queries;
 public sealed record LocationStockReportFilter(
     int? WarehouseId = null, string? Search = null,
     /// <summary>"IN-STOCK", "GIT-IN" or "GIT-OUT": only rows holding boxes of that status (see StockFlowStatus). Null = all.</summary>
-    string? Status = null);
+    string? Status = null,
+    /// <summary>Only locations of this location type (Rack, Floor ...). Null = all.</summary>
+    int? LocationTypeId = null);
 
 public sealed record GetLocationStockReportQuery(LocationStockReportFilter Filter)
     : IRequest<IReadOnlyList<LocationStockReportRowDto>>;
@@ -44,9 +47,17 @@ public sealed class GetLocationStockReportHandler(
         if (filter.WarehouseId.HasValue)
             positions = positions.Where(p => p.Rack.WarehouseId == filter.WarehouseId.Value);
 
-        var locations = await positions
-            .Select(p => new { p.Id, p.LocationCode, p.MaxPallets })
-            .ToListAsync(cancellationToken);
+        if (filter.LocationTypeId is { } typeId)
+            positions = positions.Where(p => p.LocationTypeId == typeId);
+
+        var typeNames = await db.LocationTypes.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.DisplayName, cancellationToken);
+        var locations = (await positions
+                .Select(p => new { p.Id, p.LocationCode, p.MaxPallets, p.LocationTypeId })
+                .ToListAsync(cancellationToken))
+            .Select(p => new { p.Id, p.LocationCode, p.MaxPallets, LocationType = typeNames.GetValueOrDefault(p.LocationTypeId) })
+            .ToList();
+        // Floor (mixed-material) locations count pallets per material, boxes waiting to be picked included (see LocationFill).
+        var floorFills = await LocationFill.FloorFillsAsync(db, filter.WarehouseId, cancellationToken);
 
         var batches = await db.StockBatches.AsNoTracking()
             .Where(b => b.QuantityBoxes > 0 && b.Material.IsActive && b.PalletPosition.IsActive)
@@ -127,6 +138,17 @@ public sealed class GetLocationStockReportHandler(
                 rows.Add(new LocationStockReportRowDto(location.LocationCode, null, null, null, null, null, 0, null));
             }
         }
+
+        // Location type and pallets on every row; a floor location's capacity is its pallet-based box figure.
+        var byCode = locations.ToDictionary(l => l.LocationCode, StringComparer.OrdinalIgnoreCase);
+        rows = rows.Select(r =>
+        {
+            if (!byCode.TryGetValue(r.LocationCode, out var location)) return r;
+            var row = r with { LocationType = location.LocationType, MaxPallets = location.MaxPallets };
+            return floorFills.TryGetValue(location.Id, out var floor)
+                ? row with { PalletsUsed = floor.PalletsUsed, Capacity = floor.CapacityBoxes is { } c ? (int)c : r.Capacity }
+                : row;
+        }).ToList();
 
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {

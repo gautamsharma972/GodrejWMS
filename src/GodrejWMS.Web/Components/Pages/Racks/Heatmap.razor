@@ -1,0 +1,329 @@
+@page "/heatmap"
+@attribute [Authorize(Policy = "Permission:" + GodrejWMS.Application.Common.Permissions.PermissionKeys.Menu.ViewRacks)]
+@using GodrejWMS.Application.Common
+@using GodrejWMS.Application.Common.Interfaces
+@using GodrejWMS.Application.Features.Racks.Queries
+@inject IMediator Mediator
+@inject IJSRuntime JsRuntime
+@inject IExcelService ExcelService
+@inject NavigationManager Navigation
+
+<PageTitle>Warehouse Heatmap - Godrej WMS</PageTitle>
+
+<div class="page-shell">
+    <div class="page-header">
+        <div>
+            <div class="eyebrow">Warehouse Heatmap</div>
+            <h1>Every rack and floor location</h1>
+            <p class="page-kicker">One square per location, seen from above. Racks are strips (one square per column), one row per rack name; floor areas are blocks grouped by zone. Hover a square for details; click it to open its map.</p>
+        </div>
+        <div class="d-flex gap-2 align-items-center">
+            <WarehouseSelect WarehouseId="_warehouseId" WarehouseIdChanged="OnWarehouseChangedAsync" RememberLastSelection="true" />
+            <a class="btn btn-outline-secondary" href="floor-map"><i class="bi bi-grid" aria-hidden="true"></i> Floor Map</a>
+        </div>
+    </div>
+
+    @if (_error is not null) { <div class="alert alert-danger" role="alert">@_error</div> }
+
+    @if (_warehouseId is null)
+    {
+        <div class="empty-inline">Select a warehouse to see its heatmap.</div>
+    }
+    else
+    {
+        <div class="heatmap-toolbar">
+            <label>
+                Based on
+                <select class="form-select" value="@_basis" @onchange="e => ChangeAsync(() => _basis = Enum.Parse<HeatmapBasis>(e.Value!.ToString()!))">
+                    <option value="@HeatmapBasis.Fill">Fill % of capacity</option>
+                    <option value="@HeatmapBasis.PickActivity">Pick activity</option>
+                    <option value="@HeatmapBasis.PutawayActivity">Put-away activity</option>
+                    <option value="@HeatmapBasis.StockAge">Stock age (oldest PKM)</option>
+                    <option value="@HeatmapBasis.Status">Empty / reserved / blocked</option>
+                </select>
+            </label>
+            @if (_basis is HeatmapBasis.PickActivity or HeatmapBasis.PutawayActivity)
+            {
+                <label>
+                    Period
+                    <select class="form-select" value="@_days" @onchange="e => ChangeAsync(() => _days = int.Parse(e.Value!.ToString()!))">
+                        <option value="7">Last 7 days</option>
+                        <option value="30">Last 30 days</option>
+                        <option value="90">Last 90 days</option>
+                    </select>
+                </label>
+            }
+            <label>
+                View level
+                <select class="form-select" value="@(_level?.ToString() ?? "")" @onchange="e => ChangeAsync(() => _level = int.TryParse(e.Value?.ToString(), out var l) ? l : null)">
+                    <option value="" selected="@(_level is null)">All levels</option>
+                    @for (var l = 1; l <= Math.Max(_data?.MaxLevel ?? 1, _level ?? 1); l++)
+                    {
+                        var level = l;
+                        <option value="@level" selected="@(_level == level)">@StorageRules.LevelName(level)</option>
+                    }
+                </select>
+            </label>
+            <label>
+                Location type
+                <select class="form-select" @bind="_typeFilter">
+                    <option value="">All types</option>
+                    @foreach (var type in (_data?.Cells ?? []).Select(c => c.LocationTypeName).Distinct().Order())
+                    {
+                        <option value="@type">@type</option>
+                    }
+                </select>
+            </label>
+            <label>
+                Zone
+                <select class="form-select" @bind="_zoneFilter">
+                    <option value="">All zones</option>
+                    @foreach (var zone in (_data?.Cells ?? []).Select(c => c.ZoneName).Distinct().Order())
+                    {
+                        <option value="@zone">@zone</option>
+                    }
+                </select>
+            </label>
+            <label>
+                Find material
+                <input class="form-control" placeholder="Material code or description" @bind="_search" @bind:event="oninput" />
+            </label>
+            <label class="rack-heatmap-toggle align-self-center mt-3">
+                <input type="checkbox" @bind="_palletView" />
+                <span class="rack-toggle-track" aria-hidden="true"><span></span></span>
+                <span>Pallet view (floor)</span>
+            </label>
+            <button class="btn btn-outline-secondary align-self-end" @onclick="ExportAsync" disabled="@(_data is null)">
+                <i class="bi bi-file-earmark-excel" aria-hidden="true"></i> Export
+            </button>
+        </div>
+
+        @if (_data is null)
+        {
+            <div class="loading-panel"><div class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></div> Loading heatmap...</div>
+        }
+        else
+        {
+            <div class="heatmap-summary">
+                <div><span>Locations</span><strong>@_data.TotalLocations.ToString("N0")</strong></div>
+                <div><span>Full (pallets)</span><strong>@_data.PercentFull.ToString("0.#")%</strong></div>
+                <div><span>Empty locations</span><strong>@_data.EmptyLocations.ToString("N0")</strong></div>
+                <div><span>Free floor pallets</span><strong>@_data.FreeFloorPallets.ToString("N0")</strong></div>
+                <div>
+                    <span>Top 5 · @_data.MetricName</span>
+                    <strong class="small">@(_data.Busiest.Count == 0 ? "-" : string.Join(", ", _data.Busiest.Select(b => b.LocationCode)))</strong>
+                </div>
+            </div>
+
+            <div class="heatmap-canvas">
+                @{
+                    var rackStrips = _data.Racks.Where(r => !r.IsFloor).ToList();
+                    var placed = rackStrips.Where(r => r.MapRow is not null).GroupBy(r => r.MapRow!.Value).OrderBy(g => g.Key).ToList();
+                    // Racks without a Map row: one row per rack name (rack name A = codes A, A1; B = B, B1, B2 ...), in name order.
+                    var unplaced = rackStrips.Where(r => r.MapRow is null)
+                        .GroupBy(r => r.Name.Trim(), StringComparer.OrdinalIgnoreCase)
+                        .OrderBy(g => g.Key, NaturalOrder.Instance)
+                        .Select(g => g.OrderBy(r => r.MapOrder ?? int.MaxValue).ThenBy(r => r.Code, NaturalOrder.Instance).ToList())
+                        .ToList();
+                }
+                @foreach (var row in placed)
+                {
+                    <div class="heatmap-row">
+                        @foreach (var rack in row) { @RackStrip(rack) }
+                    </div>
+                }
+                @foreach (var row in unplaced)
+                {
+                    <div class="heatmap-row flex-wrap">
+                        @foreach (var rack in row) { @RackStrip(rack) }
+                    </div>
+                }
+
+                @foreach (var zone in FloorCells().GroupBy(c => c.ZoneName).OrderBy(g => g.Key))
+                {
+                    <div class="heatmap-zone-title">Floor · @zone.Key</div>
+                    <div class="heatmap-row flex-wrap">
+                        @foreach (var area in zone.GroupBy(c => c.RackId))
+                        {
+                            var rack = _data.Racks.First(r => r.RackId == area.Key);
+                            <div class="heatmap-block">
+                                <span class="heatmap-strip-label">@rack.Code</span>
+                                <div class="heatmap-cells">
+                                    @foreach (var cell in area.OrderBy(c => c.Column).ThenBy(c => c.Level))
+                                    {
+                                        @if (_palletView && cell.IsActive)
+                                        {
+                                            @for (var i = 0; i < Math.Max(cell.MaxPallets, 1); i++)
+                                            {
+                                                var used = i < cell.PalletsUsed;
+                                                <button type="button" class="heat-cell @(used ? BandClass(cell.Band) : "band-0") @SearchClass(cell)"
+                                                        title="@($"{CellTitle(cell)}\nPallet {i + 1} of {cell.MaxPallets}: {(used ? "used" : "free")}")"
+                                                        @onclick="() => Open(cell)"></button>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <button type="button" class="heat-cell @BandClass(cell.Band) @SearchClass(cell)" title="@CellTitle(cell)" @onclick="() => Open(cell)"></button>
+                                        }
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+
+                <div class="heat-legend">
+                    <span>@_data.MetricName:</span>
+                    @foreach (var entry in _data.Legend)
+                    {
+                        <span><span class="heat-cell @BandClass(entry.Band)"></span>@entry.Label</span>
+                    }
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private int? _warehouseId;
+    private WarehouseHeatmapDto? _data;
+    private string? _error;
+    private HeatmapBasis _basis = HeatmapBasis.Fill;
+    private int? _level;
+    private int _days = 30;
+    private string _typeFilter = string.Empty;
+    private string _zoneFilter = string.Empty;
+    private string _search = string.Empty;
+    private bool _palletView;
+
+    private async Task OnWarehouseChangedAsync(int? warehouseId)
+    {
+        if (warehouseId == _warehouseId && _data is not null) return;
+        _warehouseId = warehouseId;
+        await LoadAsync();
+    }
+
+    private async Task ChangeAsync(Action change)
+    {
+        change();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _data = null;
+        _error = null;
+        if (_warehouseId is null) return;
+        try
+        {
+            _data = await Mediator.Send(new GetWarehouseHeatmapQuery(_warehouseId.Value, _basis, _level, _days));
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private bool Passes(HeatmapCellDto cell) =>
+        (_typeFilter.Length == 0 || cell.LocationTypeName == _typeFilter) && (_zoneFilter.Length == 0 || cell.ZoneName == _zoneFilter);
+
+    private IEnumerable<HeatmapCellDto> FloorCells() => (_data?.Cells ?? []).Where(c => c.IsFloor && Passes(c));
+
+    private RenderFragment RackStrip(HeatmapRackDto rack) => __builder =>
+    {
+        var cells = _data!.Cells.Where(c => c.RackId == rack.RackId && Passes(c)).ToList();
+        if (cells.Count == 0) return;
+        <div class="heatmap-strip">
+            <span class="heatmap-strip-label">@rack.Code</span>
+            <div class="heatmap-cells">
+                @if (_data.Level is null)
+                {
+                    @foreach (var column in _data.Columns.Where(c => c.RackId == rack.RackId && cells.Any(x => x.Column == c.Column)).OrderBy(c => c.Column))
+                    {
+                        var levelCells = cells.Where(c => c.Column == column.Column).ToList();
+                        <button type="button" class="heat-cell @BandClass(column.Band) @SearchClass(levelCells)"
+                                title="@($"{rack.Code} column {column.Column:00} · {column.ValueText}\n{column.LevelsText}")"
+                                @onclick="() => Open(levelCells[0])"></button>
+                    }
+                }
+                else
+                {
+                    @foreach (var cell in cells.OrderBy(c => c.Column))
+                    {
+                        <button type="button" class="heat-cell @BandClass(cell.Band) @SearchClass(cell)" title="@CellTitle(cell)" @onclick="() => Open(cell)"></button>
+                    }
+                }
+            </div>
+        </div>
+    };
+
+    private static string BandClass(int band) => band < 0 ? "band-off" : $"band-{band}";
+
+    private bool Hit(HeatmapCellDto cell)
+    {
+        var term = _search.Trim();
+        return term.Length > 0 && cell.SearchText.Contains(term, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private string SearchClass(HeatmapCellDto cell) => _search.Trim().Length == 0 ? string.Empty : Hit(cell) ? "hit" : "dim";
+
+    private string SearchClass(IReadOnlyList<HeatmapCellDto> cells) => _search.Trim().Length == 0 ? string.Empty : cells.Any(Hit) ? "hit" : "dim";
+
+    private static string CellTitle(HeatmapCellDto cell) =>
+        $"{cell.LocationCode} · {cell.LocationTypeName} · {cell.ZoneName}\n{cell.ValueText}" +
+        (cell.IsFloor ? $"\n{cell.PalletsUsed}/{cell.MaxPallets} pallets, {cell.Boxes:0.###} boxes" : $"\n{cell.Boxes:0.###} boxes ({cell.FillPercent:0}% full)") +
+        (string.IsNullOrEmpty(cell.Materials) ? string.Empty : $"\nMaterials: {cell.Materials}");
+
+    private void Open(HeatmapCellDto cell) =>
+        Navigation.NavigateTo(cell.IsFloor ? $"floor-map?warehouse={_warehouseId}&area={cell.RackId}" : $"racks/{cell.RackId}/layout");
+
+    private async Task ExportAsync()
+    {
+        if (_data is null) return;
+        try
+        {
+            var headers = new[] { "Location", "Rack / Floor Area", "Location Type", "Zone", "Level", "Active", _data.MetricName, "Value", "Band", "Pallets Used", "Max Pallets", "Boxes", "Fill %", "Materials (boxes)" };
+            var racks = _data.Racks.ToDictionary(r => r.RackId, r => r.Code);
+            var legend = _data.Legend.ToDictionary(l => l.Band, l => l.Label);
+            var rows = _data.Cells.Where(Passes).OrderBy(c => racks[c.RackId], StringComparer.Ordinal).ThenBy(c => c.Column).ThenBy(c => c.Level)
+                .Select(c => (IReadOnlyList<string>)new[]
+                {
+                    c.LocationCode, racks[c.RackId], c.LocationTypeName, c.ZoneName, StorageRules.LevelName(c.Level), c.IsActive ? "Yes" : "No",
+                    c.ValueText, c.Value.ToString("0.###"), legend.GetValueOrDefault(c.Band) ?? "-", c.PalletsUsed.ToString(), c.MaxPallets.ToString(),
+                    c.Boxes.ToString("0.###"), c.FillPercent.ToString("0.#"), c.Materials
+                })
+                .ToList();
+            var bytes = ExcelService.WriteTable($"Warehouse Heatmap - {_data.MetricName}", headers, rows);
+            await JsRuntime.InvokeVoidAsync("godrejWms.downloadFile", $"warehouse-heatmap-{_basis.ToString().ToLowerInvariant()}-{DateTime.Today:yyyyMMdd}.xlsx",
+                Convert.ToBase64String(bytes), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    /// <summary>Orders text with its numbers by value: B, B1, B2 ... B10 (not B1, B10, B2).</summary>
+    private sealed class NaturalOrder : IComparer<string>
+    {
+        public static readonly NaturalOrder Instance = new();
+
+        public int Compare(string? x, string? y)
+        {
+            var a = System.Text.RegularExpressions.Regex.Split(x ?? "", "([0-9]+)");
+            var b = System.Text.RegularExpressions.Regex.Split(y ?? "", "([0-9]+)");
+            for (var i = 0; i < Math.Min(a.Length, b.Length); i++)
+            {
+                var result = long.TryParse(a[i], out var na) && long.TryParse(b[i], out var nb)
+                    ? na.CompareTo(nb)
+                    : string.Compare(a[i], b[i], StringComparison.OrdinalIgnoreCase);
+                if (result != 0)
+                {
+                    return result;
+                }
+            }
+
+            return a.Length.CompareTo(b.Length);
+        }
+    }
+}

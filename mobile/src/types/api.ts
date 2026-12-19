@@ -253,6 +253,8 @@ export interface PalletPositionDto {
   isFull: boolean;
   isActive: boolean;
   stock: PalletPositionStockDto[];
+  /** Floor (mixed-material) locations only: pallets in use. Older servers do not send it. */
+  palletsUsed?: number | null;
 }
 
 // Request shapes - field names must match the C# command records exactly (System.Text.Json binds
@@ -303,6 +305,10 @@ export interface InwardPalletChangeOptionDto {
   freeBoxes: number;
   isCurrent: boolean;
   hasOpenPick?: boolean;
+  /** Optional: older servers do not send these. palletsUsed is set for floor (mixed-material) locations only. */
+  locationTypeName?: string;
+  maxPallets?: number;
+  palletsUsed?: number | null;
 }
 
 export interface ChangeInwardPutawayLocationRequest {
@@ -376,6 +382,10 @@ export interface RelocationSuggestionDto {
   isVirtual: boolean;
   spareBoxes: number;
   reason: string;
+  /** Optional: older servers do not send these. palletsUsed is set for floor (mixed-material) locations only. */
+  locationTypeName?: string;
+  maxPallets?: number;
+  palletsUsed?: number | null;
 }
 
 export interface ConfirmPickRequest {
@@ -515,6 +525,7 @@ export interface AopLocationOptionDto {
   column: number;
   level: number;
   locationCode: string;
+  locationTypeName?: string;
 }
 
 export interface PickerPlaceInwardPutawayRequest {
@@ -611,6 +622,9 @@ export interface CycleCountCardDto {
   hasTransit?: boolean;
   /** Boxes waiting to be picked that the count did not find: the open pick is reduced by them at close. */
   pickShortfallBoxes?: number;
+  /** Set on the card returned after a correction or found stock that breaks the material's storage rule or overfills a floor location.
+   * The count is still recorded; this is a warning only. */
+  storageWarning?: string | null;
 }
 
 export interface CycleCountCardsDto {

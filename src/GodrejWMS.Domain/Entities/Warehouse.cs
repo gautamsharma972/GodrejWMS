@@ -20,6 +20,8 @@ public class Warehouse
     /// When enabled, inward put-away may consolidate different manufacturing periods of the
     /// same material into one pallet position. Enabled by default to preserve existing behavior.
     /// </summary>
+    // Deprecated: PKM mixing is now set per location type (LocationType.AllowPkmMixing). This column is no longer read and is kept
+    // for one release so the change can be rolled back, then dropped.
     public bool AllowPkmMixing { get; set; } = true;
 
     public bool IsActive { get; set; } = true;

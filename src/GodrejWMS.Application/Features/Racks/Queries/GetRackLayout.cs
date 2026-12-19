@@ -81,6 +81,9 @@ public sealed class GetRackLayoutHandler(IApplicationDbContext db) : IRequestHan
         // (an O(positions x reservations) linear scan inside the Select below otherwise).
         var reservationsByPosition = reservations.ToLookup(r => r.PalletPositionId);
 
+        // Floor (mixed-material) locations: pallets counted per material, boxes waiting to be picked included (see LocationFill).
+        var floorFills = await LocationFill.FloorFillsAsync(db, null, cancellationToken, positions.Select(p => p.Id).ToList());
+
         var dtoPositions = positions
             .OrderBy(p => p.Level).ThenBy(p => p.Column)
             .Select(p =>
@@ -93,11 +96,18 @@ public sealed class GetRackLayoutHandler(IApplicationDbContext db) : IRequestHan
                     : null;
                 var reservedBoxes = positionReservations.Sum(r => r.QuantityBoxes);
                 var committedBoxes = p.StockBoxes + reservedBoxes;
+                var isFull = capacityBoxes is { } capForFull && committedBoxes >= capForFull;
+                if (floorFills.TryGetValue(p.Id, out var floor))
+                {
+                    capacityBoxes = floor.CapacityBoxes is { } floorCapacity ? (int)floorCapacity : null;
+                    committedBoxes = floor.Boxes;
+                    isFull = floor.IsFull;
+                }
 
                 return new PalletPositionDto(
                     p.Id, rack.Id, p.LocationCode, p.FlatLabel, p.Column, p.Level,
                     p.LocationTypeId, p.LocationTypeCode, p.LocationTypeName, p.LocationSubtypeId, p.LocationSubtypeCode, p.LocationSubtypeName, p.ZoneTypeId, p.ZoneTypeCode, p.ZoneTypeName, p.DistancePriority, p.MaxPallets, capacityBoxes,
-                    committedBoxes, capacityBoxes is { } cap ? Math.Max(0, cap - committedBoxes) : null, capacityBoxes is { } capForFull && committedBoxes >= capForFull, p.IsActive,
+                    committedBoxes, capacityBoxes is { } cap ? Math.Max(0, cap - committedBoxes) : null, isFull, p.IsActive,
                     p.Stock.Select(s => new PalletPositionStockDto(
                         s.MaterialNumber,
                         s.MaterialDescription,

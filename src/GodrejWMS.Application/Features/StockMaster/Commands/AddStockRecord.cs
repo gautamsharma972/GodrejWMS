@@ -72,16 +72,32 @@ public sealed class AddStockRecordHandler(
             cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
-        // A location holding several materials is only as roomy as its smallest pallet. The stock is added anyway (it is
-        // physically there); an over-full location is reported, as the Excel upload does.
+        // A location holding several materials is only as roomy as its smallest pallet (a floor location counts pallets per
+        // material instead). The stock is added anyway (it is physically there); an over-full location is reported, as the Excel
+        // upload does.
         var batches = await db.StockBatches.AsNoTracking().Include(b => b.Material)
             .Where(b => b.PalletPositionId == position.Id && b.QuantityBoxes > 0)
             .ToListAsync(cancellationToken);
-        var capacity = PalletCapacityCalculator.EffectiveCapacityBoxes(position.MaxPallets, batches.Select(b => b.Material.PalletCapacityBoxes).ToList());
-        var total = batches.Sum(b => b.QuantityBoxes);
-        var warning = total > capacity
-            ? $"{position.LocationCode} now holds {total:0.###} boxes, above its capacity of {capacity:0.###}. The stock was added."
-            : null;
+        var rules = await StorageRules.LoadAsync(db, batches.Select(b => b.MaterialId).Append(material.Id), cancellationToken);
+        string? warning;
+        if (rules.IsMixed(position))
+        {
+            var over = StorageGuard.MixedOverfullText(rules, position, batches.Select(b => new LocationContent(b.MaterialId, b.MfgMonth, b.QuantityBoxes)));
+            warning = over is null ? null : $"{over} The stock was added.";
+        }
+        else
+        {
+            var capacity = PalletCapacityCalculator.EffectiveCapacityBoxes(position.MaxPallets, batches.Select(b => b.Material.PalletCapacityBoxes).ToList());
+            var total = batches.Sum(b => b.QuantityBoxes);
+            warning = total > capacity
+                ? $"{position.LocationCode} now holds {total:0.###} boxes, above its capacity of {capacity:0.###}. The stock was added."
+                : null;
+        }
+
+        if (rules.Restriction(material.Id, position) is { } restriction)
+        {
+            warning = string.Join(" ", new[] { warning, restriction + " The stock was added." }.Where(w => w is not null));
+        }
 
         var newQuantity = batches.Where(b => b.MaterialId == material.Id && b.MfgMonth == mfgMonth).Sum(b => b.QuantityBoxes);
         return new AddStockRecordResult(

@@ -16,6 +16,8 @@ namespace GodrejWMS.Application.Features.Racks.Commands;
 /// 6-10 on another). The secondary flat physical label (e.g. "A1") is left blank here — the source
 /// workbook shows each rack can follow a different ad-hoc floor-labeling scheme, so it is edited
 /// manually per position rather than derived by a fixed formula.
+/// A floor area is the same record with location type Floor, usually 1 level and 3 pallets per location
+/// (codes like FL-01-01). MapRow / MapOrder only place it on the Warehouse Heatmap.
 /// </summary>
 [RequiresPermission(PermissionKeys.Inventory.ManageRacks)]
 public sealed record CreateRackCommand(
@@ -32,7 +34,9 @@ public sealed record CreateRackCommand(
     int ZoneTypeId,
     int StartingDistancePriority,
     int MaxPallets,
-    int WarehouseId) : IRequest<int>;
+    int WarehouseId,
+    int? MapRow = null,
+    int? MapOrder = null) : IRequest<int>;
 
 public sealed class CreateRackValidator : AbstractValidator<CreateRackCommand>
 {
@@ -74,6 +78,8 @@ public sealed class CreateRackValidator : AbstractValidator<CreateRackCommand>
             .WithMessage("Zone type is invalid.");
         RuleFor(x => x.StartingDistancePriority).InclusiveBetween(1, 9999);
         RuleFor(x => x.MaxPallets).InclusiveBetween(1, 10);
+        RuleFor(x => x.MapRow).InclusiveBetween(1, 999).When(x => x.MapRow.HasValue);
+        RuleFor(x => x.MapOrder).InclusiveBetween(1, 999).When(x => x.MapOrder.HasValue);
 
         RuleFor(x => x).CustomAsync(async (command, context, ct) =>
         {
@@ -127,6 +133,8 @@ public sealed class CreateRackHandler(IApplicationDbContext db, IDateTimeProvide
             ShelfWidthMm = request.ShelfWidthMm,
             ShelfHeightMm = request.ShelfHeightMm,
             StartingDistancePriority = request.StartingDistancePriority,
+            MapRow = request.MapRow,
+            MapOrder = request.MapOrder,
             IsActive = true,
             CreatedAt = clock.UtcNow,
             CreatedByUserId = currentUser.UserId

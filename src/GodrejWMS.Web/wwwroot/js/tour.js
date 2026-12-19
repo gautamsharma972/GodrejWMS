@@ -61,7 +61,7 @@
             id: 'nav-racks',
             target: '[data-tour="nav-racks"]',
             placement: 'right',
-            title: 'Racks & Pallets',
+            title: 'Racks & Floor Areas',
             body: 'A visual map of every rack and pallet position, including a heatmap of how full each location is.'
         },
         {
@@ -146,7 +146,7 @@
             plain: true,
             icon: 'bi-check2-circle',
             title: 'You\'re all set',
-            body: 'A good first move: open Inward to receive stock, or Racks & Pallets to see where things are stored. Inward, Pullout and Current Inventory each have their own Page tour button too.'
+            body: 'A good first move: open Inward to receive stock, or Racks & Floor Areas to see where things are stored. Inward, Pullout and Current Inventory each have their own Page tour button too.'
         }
     ];
 

@@ -1,3 +1,4 @@
+using GodrejWMS.Application.Common;
 using GodrejWMS.Application.Common.Interfaces;
 using GodrejWMS.Application.Common.Models;
 using GodrejWMS.Application.Features.Racks.Dtos;
@@ -127,12 +128,23 @@ public sealed class GetLocationsHandler(IApplicationDbContext db)
             .Take(request.PageSize)
             .ToListAsync(cancellationToken);
 
+        // Floor (mixed-material) locations on this page count pallets per material (see LocationFill).
+        var floorFills = await LocationFill.FloorFillsAsync(db, null, cancellationToken, page.Select(p => p.Id).ToList());
+
         var rows = page
             .Select(p =>
             {
                 var capacityBoxes = p.OccupyingPalletCapacityBoxes is { } palletCapacity
                     ? (int?)PalletCapacityCalculator.EffectiveCapacityBoxes(p.MaxPallets, palletCapacity)
                     : null;
+                var occupiedBoxes = p.OccupiedBoxes;
+                var isFull = capacityBoxes is { } capForFull && occupiedBoxes >= capForFull;
+                if (floorFills.TryGetValue(p.Id, out var floor))
+                {
+                    capacityBoxes = floor.CapacityBoxes is { } floorCapacity ? (int)floorCapacity : null;
+                    occupiedBoxes = floor.Boxes;
+                    isFull = floor.IsFull;
+                }
 
                 return new PalletPositionDto(
                     p.Id,
@@ -153,9 +165,9 @@ public sealed class GetLocationsHandler(IApplicationDbContext db)
                     p.DistancePriority,
                     p.MaxPallets,
                     capacityBoxes,
-                    p.OccupiedBoxes,
-                    capacityBoxes is { } cap ? cap - p.OccupiedBoxes : null,
-                    capacityBoxes is { } capForFull && p.OccupiedBoxes >= capForFull,
+                    occupiedBoxes,
+                    capacityBoxes is { } cap ? cap - occupiedBoxes : null,
+                    isFull,
                     p.IsActive,
                     Array.Empty<PalletPositionStockDto>(),
                     null,

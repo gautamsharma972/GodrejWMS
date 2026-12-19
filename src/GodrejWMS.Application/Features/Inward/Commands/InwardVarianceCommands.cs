@@ -394,27 +394,47 @@ public sealed class RecordExcessMaterialHandler(
 
     private async Task<string?> BuildWarningAsync(PalletPosition position, Material material, int mfgMonth, decimal quantity, CancellationToken cancellationToken)
     {
+        var rules = await StorageRules.LoadAsync(db, [material.Id], cancellationToken);
+        var mixed = rules.IsMixed(position);
         var pickPending = await StockFlowStatus.PickPendingPositionsAsync(db, null, cancellationToken);
-        if (pickPending.TryGetValue(position.Id, out var pullouts))
+        if (!mixed && pickPending.TryGetValue(position.Id, out var pullouts))
         {
             return $"{StockFlowStatus.PickPendingText(position.LocationCode, pullouts)} Save the excess here anyway?";
         }
 
+        if (rules.Restriction(material.Id, position) is { } restriction)
+        {
+            return $"{restriction} Save the excess here anyway?";
+        }
+
         var stock = await db.StockBatches.AsNoTracking()
             .Where(b => b.PalletPositionId == position.Id && b.QuantityBoxes > 0)
-            .Select(b => new { b.MaterialId, b.Material.MaterialNumber, b.QuantityBoxes })
+            .Select(b => new { b.MaterialId, b.Material.MaterialNumber, b.MfgMonth, b.QuantityBoxes })
             .ToListAsync(cancellationToken);
         var others = stock.Where(s => s.MaterialId != material.Id).Select(s => s.MaterialNumber).Distinct().ToList();
-        if (others.Count > 0)
+        if (!mixed && others.Count > 0)
         {
             return $"{position.LocationCode} already holds material {string.Join(", ", others)}. Save the excess here anyway?";
         }
 
-        var capacity = PalletCapacityCalculator.EffectiveCapacityBoxes(position, material);
-        var occupied = stock.Sum(s => s.QuantityBoxes);
-        if (occupied + quantity > capacity)
+        // Floor locations also count the boxes still waiting to be picked there.
+        var contents = stock.Select(s => new LocationContent(s.MaterialId, s.MfgMonth, s.QuantityBoxes)).ToList();
+        if ((await StorageGuard.WaitingPicksAsync(db, rules, [position], cancellationToken)).TryGetValue(position.Id, out var waiting))
         {
-            return $"{position.LocationCode} holds {occupied:0.###} box(es) and fits {capacity:0.###}; adding {quantity:0.###} goes over its pallet size. Save the excess here anyway?";
+            contents.AddRange(waiting);
+        }
+
+        await StorageGuard.LoadContentMaterialsAsync(db, rules, contents, cancellationToken);
+        var free = StorageGuard.SpareBoxes(rules, position, material.Id, contents);
+        if (quantity > free)
+        {
+            if (mixed)
+            {
+                return $"{position.LocationCode} has room for {Math.Max(0, free):0.###} more box(es) of this material; adding {quantity:0.###} goes over its pallets. Save the excess here anyway?";
+            }
+
+            var capacity = free + contents.Sum(c => c.Boxes);
+            return $"{position.LocationCode} holds {contents.Sum(c => c.Boxes):0.###} box(es) and fits {capacity:0.###}; adding {quantity:0.###} goes over its pallet size. Save the excess here anyway?";
         }
 
         return null;

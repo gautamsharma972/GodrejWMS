@@ -30,7 +30,7 @@
 
     <div class="feedback-bar info" role="note">
         <div class="feedback-bar-icon"><i class="bi bi-info-circle" aria-hidden="true"></i></div>
-        <div class="feedback-bar-content"><strong>How ranges work</strong><span>Each mapping covers all columns and levels between two positions on the same rack. Add another mapping when an AOP Description spans another rack. Active ranges for the same AOP Description cannot overlap.</span></div>
+        <div class="feedback-bar-content"><strong>How ranges work</strong><span>Each mapping covers all columns and levels between two positions on the same rack or floor area. Add another mapping when an AOP Description spans another rack. Active ranges for the same AOP Description cannot overlap. Priority 1 ranges are tried first, then 2, and so on; ranges with the same priority are tried together.</span></div>
     </div>
 
     @if (_showForm)
@@ -46,7 +46,9 @@
                         <div class="row g-3">
                             <div class="col-12"><label class="form-label">AOP Description <span class="text-danger">*</span></label><SearchableAopSelect Options="@ActiveAopOptions" @bind-Value="_form.AopDescriptionId" /></div>
                             <div class="col-12"><label class="form-label">Warehouse <span class="text-danger">*</span></label><InputSelect class="form-select" @bind-Value="_form.WarehouseId" @bind-Value:after="OnWarehouseChanged"><option value="0">Select warehouse</option>@foreach (var warehouse in WarehouseOptions) { <option value="@warehouse.Id">@warehouse.Code</option> }</InputSelect></div>
-                            <div class="col-12"><label class="form-label">Rack <span class="text-danger">*</span></label><InputSelect class="form-select" @bind-Value="_form.RackId" @bind-Value:after="OnRackChanged"><option value="0">Select rack</option>@foreach (var rack in RackOptions) { <option value="@rack.Id">@rack.Code</option> }</InputSelect></div>
+                            <div class="col-md-8"><label class="form-label">Rack or floor area <span class="text-danger">*</span></label><InputSelect class="form-select" @bind-Value="_form.RackId" @bind-Value:after="OnRackChanged"><option value="0">Select rack or floor area</option>@foreach (var rack in RackOptions) { <option value="@rack.Id">@rack.Code (@rack.Type)</option> }</InputSelect></div>
+                            <div class="col-md-4"><label class="form-label" for="mapping-priority">Priority <span class="text-danger">*</span></label><InputNumber id="mapping-priority" class="form-control" min="1" max="99" @bind-Value="_form.Priority" /></div>
+                            @if (FormRuleNote is { } note) { <div class="col-12"><div class="alert alert-warning mb-0 small">@note</div></div> }
                             <div class="col-md-6"><label class="form-label">Location Preference From <span class="text-danger">*</span></label><SearchableLocationSelect Options="@LocationOptionsList" ContextKey="@_form.RackId" Placeholder="Search start location" AriaLabel="Search Location Preference From" @bind-Value="_form.FromPalletPositionId" /></div>
                             <div class="col-md-6"><label class="form-label">Location Preference To <span class="text-danger">*</span></label><SearchableLocationSelect Options="@LocationOptionsList" ContextKey="@_form.RackId" Placeholder="Search end location" AriaLabel="Search Location Preference To" @bind-Value="_form.ToPalletPositionId" /></div>
                             @if (_editingId is not null) { <div class="col-12"><div class="form-check"><InputCheckbox class="form-check-input" @bind-Value="_form.IsActive" /><span class="form-check-label">Active mapping</span></div></div> }
@@ -114,15 +116,23 @@
     {
         <div class="table-responsive panel-table">
             <table class="table table-hover align-middle mb-0">
-                <thead><tr><th>AOP Code</th><th>AOP Description</th><th>Warehouse</th><th>Rack</th><th>Location From</th><th>Location To</th><th>Status</th><th class="table-actions">Actions</th></tr></thead>
+                <thead><tr><th>AOP Code</th><th>AOP Description</th><th class="text-end">Priority</th><th>Warehouse</th><th>Rack / Floor area</th><th>Type</th><th>Location From</th><th>Location To</th><th>Status</th><th class="table-actions">Actions</th></tr></thead>
                 <tbody>
                     @foreach (var item in Filtered)
                     {
                         <tr>
                             <td><span class="record-code">@item.AopCode</span></td>
                             <td>@item.AopDescription</td>
+                            <td class="text-end">@item.Priority</td>
                             <td>@item.WarehouseCode</td>
                             <td>@item.RackCode</td>
+                            <td>
+                                @item.LocationTypeName
+                                @if (item.RuleWarning is not null)
+                                {
+                                    <i class="bi bi-exclamation-triangle-fill text-warning ms-1" role="img" aria-label="@item.RuleWarning" title="@item.RuleWarning"></i>
+                                }
+                            </td>
                             <td><span class="location-badge"><i class="bi bi-geo-alt" aria-hidden="true"></i>@item.FromLocationCode</span></td>
                             <td><span class="location-badge"><i class="bi bi-geo-alt" aria-hidden="true"></i>@item.ToLocationCode</span></td>
                             <td><span class="status-pill @(item.IsActive ? "success" : "inactive")">@(item.IsActive ? "Active" : "Inactive")</span></td>
@@ -178,16 +188,34 @@
     private IEnumerable<AopDescriptionDto> ActiveAops => _aops.Where(x => x.IsActive || x.Id == _form.AopDescriptionId).OrderBy(x => x.Code);
     private IReadOnlyList<AopDescriptionDto> ActiveAopOptions => ActiveAops.ToList();
     private IEnumerable<(int Id, string Code)> WarehouseOptions => _locations.GroupBy(x => new { x.WarehouseId, x.WarehouseCode }).Select(x => (Id: x.Key.WarehouseId, Code: x.Key.WarehouseCode)).OrderBy(x => x.Code);
-    private IEnumerable<(int Id, string Code)> RackOptions => _locations.Where(x => x.WarehouseId == _form.WarehouseId).GroupBy(x => new { x.RackId, x.RackCode }).Select(x => (Id: x.Key.RackId, Code: x.Key.RackCode)).OrderBy(x => x.Code);
+    private IEnumerable<(int Id, string Code, string Type)> RackOptions => _locations.Where(x => x.WarehouseId == _form.WarehouseId).GroupBy(x => new { x.RackId, x.RackCode }).Select(x => (Id: x.Key.RackId, Code: x.Key.RackCode, Type: x.First().LocationTypeName)).OrderBy(x => x.Code);
+
+    /// <summary>Warns before saving when the AOP's storage rule means put-away would skip this range (the list shows the same per row).</summary>
+    private string? FormRuleNote
+    {
+        get
+        {
+            var aop = _aops.FirstOrDefault(a => a.Id == _form.AopDescriptionId);
+            var type = _locations.FirstOrDefault(l => l.RackId == _form.RackId)?.LocationTypeName;
+            if (aop is null || type is null) return null;
+            var isFloor = string.Equals(type, "Floor", StringComparison.OrdinalIgnoreCase);
+            return aop.StorageMode switch
+            {
+                GodrejWMS.Domain.Enums.StorageMode.FloorOnly when !isFloor => $"{aop.Code} is Floor only, so put-away will not use a rack range.",
+                GodrejWMS.Domain.Enums.StorageMode.RackOnly when isFloor => $"{aop.Code} is Rack only, so put-away will not use a floor range.",
+                _ => null
+            };
+        }
+    }
     private IEnumerable<AopLocationOptionDto> LocationOptions => _locations.Where(x => x.RackId == _form.RackId).OrderBy(x => x.Column).ThenBy(x => x.Level);
     private IReadOnlyList<AopLocationOptionDto> LocationOptionsList => LocationOptions.ToList();
-    private IEnumerable<AopDescriptionLocationPreferenceDto> Filtered => (_items ?? []).Where(x => string.IsNullOrWhiteSpace(_search) || new[] { x.AopCode, x.AopDescription ?? "", x.WarehouseCode, x.RackCode, x.FromLocationCode, x.ToLocationCode }.Any(v => v.Contains(_search, StringComparison.OrdinalIgnoreCase)));
+    private IEnumerable<AopDescriptionLocationPreferenceDto> Filtered => (_items ?? []).Where(x => string.IsNullOrWhiteSpace(_search) || new[] { x.AopCode, x.AopDescription ?? "", x.WarehouseCode, x.RackCode, x.FromLocationCode, x.ToLocationCode, x.LocationTypeName }.Any(v => v.Contains(_search, StringComparison.OrdinalIgnoreCase)));
 
     private void ShowForm(AopDescriptionLocationPreferenceDto? item)
     {
         _error = null;
         _editingId = item?.Id;
-        _form = item is null ? new() : new FormModel { AopDescriptionId = item.AopDescriptionId, WarehouseId = item.WarehouseId, RackId = item.RackId, FromPalletPositionId = item.FromPalletPositionId, ToPalletPositionId = item.ToPalletPositionId, IsActive = item.IsActive };
+        _form = item is null ? new() : new FormModel { AopDescriptionId = item.AopDescriptionId, WarehouseId = item.WarehouseId, RackId = item.RackId, FromPalletPositionId = item.FromPalletPositionId, ToPalletPositionId = item.ToPalletPositionId, IsActive = item.IsActive, Priority = item.Priority };
         _showForm = true;
     }
     private void OnWarehouseChanged()
@@ -210,8 +238,8 @@
         _saving = true; _error = null;
         try
         {
-            if (_editingId is null) await Mediator.Send(new CreateAopDescriptionLocationPreferenceCommand(_form.AopDescriptionId, _form.FromPalletPositionId, _form.ToPalletPositionId));
-            else await Mediator.Send(new UpdateAopDescriptionLocationPreferenceCommand(_editingId.Value, _form.AopDescriptionId, _form.FromPalletPositionId, _form.ToPalletPositionId, _form.IsActive));
+            if (_editingId is null) await Mediator.Send(new CreateAopDescriptionLocationPreferenceCommand(_form.AopDescriptionId, _form.FromPalletPositionId, _form.ToPalletPositionId, _form.Priority));
+            else await Mediator.Send(new UpdateAopDescriptionLocationPreferenceCommand(_editingId.Value, _form.AopDescriptionId, _form.FromPalletPositionId, _form.ToPalletPositionId, _form.IsActive, _form.Priority));
             CloseForm(); await LoadAsync(); await JsRuntime.InvokeVoidAsync("godrejWms.showToast", "AOP description location preference saved.");
         }
         catch (Exception ex) { Logger.LogWarning(ex, "Failed to save AOP description location preference"); _error = ex.Message; }
@@ -252,5 +280,5 @@
         finally { _copying = false; }
     }
 
-    private sealed class FormModel { public int AopDescriptionId { get; set; } public int WarehouseId { get; set; } public int RackId { get; set; } public int FromPalletPositionId { get; set; } public int ToPalletPositionId { get; set; } public bool IsActive { get; set; } = true; }
+    private sealed class FormModel { public int AopDescriptionId { get; set; } public int WarehouseId { get; set; } public int RackId { get; set; } public int FromPalletPositionId { get; set; } public int ToPalletPositionId { get; set; } public bool IsActive { get; set; } = true; public int Priority { get; set; } = 1; }
 }

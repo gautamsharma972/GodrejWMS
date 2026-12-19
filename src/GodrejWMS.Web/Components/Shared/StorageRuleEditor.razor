@@ -1,0 +1,80 @@
+@using GodrejWMS.Application.Common
+@using GodrejWMS.Domain.Enums
+@*
+    The three storage-rule fields used on AOP Descriptions and Material Master: storage rule, highest rack level and floor pallet size.
+    Empty means "not set": on an AOP that is no restriction; on a material it means the AOP's value (shown in the No...Text labels).
+*@
+
+<div class="col-md-4">
+    <label class="form-label" for="@($"{IdPrefix}-mode")">Storage rule</label>
+    <select id="@($"{IdPrefix}-mode")" class="form-select" value="@(Mode?.ToString() ?? "")" @onchange="OnModeChanged">
+        <option value="">@NoValueText</option>
+        <option value="@StorageMode.RackAndFloor">@StorageRuleFields.RackAndFloorText</option>
+        <option value="@StorageMode.RackOnly">@StorageRuleFields.RackOnlyText</option>
+        <option value="@StorageMode.FloorOnly">@StorageRuleFields.FloorOnlyText</option>
+    </select>
+</div>
+<div class="col-md-4">
+    <label class="form-label" for="@($"{IdPrefix}-level")">Highest rack level</label>
+    <select id="@($"{IdPrefix}-level")" class="form-select" value="@(MaxRackLevel?.ToString() ?? "")" @onchange="OnLevelChanged"
+            disabled="@(EffectiveMode == StorageMode.FloorOnly)">
+        <option value="">@NoLevelText</option>
+        @foreach (var level in StorageRuleFields.LevelChoices)
+        {
+            <option value="@level">@StorageRuleFields.LevelText(level)</option>
+        }
+    </select>
+</div>
+<div class="col-md-4">
+    <label class="form-label" for="@($"{IdPrefix}-floor")">Floor pallet size (boxes)</label>
+    <input id="@($"{IdPrefix}-floor")" type="number" min="1" class="form-control" value="@FloorPalletCapacityBoxes"
+           placeholder="@NoFloorSizeText" @onchange="OnFloorChanged" disabled="@(EffectiveMode == StorageMode.RackOnly)" />
+</div>
+<div class="col-12">
+    <p class="form-text mb-0">@Explain()</p>
+</div>
+
+@code {
+    [Parameter] public StorageMode? Mode { get; set; }
+    [Parameter] public EventCallback<StorageMode?> ModeChanged { get; set; }
+    [Parameter] public int? MaxRackLevel { get; set; }
+    [Parameter] public EventCallback<int?> MaxRackLevelChanged { get; set; }
+    [Parameter] public int? FloorPalletCapacityBoxes { get; set; }
+    [Parameter] public EventCallback<int?> FloorPalletCapacityBoxesChanged { get; set; }
+
+    /// <summary>Label of the empty choice, e.g. "No rule (rack and floor)" or "Same as AOP (Floor only)".</summary>
+    [Parameter] public string NoValueText { get; set; } = "Not set";
+    [Parameter] public string NoLevelText { get; set; } = "No limit";
+    [Parameter] public string NoFloorSizeText { get; set; } = "Not set";
+
+    /// <summary>The value that applies when <see cref="Mode"/> is empty (the AOP's rule, for a material).</summary>
+    [Parameter] public StorageMode? InheritedMode { get; set; }
+    [Parameter] public string IdPrefix { get; set; } = "storage";
+
+    private StorageMode EffectiveMode => Mode ?? InheritedMode ?? StorageMode.RackAndFloor;
+
+    private async Task OnModeChanged(ChangeEventArgs e)
+    {
+        Mode = Enum.TryParse<StorageMode>(e.Value?.ToString(), out var mode) ? mode : null;
+        await ModeChanged.InvokeAsync(Mode);
+    }
+
+    private async Task OnLevelChanged(ChangeEventArgs e)
+    {
+        MaxRackLevel = int.TryParse(e.Value?.ToString(), out var level) ? level : null;
+        await MaxRackLevelChanged.InvokeAsync(MaxRackLevel);
+    }
+
+    private async Task OnFloorChanged(ChangeEventArgs e)
+    {
+        FloorPalletCapacityBoxes = int.TryParse(e.Value?.ToString(), out var boxes) && boxes > 0 ? boxes : null;
+        await FloorPalletCapacityBoxesChanged.InvokeAsync(FloorPalletCapacityBoxes);
+    }
+
+    private string Explain() => EffectiveMode switch
+    {
+        StorageMode.FloorOnly => "Stored on floor locations only; when the floor is full it goes to virtual locations sized by the floor pallet size.",
+        StorageMode.RackOnly => "Stored in racks only, never on the floor. The highest rack level limits how high it is put away.",
+        _ => "Racks first, then floor locations when the racks are full, then virtual locations. The highest rack level applies to racks."
+    };
+}

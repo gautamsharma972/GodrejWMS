@@ -25,7 +25,11 @@ public sealed record LocationStockReportRowDto(
     decimal InStockQty = 0,
     decimal GitInQty = 0,
     /// <summary>Boxes of unconfirmed picks at this location: already deducted, still on the rack. NOT part of StockQty.</summary>
-    decimal GitOutQty = 0);
+    decimal GitOutQty = 0,
+    string? LocationType = null,
+    /// <summary>Pallets in use: counted per material at its pallet size on a floor location; null for a rack.</summary>
+    int? PalletsUsed = null,
+    int? MaxPallets = null);
 
 public sealed record InventoryValuationRowDto(
     int MaterialId,
