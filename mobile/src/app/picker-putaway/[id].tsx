@@ -16,6 +16,7 @@ import {
 import { Button } from "../../components/ui/Button";
 import { AppIcon } from "../../components/ui/AppIcon";
 import { LoadingView } from "../../components/ui/LoadingView";
+import { BottomSheet } from "../../components/ui/BottomSheet";
 import { OptionListSheet } from "../../components/ui/OptionListSheet";
 import { Screen } from "../../components/ui/Screen";
 import { StatusBadge } from "../../components/ui/StatusBadge";
@@ -49,6 +50,16 @@ function buildRows(detail: InwardDetailDto | null): Row[] {
   });
 }
 
+/** Why a picker/supervisor put stock somewhere other than the suggestion. Pick-only: no free text. */
+const OVERRIDE_REASONS = [
+  "Suggested location is full",
+  "Suggested location is blocked or hard to reach",
+  "Closer to the dock / dispatch area",
+  "Fast-moving stock, keep within easy reach",
+  "Damaged or unsafe location",
+  "Supervisor instruction",
+];
+
 function parseMfgMonthLabel(label: string): { year: number; month: number } | null {
   const [monthText, yearText] = label.split("|");
   const monthIndex = MONTH_LABELS.indexOf(monthText?.toUpperCase() ?? "");
@@ -75,6 +86,8 @@ export default function PickerPutawayDetailScreen() {
   const [newLocationId, setNewLocationId] = useState(0);
   const [newLocationCode, setNewLocationCode] = useState("");
   const [warning, setWarning] = useState<string | null>(null);
+  const [overrideReason, setOverrideReason] = useState("");
+  const [showReasonPicker, setShowReasonPicker] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isConfirmingGrn, setIsConfirmingGrn] = useState(false);
@@ -123,12 +136,14 @@ export default function PickerPutawayDetailScreen() {
   // GIT now tracks a real, trackable location (unlike NO RACK), so it needs a PKM just like a real
   // shelf location does.
   const canSubmit =
-    Number(qtyText) > 0 && newLocationId !== 0 && (newLocationId === NO_RACK_OPTION_ID || (pkmYear > 0 && pkmMonth > 0));
+    Number(qtyText) > 0 && newLocationId !== 0 && (newLocationId === NO_RACK_OPTION_ID || (pkmYear > 0 && pkmMonth > 0)) &&
+    (warning === null || overrideReason.trim().length > 0); // overriding a warning needs a reason
 
   if (!token) return null;
 
   const selectRow = (row: Row) => {
     setSelectedPutawayId(row.putaway.id);
+    setOverrideReason("");
     setQtyText(String(row.putaway.quantityBoxes));
     setWarning(null);
     setSubmitError(null);
@@ -175,6 +190,7 @@ export default function PickerPutawayDetailScreen() {
         newPalletPositionId: excluded === null ? newLocationId : null,
         excludedLocation: excluded,
         acknowledgeWarning,
+        overrideReason: overrideReason.trim() || null,
       });
 
       if (!result.saved) {
@@ -396,6 +412,17 @@ export default function PickerPutawayDetailScreen() {
                 <Text style={styles.warning}>{warning}</Text>
               </View>
             )}
+            {warning && (
+              <>
+                <Text style={styles.editLabel}>Reason for overriding (required)</Text>
+                <TouchableOpacity style={styles.pkmButton} onPress={() => setShowReasonPicker(true)} activeOpacity={0.72}>
+                  <Text style={[styles.pkmButtonText, { flex: 1 }, !overrideReason && { color: colors.textMuted }]} numberOfLines={2}>
+                    {overrideReason || "Select a reason"}
+                  </Text>
+                  <AppIcon name="chevron-down" size={17} color={colors.textSecondary} />
+                </TouchableOpacity>
+              </>
+            )}
 
             <Button
               title={isSubmitting ? "Submitting..." : warning ? "Submit anyway" : "Submit location"}
@@ -423,6 +450,23 @@ export default function PickerPutawayDetailScreen() {
       />
 
       <BarcodeScannerModal visible={showScanner} onClose={() => setShowScanner(false)} onScan={handleScanLocation} />
+
+      <BottomSheet visible={showReasonPicker} title="Reason for overriding" onClose={() => setShowReasonPicker(false)} maxHeightPercent={60}>
+        {OVERRIDE_REASONS.map((reason) => (
+          <TouchableOpacity
+            key={reason}
+            style={styles.pkmButton}
+            activeOpacity={0.72}
+            onPress={() => {
+              setOverrideReason(reason);
+              setShowReasonPicker(false);
+            }}
+          >
+            <Text style={[styles.pkmButtonText, { flex: 1 }]}>{reason}</Text>
+            {overrideReason === reason && <AppIcon name="checkmark-circle-outline" size={19} color={colors.primary} />}
+          </TouchableOpacity>
+        ))}
+      </BottomSheet>
 
       <OptionListSheet
         visible={showYearPicker}

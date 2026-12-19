@@ -121,12 +121,26 @@
                     @* The building, north to south: cage and export area, the floor bands down to F-03 / F-02, then racks A to Q2,
                        then F-01 beside the office. *@
                     <div class="heatmap-zone-title">Floor plan · north to south</div>
+                    @* Equal staging strips (loading / unloading) down both sides; everything else, office included, is squeezed between them. *@
+                    <div class="staging-layout">
+                    <div class="staging-band" title="Staging area for loading and unloading"><span>Staging · loading / unloading</span></div>
+                    <div class="staging-main">
                     <div class="floor-plan-scroll">
                         <FloorPlan Plan="_plan" RowTo="@(officeRow - 1)" AreaCells="PlanCells" />
                     </div>
-                    @RackRows()
-                    <div class="floor-plan-scroll">
-                        <FloorPlan Plan="_plan" RowFrom="@officeRow" AreaCells="PlanCells" />
+                    @* The office is an L of two rectangles, bottoms level with F-01: a narrow low part and a wider tower rising beside racks A to C. *@
+                    <div class="office-wrap" style="@FormattableString.Invariant($"--rack-cols:{RackGridColumns};--rack-gap-cells:{FloorPlanGangway.Cells};")">
+                        @RackRows()
+                        <div class="floor-plan-scroll">
+                            <FloorPlan Plan="PlanWithoutOffice" RowFrom="@officeRow" AlignWithRacks="true" AreaCells="PlanCells" />
+                        </div>
+                        <div class="office-l" title="Office (no stock is kept here)">
+                            <div class="office-part office-low"></div>
+                            <div class="office-part office-high"><span>Office</span></div>
+                        </div>
+                    </div>
+                    </div>
+                    <div class="staging-band staging-right" title="Staging area for loading and unloading"><span>Staging · loading / unloading</span></div>
                     </div>
                 }
                 else
@@ -233,18 +247,20 @@
 
     private IEnumerable<HeatmapCellDto> FloorCells() => (_data?.Cells ?? []).Where(c => c.IsFloor && Passes(c));
 
-    private RenderFragment RackStrip(HeatmapRackDto rack) => __builder =>
+    /// <summary>
+    /// One rack as a strip of squares (one per column). <paramref name="skip"/> / <paramref name="take"/> draw only part of it, so a row can be
+    /// cut by the gangway; only the first part carries the rack's name.
+    /// </summary>
+    private RenderFragment RackStrip(HeatmapRackDto rack, int skip = 0, int? take = null) => __builder =>
     {
         var cells = _data!.Cells.Where(c => c.RackId == rack.RackId && Passes(c)).ToList();
         if (cells.Count == 0) return;
-        // A rack's share of the row is its number of drawn columns (rack.Columns is the highest column number, which can start above 1).
-        var drawnColumns = cells.Select(c => c.Column).Distinct().Count();
-        <div class="heatmap-strip" style="flex: @drawnColumns 1 calc(@(drawnColumns * 2)px - 2px); min-width: @(drawnColumns * 4)px">
-            <span class="heatmap-strip-label">@rack.Code</span>
+        <div class="heatmap-strip">
+            <span class="heatmap-strip-label">@(skip == 0 ? rack.Code : "\u00a0")</span>
             <div class="heatmap-cells">
                 @if (_data.Level is null)
                 {
-                    @foreach (var column in _data.Columns.Where(c => c.RackId == rack.RackId && cells.Any(x => x.Column == c.Column)).OrderBy(c => c.Column))
+                    @foreach (var column in _data.Columns.Where(c => c.RackId == rack.RackId && cells.Any(x => x.Column == c.Column)).OrderBy(c => c.Column).Skip(skip).Take(take ?? int.MaxValue))
                     {
                         var levelCells = cells.Where(c => c.Column == column.Column).ToList();
                         <button type="button" class="heat-cell @BandClass(column.Band) @SearchClass(levelCells)"
@@ -254,7 +270,7 @@
                 }
                 else
                 {
-                    @foreach (var cell in cells.OrderBy(c => c.Column))
+                    @foreach (var cell in cells.OrderBy(c => c.Column).Skip(skip).Take(take ?? int.MaxValue))
                     {
                         <button type="button" class="heat-cell @BandClass(cell.Band) @SearchClass(cell)" title="@CellTitle(cell)" @onclick="() => Open(cell)"></button>
                     }
@@ -265,12 +281,15 @@
 
     /// <summary>The cells of one floor area on the floor plan: one per column, coloured like the rest of the heatmap.</summary>
     /// <summary>The first plan row that holds the office block; the plan rows from there down (F-01 beside the office) are drawn below the racks.</summary>
+    private FloorPlanDto PlanWithoutOffice => _plan! with { Items = _plan!.Items.Where(i => i.Kind != "Office").ToList() };
+
     private int? OfficeRow => _plan is null ? null : _plan.Items.Where(i => i.Kind == "Office").Select(i => (int?)i.Row).Min();
 
     private int DrawnColumns(HeatmapRackDto rack) =>
         _data!.Cells.Where(c => c.RackId == rack.RackId && Passes(c)).Select(c => c.Column).Distinct().Count();
 
-    private RenderFragment RackRows() => __builder =>
+    /// <summary>The rack rows, south to north: one row per rack name (A, A1; B, B1, B2 ...), or per Map row when racks are placed on the map.</summary>
+    private List<List<HeatmapRackDto>> RackRowList()
     {
         var rackStrips = _data!.Racks.Where(r => !r.IsFloor).ToList();
         // Drawn from the south: rack A sits right after F-01 at the bottom and the last rack (Q) ends up directly below F-03 / F-02.
@@ -281,21 +300,58 @@
             .OrderByDescending(g => g.Key, NaturalOrder.Instance)
             .Select(g => g.OrderBy(r => r.MapOrder ?? int.MaxValue).ThenBy(r => r.Code, NaturalOrder.Instance).ToList())
             .ToList();
-        // Every square is the size it has in the fullest row (D to Q: three racks across the whole width); shorter rows (A to C) keep that
-        // square size and so come out shorter instead of being stretched.
-        var allRows = placed.Select(g => g.ToList()).Concat(unplaced).ToList();
+        return placed.Select(g => g.ToList()).Concat(unplaced).ToList();
+    }
+
+    /// <summary>Columns across the rack rows: the fullest row plus the gangway. Racks and F-01 share this grid so their squares line up.</summary>
+    private int RackGridColumns => Math.Max(1, RackRowList().Select(r => r.Sum(DrawnColumns)).DefaultIfEmpty(0).Max()) + FloorPlanGangway.Cells;
+
+    private RenderFragment RackRows() => __builder =>
+    {
+        // The racks use exactly the floor plan's grid: same square size, same column pitch, so every rack square sits in line with the floor
+        // squares above and below it. The three racks of a name are spaced so the fullest row (D to Q) spans the whole plan width.
+        var allRows = RackRowList();
         var widest = allRows.OrderByDescending(r => r.Sum(DrawnColumns)).FirstOrDefault() ?? new List<HeatmapRackDto>();
         var widestCols = Math.Max(1, widest.Sum(DrawnColumns));
         var widestStrips = Math.Max(1, widest.Count(r => DrawnColumns(r) > 0));
-        foreach (var row in allRows)
-        {
-            var cols = row.Sum(DrawnColumns);
-            var strips = Math.Max(1, row.Count(r => DrawnColumns(r) > 0));
-            var width = FormattableString.Invariant($"calc((100% - 1rem * {widestStrips - 1} - 2px * {widestCols - widestStrips}) * {cols} / {widestCols} + 2px * {cols - strips} + 1rem * {strips - 1})");
-            <div class="heatmap-row rack-fit" style="width: @width; max-width: 100%">
-                @foreach (var rack in row) { @RackStrip(rack) }
+        var totalCells = _plan is { HasPlan: true } ? _plan.TotalCells : widestCols + 8;
+        // Racks run on without gaps (column 1, 2, 3 ... across A, A1 and so on); the only gangway is between column 27 and 28.
+        var gangwayAfter = FloorPlanGangway.AfterColumn;
+        var gangwayCells = FloorPlanGangway.Cells;
+        <div class="floor-plan-scroll">
+            <div class="rack-plan" style="@FormattableString.Invariant($"--fp-cols:{totalCells};--rack-cols:{RackGridColumns};--rack-gap-cells:{gangwayCells};")">
+                @foreach (var row in allRows)
+                {
+                    var before = 0;
+                    var gangwayDrawn = false;
+                    <div class="heatmap-row rack-fit">
+                        @foreach (var rack in row)
+                        {
+                            var n = DrawnColumns(rack);
+                            if (n == 0) continue;
+                            if (!gangwayDrawn && before >= gangwayAfter)
+                            {
+                                <div class="rack-gangway" title="Gangway"></div>
+                                gangwayDrawn = true;
+                            }
+                            if (!gangwayDrawn && before + n > gangwayAfter)
+                            {
+                                var first = gangwayAfter - before;
+                                @RackStrip(rack, 0, first)
+                                <div class="rack-gangway" title="Gangway"></div>
+                                @RackStrip(rack, first)
+                                gangwayDrawn = true;
+                            }
+                            else
+                            {
+                                @RackStrip(rack)
+                            }
+                            before += n;
+                        }
+                    </div>
+                }
             </div>
-        }
+        </div>
     };
 
     private RenderFragment PlanCells(FloorPlanItemDto item) => __builder =>
@@ -303,6 +359,11 @@
         var byColumn = _data!.Cells.Where(c => c.RackId == item.RackId).GroupBy(c => c.Column).ToDictionary(g => g.Key, g => g.First());
         for (var column = item.FirstColumn; column < item.FirstColumn + item.Columns; column++)
         {
+            if (item.GangwayAfter > 0 && column - item.FirstColumn == item.GangwayAfter)
+            {
+                <span class="fp-gangway-cell" title="Gangway"></span>
+            }
+
             if (!byColumn.TryGetValue(column, out var cell) || !Passes(cell))
             {
                 <span class="fp-gap"></span>

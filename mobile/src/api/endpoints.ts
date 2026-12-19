@@ -224,8 +224,8 @@ export function confirmPullout(token: string, referenceNumber: string): Promise<
 export function getPickerPutawayQueue(
   token: string,
   options: { search?: string; pageNumber?: number; pageSize?: number; brands?: string[] } = {},
-): Promise<PaginatedList<InwardHistoryDto>> {
-  return apiRequest<PaginatedList<InwardHistoryDto>>("/api/picker-putaway/queue", {
+): Promise<PaginatedList<InwardHistoryDto> & { totalBoxes?: number }> {
+  return apiRequest<PaginatedList<InwardHistoryDto> & { totalBoxes?: number }>("/api/picker-putaway/queue", {
     token,
     query: {
       search: options.search,

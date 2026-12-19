@@ -316,6 +316,11 @@
         var filtering = _areaFilter != 0 || _stateFilter.Length > 0 || _zoneFilter != 0 || _search.Length > 0;
         for (var column = item.FirstColumn; column < item.FirstColumn + item.Columns; column++)
         {
+            if (item.GangwayAfter > 0 && column - item.FirstColumn == item.GangwayAfter)
+            {
+                <span class="fp-gangway-cell" title="Gangway"></span>
+            }
+
             if (!byColumn.TryGetValue(column, out var loc))
             {
                 <span class="fp-gap"></span>

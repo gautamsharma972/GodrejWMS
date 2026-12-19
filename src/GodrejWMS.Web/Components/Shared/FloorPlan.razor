@@ -10,9 +10,13 @@
         var style = $"grid-row:{item.Row - RowFrom + 1} / span {item.RowSpan};grid-column:{column};";
         if (item.IsArea)
         {
-            <div class="fp-item fp-area" style="@style">
+            <div class="fp-item fp-area @(AlignWithRacks && item.GangwayAfter > 0 ? "fp-area-aligned" : null)" style="@style">
                 <span class="fp-label">@item.Label</span>
-                <div class="fp-cells" style="@($"grid-template-columns:repeat({item.Columns},var(--fp-cell));")">
+                <div class="fp-cells" style="@(item.GangwayAfter > 0 && AlignWithRacks
+                    ? $"grid-template-columns:repeat({item.GangwayAfter},var(--rack-cell-w)) var(--rack-gap-w) repeat({item.Columns - item.GangwayAfter},var(--rack-cell-w));"
+                    : item.GangwayAfter > 0
+                    ? $"grid-template-columns:repeat({item.GangwayAfter},var(--fp-cell)) calc(var(--fp-cell) * {FloorPlanGangway.Cells} + {2 * (FloorPlanGangway.Cells - 2)}px) repeat({item.Columns - item.GangwayAfter},var(--fp-cell));"
+                    : $"grid-template-columns:repeat({item.Columns},var(--fp-cell));")">
                     @AreaCells(item)
                 </div>
             </div>
@@ -32,6 +36,9 @@
     /// <summary>First and last plan row to draw. The Heatmap draws the plan in two parts so the racks sit between them.</summary>
     [Parameter] public int RowFrom { get; set; } = 1;
     [Parameter] public int RowTo { get; set; } = int.MaxValue;
+
+    /// <summary>Draws the area that carries the cross gangway (F-01) on the same column grid as the racks beneath the floor plan (--rack-cols on a parent).</summary>
+    [Parameter] public bool AlignWithRacks { get; set; }
 
     /// <summary>Draws the cells of one floor area: one element per column from <c>FirstColumn</c> for <c>Columns</c> columns.</summary>
     [Parameter, EditorRequired] public RenderFragment<FloorPlanItemDto> AreaCells { get; set; } = null!;

@@ -15,12 +15,19 @@ public sealed record GetPickerPendingInwardQuery(
     int PageNumber = 1,
     int PageSize = 10,
     /// <summary>Only GRNs that carry at least one material of these brands (by brand code); empty or null = every brand.</summary>
-    IReadOnlyList<string>? BrandCodes = null) : IRequest<PaginatedList<InwardHistoryDto>>;
+    IReadOnlyList<string>? BrandCodes = null) : IRequest<PickerPendingPage>;
+
+/// <summary>One page of the Picker Put-away list, plus the boxes across all records matching the current search and brand filter.</summary>
+public sealed class PickerPendingPage(IReadOnlyList<InwardHistoryDto> items, int count, int pageNumber, int pageSize, decimal totalBoxes)
+    : PaginatedList<InwardHistoryDto>(items, count, pageNumber, pageSize)
+{
+    public decimal TotalBoxes { get; } = totalBoxes;
+}
 
 public sealed class GetPickerPendingInwardHandler(IApplicationDbContext db, IPermissionService permissions)
-    : IRequestHandler<GetPickerPendingInwardQuery, PaginatedList<InwardHistoryDto>>
+    : IRequestHandler<GetPickerPendingInwardQuery, PickerPendingPage>
 {
-    public async Task<PaginatedList<InwardHistoryDto>> Handle(GetPickerPendingInwardQuery request, CancellationToken cancellationToken)
+    public async Task<PickerPendingPage> Handle(GetPickerPendingInwardQuery request, CancellationToken cancellationToken)
     {
         var transactions = await PickerPendingScope.VisibleAsync(db, permissions, cancellationToken);
 
@@ -39,6 +46,9 @@ public sealed class GetPickerPendingInwardHandler(IApplicationDbContext db, IPer
         {
             transactions = transactions.Where(t => t.Lines.Any(l => l.Material.Brand != null && brands.Contains(l.Material.Brand.Code)));
         }
+
+        // Boxes across every record the filters leave (not just this page), so the total matches the record count.
+        var totalBoxes = await transactions.SumAsync(t => t.Lines.Sum(l => (decimal?)l.AllocatedQuantityBoxes) ?? 0m, cancellationToken);
 
         var query = transactions
             .OrderByDescending(t => t.CreatedAt)
@@ -61,7 +71,8 @@ public sealed class GetPickerPendingInwardHandler(IApplicationDbContext db, IPer
                 RecordedBoxes: db.InwardLineVariances.Where(v => v.InwardTransactionId == t.Id && v.Type != InwardVarianceType.Excess).Sum(v => (decimal?)v.QuantityBoxes) ?? 0m,
                 ExcessBoxes: db.InwardLineVariances.Where(v => v.InwardTransactionId == t.Id && v.Type == InwardVarianceType.Excess).Sum(v => (decimal?)v.QuantityBoxes) ?? 0m));
 
-        return await PaginatedList<InwardHistoryDto>.CreateAsync(query, request.PageNumber, request.PageSize);
+        var page = await PaginatedList<InwardHistoryDto>.CreateAsync(query, request.PageNumber, request.PageSize, cancellationToken);
+        return new PickerPendingPage(page.Items, page.TotalCount, page.PageNumber, request.PageSize, totalBoxes);
     }
 }
 

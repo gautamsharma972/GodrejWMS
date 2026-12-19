@@ -315,7 +315,9 @@ public sealed class PickerPlaceInwardPutawayHandler(
             putaway.IsPickerPlaced = true;
             putaway.OverrideReason = storageRuleOverride is not null && excluded is null
                 ? $"Storage rule overridden: {Truncate(request.OverrideReason!.Trim(), 220)}" // the column holds 250 characters
-                : excluded is null ? "Location set by picker" : $"Set aside as {excluded} by picker";
+                : excluded is null && request.AcknowledgeWarning && !string.IsNullOrWhiteSpace(request.OverrideReason)
+                    ? $"Warning overridden: {Truncate(request.OverrideReason.Trim(), 220)}" // e.g. a full location, submitted anyway with a reason
+                    : excluded is null ? "Location set by picker" : $"Set aside as {excluded} by picker";
             if (newPosition!.Id != putaway.PalletPositionId)
             {
                 putaway.PalletPositionId = newPosition.Id;

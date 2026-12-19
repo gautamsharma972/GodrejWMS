@@ -534,11 +534,14 @@ export interface PickerPlaceInwardPutawayRequest {
   newPalletPositionId?: number | null;
   excludedLocation?: string | null;
   acknowledgeWarning?: boolean;
+  /** Why a warning (full location, storage rule) was overridden; required by the app before "Submit anyway". */
+  overrideReason?: string | null;
 }
 
 export interface PickerPlaceInwardPutawayResult {
   saved: boolean;
   warning?: string | null;
+  needsReason?: boolean;
 }
 
 

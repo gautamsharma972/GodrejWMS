@@ -53,6 +53,7 @@ export default function PickerPutawayQueueScreen() {
   const [search, setSearch] = useState("");
   const [items, setItems] = useState<InwardHistoryDto[]>([]);
   const [totalCount, setTotalCount] = useState(0);
+  const [totalBoxes, setTotalBoxes] = useState(0);
   const [hasNextPage, setHasNextPage] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -83,6 +84,7 @@ export default function PickerPutawayQueueScreen() {
         }).catch(() => {});
         setItems(page.items);
         setTotalCount(page.totalCount);
+        setTotalBoxes(page.totalBoxes ?? 0);
         setHasNextPage(page.hasNextPage);
       } catch (e) {
         setError(e instanceof Error ? e.message : "Could not load. Check your connection and try again.");
@@ -142,9 +144,9 @@ export default function PickerPutawayQueueScreen() {
         </View>
         <View style={styles.introActions}>
           <RefreshButton onPress={() => load(true)} refreshing={isRefreshing} />
-          <View style={styles.countPill}><Text style={styles.countText}>{totalCount}</Text></View>
         </View>
       </View>
+      <View style={styles.countPill}><Text style={styles.countText}>{totalCount} {totalCount === 1 ? "record" : "records"} · {totalBoxes.toLocaleString()} boxes</Text></View>
       {brands.length > 0 ? (
         <View style={styles.brandWrap}>
           <View style={styles.brandRow}>
@@ -208,7 +210,7 @@ const styles = themed(() => ({
   introActions: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   eyebrow: { ...typography.label, fontSize: 10, color: colors.primaryLink, letterSpacing: 0.8 },
   introText: { ...typography.title, color: colors.textPrimary, marginTop: 2 },
-  countPill: { minWidth: 38, height: 32, borderRadius: 16, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
+  countPill: { alignSelf: "flex-start", marginBottom: spacing.sm, minWidth: 38, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
   countText: { ...typography.bodyStrong, color: colors.primaryText },
   brandWrap: { marginBottom: spacing.sm },
   brandRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 },

@@ -68,7 +68,7 @@
             </div>
             @if (_history is not null)
             {
-                <span class="sync-chip">@_history.TotalCount.ToString("N0") @(_history.TotalCount == 1 ? "record" : "records")</span>
+                <span class="sync-chip">@_history.TotalCount.ToString("N0") @(_history.TotalCount == 1 ? "record" : "records") &middot; @_history.TotalBoxes.ToString("N0") boxes</span>
             }
         </div>
         @if (_history is null)
@@ -351,17 +351,23 @@
                                         <div class="alert alert-warning" role="alert"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> @_warning</div>
                                     }
 
-                                    @if (_needsReason)
+                                    @if (_needsReason || _warning is not null)
                                     {
                                         <div class="mb-3">
-                                            <label class="form-label" for="override-reason">Reason for overriding the storage rule <span class="text-danger">*</span></label>
-                                            <input id="override-reason" class="form-control form-control-lg" maxlength="200" placeholder="Why does this stock go here?" @bind="_overrideReason" @bind:event="oninput" />
+                                            <label class="form-label" for="override-reason">Reason for overriding <span class="text-danger">*</span></label>
+                                            <select id="override-reason" class="form-select form-select-lg" @bind="_overrideReason">
+                                                <option value="">Select a reason</option>
+                                                @foreach (var reason in OverrideReasons)
+                                                {
+                                                    <option value="@reason">@reason</option>
+                                                }
+                                            </select>
                                         </div>
                                     }
 
                                     <div class="picker-form-actions">
                                         <button type="button" class="btn btn-outline-secondary btn-lg" @onclick="BackToList">Cancel</button>
-                                        <button type="button" class="btn btn-primary btn-lg picker-submit-button" disabled="@(_submitting || !CanSubmit || (_needsReason && string.IsNullOrWhiteSpace(_overrideReason)))" @onclick="SubmitAsync">
+                                        <button type="button" class="btn btn-primary btn-lg picker-submit-button" disabled="@(_submitting || !CanSubmit || ((_needsReason || _warning is not null) && string.IsNullOrWhiteSpace(_overrideReason)))" @onclick="SubmitAsync">
                                             <i class="bi bi-check2-circle" aria-hidden="true"></i>
                                             @(_submitting ? "Submitting..." : _warning is null ? "Submit location" : "Submit anyway")
                                         </button>
@@ -695,7 +701,7 @@
     private const int GitOptionId = -1;
     private const int NoRackOptionId = -2;
 
-    private PaginatedList<InwardHistoryDto>? _history;
+    private PickerPendingPage? _history;
     private int _pageNumber = 1;
     private string _search = string.Empty;
     private IReadOnlyList<string> _brands = [];
@@ -720,6 +726,16 @@
     private string? _warning;
     private bool _needsReason;
     private string? _overrideReason;
+    // Pick-only reasons for putting stock somewhere other than the suggestion (same list as the mobile app).
+    private static readonly string[] OverrideReasons =
+    [
+        "Suggested location is full",
+        "Suggested location is blocked or hard to reach",
+        "Closer to the dock / dispatch area",
+        "Fast-moving stock, keep within easy reach",
+        "Damaged or unsafe location",
+        "Supervisor instruction"
+    ];
     private bool _submitting;
 
     /// <param name="Posted">The GRN was posted to inventory on upload: stock is already at the suggested location and

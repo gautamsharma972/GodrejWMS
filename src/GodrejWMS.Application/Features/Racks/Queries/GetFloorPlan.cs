@@ -8,9 +8,17 @@ namespace GodrejWMS.Application.Features.Racks.Queries;
 /// <summary>One thing drawn on the floor plan. <see cref="Kind"/> is "Area" (a floor area: one cell per location) or the name of a
 /// <see cref="FloorLayoutBlockKind"/> (a non-storage block). <see cref="Cells"/> is the width in cells; 0 means "to the end of the row".</summary>
 public sealed record FloorPlanItemDto(
-    string Kind, string Label, int? RackId, int FirstColumn, int Columns, int Row, int StartColumn, int Cells, int RowSpan)
+    string Kind, string Label, int? RackId, int FirstColumn, int Columns, int Row, int StartColumn, int Cells, int RowSpan, int GangwayAfter = 0)
 {
     public bool IsArea => Kind == "Area";
+}
+
+/// <summary>The warehouse's one cross gangway runs between location 27 and 28 of the racks and of floor area F-01, so the columns line up.</summary>
+public static class FloorPlanGangway
+{
+    public const int AfterColumn = 27;
+    public const int Cells = 2;
+    public static bool Applies(string areaCode) => areaCode == "F-01";
 }
 
 /// <summary>The floor drawn north to south as a grid: <see cref="Rows"/> run from the top of the building down, items sit left to right.</summary>
@@ -48,7 +56,9 @@ public sealed class GetFloorPlanHandler(IApplicationDbContext db, IWarehouseAcce
         var entries = areas
             .Select(a => (Row: a.MapRow!.Value, Order: a.MapOrder ?? int.MaxValue, Tie: a.Code,
                 Make: new Func<int, int, FloorPlanItemDto>((row, start) =>
-                    new FloorPlanItemDto("Area", a.Code, a.Id, a.FromColumn, a.Columns, row, start, a.Columns, 1))))
+                    new FloorPlanItemDto("Area", a.Code, a.Id, a.FromColumn, a.Columns, row, start,
+                        a.Columns + (FloorPlanGangway.Applies(a.Code) ? FloorPlanGangway.Cells : 0), 1,
+                        FloorPlanGangway.Applies(a.Code) ? FloorPlanGangway.AfterColumn : 0))))
             .Concat(blocks.Select(b => (Row: b.MapRow, Order: b.MapOrder ?? int.MaxValue, Tie: b.Label,
                 Make: new Func<int, int, FloorPlanItemDto>((row, start) =>
                     new FloorPlanItemDto(b.Kind.ToString(), b.Label, null, 0, 0, row, start, Math.Max(0, b.Cells), Math.Max(1, b.RowSpan))))))
