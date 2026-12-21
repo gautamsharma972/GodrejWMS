@@ -18,7 +18,7 @@ public static class FloorPlanGangway
 {
     public const int AfterColumn = 27;
     public const int Cells = 2;
-    public static bool Applies(string areaCode) => areaCode == "F-01";
+    public static bool Applies(string areaCode) => areaCode is "F01" or "F-01";
 }
 
 /// <summary>The floor drawn north to south as a grid: <see cref="Rows"/> run from the top of the building down, items sit left to right.</summary>
