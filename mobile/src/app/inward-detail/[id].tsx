@@ -205,7 +205,7 @@ export default function InwardDetailScreen() {
         />
       </View>
 
-      <BottomSheet visible={activePutaway !== null} title={`Assign PKM — ${activePutaway?.putaway.locationCode ?? ""}`} onClose={() => setActivePutaway(null)}>
+      <BottomSheet visible={activePutaway !== null} title={`Assign PKM — ${activePutaway?.putaway.locationCode ?? ""}`} onClose={() => setActivePutaway(null)} scrollContent>
         {activePutaway && (
           <View style={styles.assignmentSummary}>
             <View style={styles.assignmentIcon}><AppIcon name="cube-outline" size={18} color={colors.primary} /></View>

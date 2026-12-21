@@ -36,7 +36,7 @@ export function DateField({ label, value, onChange }: { label: string; value: st
       <TouchableOpacity style={styles.input} onPress={show} accessibilityRole="button" accessibilityLabel={label}>
         <Text style={styles.inputText}>{value ? formatDate(value) : "Select"}</Text>
       </TouchableOpacity>
-      <BottomSheet visible={open} title={label} onClose={() => setOpen(false)} maxHeightPercent={80}>
+      <BottomSheet visible={open} title={label} onClose={() => setOpen(false)} maxHeightPercent={80} scrollContent>
         <View style={styles.nav}>
           <TouchableOpacity onPress={() => move(-12)} hitSlop={10}><Text style={styles.arrow}>«</Text></TouchableOpacity>
           <TouchableOpacity onPress={() => move(-1)} hitSlop={10}><Text style={styles.arrow}>‹</Text></TouchableOpacity>

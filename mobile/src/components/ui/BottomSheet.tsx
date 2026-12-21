@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { KeyboardAvoidingView, Modal, Platform, Text, TouchableOpacity, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, radius, spacing, typography, themed } from "../../theme";
 
@@ -9,11 +9,13 @@ interface Props {
   onClose: () => void;
   children: ReactNode;
   maxHeightPercent?: number;
+  /** Wrap plain (non-list) content in a ScrollView so it stays reachable on short screens. Leave off when children are a FlatList/ScrollView already. */
+  scrollContent?: boolean;
 }
 
 /** The app's one bottom-sheet shape: dim backdrop, rounded top sheet, title + close row. Used for
  * every "pick one from a list" flow (warehouse, material, location, ...). */
-export function BottomSheet({ visible, title, onClose, children, maxHeightPercent = 70 }: Props) {
+export function BottomSheet({ visible, title, onClose, children, maxHeightPercent = 70, scrollContent = false }: Props) {
   // Android's Modal renders edge-to-edge, so on a device with the classic 3-button nav bar (as
   // opposed to gesture navigation, which has a near-zero inset) the last row of content would
   // otherwise sit underneath it - this padding keeps it clear on every device, not just ones
@@ -34,7 +36,11 @@ export function BottomSheet({ visible, title, onClose, children, maxHeightPercen
                 <Text style={styles.close}>Close</Text>
               </TouchableOpacity>
             </View>
-            {children}
+            {scrollContent ? (
+              <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" bounces={false}>
+                {children}
+              </ScrollView>
+            ) : children}
           </TouchableOpacity>
         </TouchableOpacity>
       </KeyboardAvoidingView>
