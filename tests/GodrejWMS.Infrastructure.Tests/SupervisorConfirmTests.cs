@@ -42,7 +42,7 @@ public class SupervisorConfirmTests
             LengthMm = 100, WidthMm = 100, HeightMm = 100, PalletCapacityBoxes = 50, SeasonId = SeasonIds.Rainy
         });
         await db.SaveChangesAsync();
-        await new SubmitInwardHandler(
+        await new PostingSubmitInwardHandler(
                 db, TestServices.Placement(db, new PalletAllocationService(db, new SvcClock())), TestServices.Uow(db), new SvcClock(), new SvcUser())
             .Handle(new SubmitInwardCommand([new SubmitInwardLine(40000001, 30, "OCT|2026")], WarehouseId: 1), default);
         return (db, rack.PalletPositions.OrderBy(p => p.Column).ToList());
@@ -147,7 +147,7 @@ public class SupervisorConfirmTests
     {
         var (db, _) = await SeedAsync();
         using var _ = db;
-        await new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
+        await new PostingSubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
             .Handle(new SubmitPulloutCommand([new SubmitPulloutLine(40000001, 10)], WarehouseId: 1), default);
         var pulloutId = db.PulloutTransactions.AsNoTracking().Single().Id;
         var pick = db.PulloutPicks.AsNoTracking().Single();
@@ -174,7 +174,7 @@ public class SupervisorConfirmTests
     {
         var (db, _) = await SeedAsync();
         using var _d = db;
-        await new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
+        await new PostingSubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
             .Handle(new SubmitPulloutCommand([new SubmitPulloutLine(40000001, 10)],
                 HeaderFields: new GodrejWMS.Application.Features.Pullout.Dtos.PulloutLoadingSheetFieldsDto(VehicleNumber: "MH04AB1234"), WarehouseId: 1), default);
         Assert.Equal("MH04AB1234", db.PulloutTransactions.AsNoTracking().Single().VehicleNumber);
@@ -193,7 +193,7 @@ public class SupervisorConfirmTests
             LengthMm = 100, WidthMm = 100, HeightMm = 100, PalletCapacityBoxes = 50, SeasonId = SeasonIds.Rainy
         });
         await db.SaveChangesAsync();
-        await new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
+        await new PostingSubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
             .Handle(new SubmitPulloutCommand([new SubmitPulloutLine(40000009, 5)], WarehouseId: 1), default);
         Assert.Empty(db.PulloutPicks.AsNoTracking());
 
@@ -242,7 +242,7 @@ public class SupervisorConfirmTests
             LengthMm = 100, WidthMm = 100, HeightMm = 100, PalletCapacityBoxes = 50, SeasonId = SeasonIds.Rainy
         });
         await db.SaveChangesAsync();
-        await new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
+        await new PostingSubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
             .Handle(new SubmitPulloutCommand([new SubmitPulloutLine(40000009, 5)], WarehouseId: 1), default);
         var pulloutHistory = new GetPulloutHistoryHandler(db);
         Assert.Empty((await pulloutHistory.Handle(new GetPulloutHistoryQuery(IsConfirmed: false, IsRejected: false, OnlyWithPicks: true), default)).Items);
@@ -262,7 +262,7 @@ public class SupervisorConfirmTests
         var saved = await Place(db, confirmOnly).Handle(new PickerPlaceInwardPutawayCommand(putaway.Id, 30, "OCT|2026", target, null, AcknowledgeWarning: true), default);
         Assert.True(saved.Saved);
 
-        await new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
+        await new PostingSubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
             .Handle(new SubmitPulloutCommand([new SubmitPulloutLine(40000001, 10)], WarehouseId: 1), default);
         var pick = db.PulloutPicks.AsNoTracking().Single();
         await new ConfirmPulloutPickHandler(db, TestServices.Posting(db), confirmOnly, new SvcClock(), new SvcUser()).Handle(new ConfirmPulloutPickCommand(pick.Id, 10), default);
@@ -293,7 +293,7 @@ public class SupervisorConfirmTests
             LengthMm = 100, WidthMm = 100, HeightMm = 100, PalletCapacityBoxes = 50, SeasonId = SeasonIds.Rainy
         });
         await db.SaveChangesAsync();
-        await new SubmitInwardWithoutPkmHandler(
+        await new PostingSubmitInwardWithoutPkmHandler(
                 db, TestServices.Placement(db, new PalletAllocationService(db, new SvcClock())), TestServices.Uow(db), new SvcClock(), new SvcUser())
             .Handle(new SubmitInwardWithoutPkmCommand([new SubmitInwardWithoutPkmLine(40000001, 120)], WarehouseId: 1), default);
         var rows = db.InwardPutaways.AsNoTracking().OrderBy(p => p.Id).ToList(); // 50 + 50 + 20, no PKM yet

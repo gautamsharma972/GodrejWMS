@@ -42,6 +42,12 @@ public interface IExcelService
     /// <summary>Parses a "MaterialMaster" style upload (Material Number.. Season columns).</summary>
     IReadOnlyList<MaterialImportRow> ReadMaterialMaster(Stream fileStream);
 
+    /// <summary>Parses the SAP-style material upload, told apart by its header row. Returns null for any other layout.</summary>
+    IReadOnlyList<SapMaterialRow>? TryReadSapMaterialMaster(Stream fileStream);
+
+    /// <summary>Writes a sample workbook for the SAP-style material upload.</summary>
+    byte[] WriteSapMaterialTemplate();
+
     /// <summary>Writes a sample "MaterialMaster" upload workbook with the expected columns.</summary>
     byte[] WriteMaterialMasterTemplate();
 

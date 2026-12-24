@@ -20,6 +20,15 @@ public class PulloutTransaction : AuditableEntity
     /// <summary>SHA-256 of the warehouse, header and normalised lines of the upload (see <see cref="InwardTransaction.UploadHash"/>).</summary>
     public string? UploadHash { get; set; }
 
+    /// <summary>Draft until Initiate Loading runs FIFO and deducts the picks; see <see cref="Enums.OrderStatus"/>.</summary>
+    public Enums.OrderStatus Status { get; set; } = Enums.OrderStatus.Started;
+    public DateTimeOffset? InitiatedAt { get; set; }
+    public string? InitiatedByUserId { get; set; }
+    public string? InitiatedByUserName { get; set; }
+
+    /// <summary>Fingerprint of the uploaded file, kept from upload on (the duplicate-upload check); <see cref="UploadHash"/> is set at Initiate.</summary>
+    public string? UploadFingerprint { get; set; }
+
     /// <summary>The client's own order/indent number, read from the uploaded Loading Sheet's
     /// "Indent" field (when it isn't one of our own <see cref="ReferenceNumber"/>s) - lets a later
     /// upload of the same order (e.g. a growing same-day workbook re-uploaded with more sheets
@@ -133,4 +142,11 @@ public class PulloutPick
     public PalletPosition? MoveToPalletPosition { get; set; }
 
     public decimal? MoveQuantityBoxes { get; set; }
+
+    /// <summary>When the remainder move was posted to stock (at the picker's submit). An applied move is final: Loading Completed skips
+    /// it and no edit, refresh, reject or rollback moves those boxes back.</summary>
+    public DateTimeOffset? MoveAppliedAt { get; set; }
+
+    /// <summary>The picker's reason for a remainder move that went against a storage warning (over capacity, other material/PKM, level).</summary>
+    public string? MoveOverrideReason { get; set; }
 }

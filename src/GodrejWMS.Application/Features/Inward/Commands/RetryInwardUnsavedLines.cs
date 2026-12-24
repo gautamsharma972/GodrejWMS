@@ -49,6 +49,7 @@ public sealed class RetryInwardUnsavedLinesHandler(
         {
             throw new InvalidOperationException("This GRN has been rejected and its lines can't be allocated.");
         }
+        GodrejWMS.Application.Common.OrderGuards.EnsureStarted(transaction);
 
         var unsaved = await db.InwardUnsavedLines
             .Where(u => u.InwardTransactionId == transaction.Id && u.Kind == InwardUnsavedLineKind.UnknownMaterial)

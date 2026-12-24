@@ -85,7 +85,8 @@ public static class PulloutEndpoints
                 await ApiExceptionMapping.RunAsync(async () =>
                 {
                     var move = request.MoveRemaining is { } m ? new PulloutRemainderMove(m.DestinationPalletPositionId, m.QuantityBoxes) : null;
-                    return Results.Ok(await mediator.Send(new ConfirmPulloutPickCommand(pickId, request.PickedQuantityBoxes, move), cancellationToken));
+                    return Results.Ok(await mediator.Send(new ConfirmPulloutPickCommand(pickId, request.PickedQuantityBoxes, move,
+                        request.AcknowledgeWarning, request.OverrideReason, request.MoveIsNew), cancellationToken));
                 }))
             .RequireAuthorization("Permission:" + PermissionKeys.Pullout.Pick + "|" + PermissionKeys.Pullout.Confirm)
             .WithName("ConfirmPulloutPick");
@@ -216,4 +217,7 @@ public sealed record RemainderMoveRequest(int DestinationPalletPositionId, decim
 
 public sealed record AddPulloutPickRequest(int MaterialId, int PalletPositionId, decimal QuantityBoxes, string? OverrideReason = null);
 
-public sealed record ConfirmPickRequest(decimal PickedQuantityBoxes, RemainderMoveRequest? MoveRemaining = null);
+/// <param name="AcknowledgeWarning">The picker saw the warning the first submit returned (for example: the destination would be over capacity)
+/// and submits again; <paramref name="OverrideReason"/> is then required.</param>
+public sealed record ConfirmPickRequest(decimal PickedQuantityBoxes, RemainderMoveRequest? MoveRemaining = null,
+    bool AcknowledgeWarning = false, string? OverrideReason = null, bool MoveIsNew = false);

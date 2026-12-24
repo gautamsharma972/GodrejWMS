@@ -50,6 +50,13 @@ public sealed class RejectPulloutHandler(
             throw new InvalidOperationException("This pullout has already been rejected.");
         }
 
+        // After Loading Completed the goods have left on the truck: putting the boxes back would create stock that is not there.
+        // (On an old reserve-then-confirm order ConfirmedAt is its final confirm, which the screens also show as confirmed.)
+        if (transaction.ConfirmedAt is not null)
+        {
+            throw new InvalidOperationException("Loading Completed has been done for this pullout, so it can no longer be rejected.");
+        }
+
         if (transaction.IsConfirmed)
         {
             // The stock was already taken out (on upload, or at confirmation for an older pullout), so rejecting puts it back into the
@@ -57,6 +64,21 @@ public sealed class RejectPulloutHandler(
             // location that was freed, simply receives the boxes again.
             // PICK-RESERVED put-aways become pending reservations (the user runs Refresh Put-away on the GRN); those boxes are not put back into stock here.
             var skip = await PutawayPickReservation.ReleaseAsync(db, transaction.ReferenceNumber, cancellationToken);
+            // Only boxes that were deducted from stock may be cut from the return. Extra boxes a picker added before they were deducted at
+            // submit (picks submitted before that change) are reserved but were never taken out of stock, so their reservation must not
+            // shrink what goes back.
+            foreach (var l in transaction.Lines)
+            {
+                foreach (var p in l.Picks.Where(p => p.PickedQuantityBoxes > p.QuantityBoxes))
+                {
+                    var key = (l.MaterialId, p.MfgMonth, p.PalletPositionId);
+                    if (skip.TryGetValue(key, out var reserved))
+                    {
+                        skip[key] = Math.Max(0, reserved - (p.PickedQuantityBoxes!.Value - p.QuantityBoxes));
+                    }
+                }
+            }
+
             var returns = new List<StockChange>();
             foreach (var l in transaction.Lines)
             {
@@ -90,6 +112,7 @@ public sealed class RejectPulloutHandler(
 
         // The proposed/posted lines and picks stay as the audit record of what was rejected.
         transaction.UploadHash = null;
+        transaction.UploadFingerprint = null;
         transaction.IsRejected = true;
         transaction.RejectedAt = clock.UtcNow;
         transaction.RejectedByUserId = currentUser.UserId;

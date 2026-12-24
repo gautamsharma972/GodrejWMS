@@ -1,0 +1,98 @@
+@* The two-way GRN <-> pick reference link. On a GRN: the pull-outs waiting for its materials (while it is pending or still being put away).
+   On a pull-out: the inward trucks (GRN, vehicle, LR) it waits for, per material that stock cannot cover. Hidden when there is no link. *@
+@using GodrejWMS.Application.Features.PendingOrders
+@inject IMediator Mediator
+
+@if (_inward is { Count: > 0 })
+{
+    <div class="panel mb-4">
+        <div class="panel-header">
+            <div>
+                <h2 class="panel-title"><i class="bi bi-link-45deg" aria-hidden="true"></i> Pull-outs waiting for this GRN</h2>
+                <p class="panel-subtitle">These pick references are short of a material this truck brings. Put it away first.</p>
+            </div>
+        </div>
+        <div class="panel-body">
+            <table class="table table-sm mb-0">
+                <thead><tr><th>Material</th><th>Pick reference</th><th>Vehicle</th><th>Destination</th><th class="text-end">Short</th><th>Status</th></tr></thead>
+                <tbody>
+                    @foreach (var line in _inward)
+                    {
+                        @foreach (var p in line.Pullouts)
+                        {
+                            <tr>
+                                <td>@line.MaterialNumber <span class="text-muted small">@line.MaterialDescription</span></td>
+                                <td><a href="@($"pullout/{p.Id}")">@p.ReferenceNumber</a></td>
+                                <td>@(p.VehicleNumber ?? "-")</td>
+                                <td>@(p.Destination ?? "-")</td>
+                                <td class="text-end">@p.ShortBoxes.ToString("N0")</td>
+                                <td><span class="status-pill @(p.IsPending ? "info" : "warning")">@(p.IsPending ? "Pending Pull-out" : "Loading started")</span></td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@if (_pullout is { Count: > 0 })
+{
+    <div class="panel mb-4">
+        <div class="panel-header">
+            <div>
+                <h2 class="panel-title"><i class="bi bi-link-45deg" aria-hidden="true"></i> Waiting for inward trucks</h2>
+                <p class="panel-subtitle">Stock cannot cover these materials yet. They come with the trucks below.</p>
+            </div>
+        </div>
+        <div class="panel-body">
+            <table class="table table-sm mb-0">
+                <thead><tr><th>Material</th><th class="text-end">Short</th><th>GRN</th><th>Vehicle</th><th>LR</th><th>Status</th></tr></thead>
+                <tbody>
+                    @foreach (var line in _pullout)
+                    {
+                        @if (line.Inwards.Count == 0)
+                        {
+                            <tr>
+                                <td>@line.MaterialNumber <span class="text-muted small">@line.MaterialDescription</span></td>
+                                <td class="text-end">@line.ShortBoxes.ToString("N0")</td>
+                                <td colspan="4" class="text-muted">No inward truck brings this material yet</td>
+                            </tr>
+                        }
+                        @foreach (var t in line.Inwards)
+                        {
+                            <tr>
+                                <td>@line.MaterialNumber <span class="text-muted small">@line.MaterialDescription</span></td>
+                                <td class="text-end">@line.ShortBoxes.ToString("N0")</td>
+                                <td><a href="@($"inward/{t.Id}")">@t.ReferenceNumber</a></td>
+                                <td>@(t.VehicleNumber ?? "-")</td>
+                                <td>@(t.LrNumber ?? "-")</td>
+                                <td><span class="status-pill @(t.IsPending ? "info" : "warning")">@(t.IsPending ? "Pending Inward" : "Being put away")</span></td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int? InwardId { get; set; }
+    [Parameter] public int? PulloutId { get; set; }
+    /// <summary>Change it to reload, for example after Initiate or a put-away.</summary>
+    [Parameter] public int Version { get; set; }
+
+    private IReadOnlyList<InwardLinkLineDto>? _inward;
+    private IReadOnlyList<PulloutLinkLineDto>? _pullout;
+    private (int?, int?, int) _loaded = (null, null, -1);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = (InwardId, PulloutId, Version);
+        if (key == _loaded) return;
+        _loaded = key;
+        _inward = InwardId is { } i ? await Mediator.Send(new GetInwardLinksQuery(i)) : null;
+        _pullout = PulloutId is { } p ? await Mediator.Send(new GetPulloutLinksQuery(p)) : null;
+    }
+}

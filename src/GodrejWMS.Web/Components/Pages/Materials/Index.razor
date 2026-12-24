@@ -52,6 +52,10 @@
                     <i class="bi bi-download" aria-hidden="true"></i>
                     Sample Format
                 </button>
+                <button class="btn btn-outline-secondary" @onclick="DownloadSapFormatAsync">
+                    <i class="bi bi-download" aria-hidden="true"></i>
+                    Sample (SAP format)
+                </button>
                 <label class="btn btn-outline-primary mb-0" for="material-excel-upload">
                     @if (_importing)
                     {
@@ -120,16 +124,32 @@
 
     @if (_importResult is not null)
     {
-        <div class="alert alert-info mb-0">
-            Import complete: @_importResult.Created created, @_importResult.Updated updated.
-            @if (_importResult.Errors.Count > 0)
+        var importFailed = _importResult.Errors.Count > 0 && _importResult.Created == 0 && _importResult.Updated == 0;
+        <div class="alert @(importFailed ? "alert-danger" : "alert-info") mb-0">
+            @if (importFailed)
             {
-                <ul class="mb-0">
-                    @foreach (var e in _importResult.Errors)
-                    {
-                        <li>@e</li>
-                    }
-                </ul>
+                <span>Nothing was saved: correct the rows below in the sheet and upload it again.</span>
+            }
+            else
+            {
+                <span>Import complete: @_importResult.Created inserted, @_importResult.Updated updated, @_importResult.Skipped skipped, @_importResult.Warnings.Count warning(s).</span>
+            }
+            @foreach (var (title, items) in new[] { ("Errors", _importResult.Errors), ("Warnings", _importResult.Warnings), ("Skipped rows", _importResult.SkippedRows) })
+            {
+                if (items.Count > 0)
+                {
+                    <div class="fw-semibold mt-2">@title (@items.Count.ToString("N0"))</div>
+                    <ul class="mb-0 overflow-auto" style="max-height: 14rem">
+                        @foreach (var item in items.Take(500))
+                        {
+                            <li>@item</li>
+                        }
+                        @if (items.Count > 500)
+                        {
+                            <li>...and @((items.Count - 500).ToString("N0")) more.</li>
+                        }
+                    </ul>
+                }
             }
         </div>
     }
@@ -329,6 +349,7 @@
                         <th class="text-end">Gross Weight</th>
                         <th class="text-end"><button class="sort-button" @onclick='@(() => SortBy("boxWeight"))'>Box Weight <i class='bi @SortIcon("boxWeight")'></i></button></th>
                         <th class="text-end">Pallet Size</th>
+                        <th class="text-end" title="Box layers the material may be stacked">Stack Norm</th>
                         <th class="text-end"><button class="sort-button" @onclick='@(() => SortBy("palletWeight"))'>Pallet Weight <i class='bi @SortIcon("palletWeight")'></i></button></th>
                         <th>Preferred Zone</th>
                         <th title="Storage rule and highest rack level after inheriting from the AOP Description. * = set on this material.">Storage</th>
@@ -365,6 +386,7 @@
                             <td class="text-end">@m.GrossWeightKg.ToString("N3") kg</td>
                             <td class="text-end">@m.BoxWeightKg.ToString("N2") kg</td>
                             <td class="text-end">@m.PalletCapacityBoxes</td>
+                            <td class="text-end">@m.StackNorm</td>
                             <td class="text-end">@m.PalletWeightKg.ToString("N2") kg</td>
                             <td>@(m.PreferredZoneTypeName ?? "No preference")@(m.RequirePreferredZone ? " (required)" : "")</td>
                             <td class="text-nowrap">
@@ -659,13 +681,13 @@ protected override async Task OnInitializedAsync()
         _importError = null;
         try
         {
-            await using var stream = e.File.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
+            await using var stream = e.File.OpenReadStream(maxAllowedSize: 50 * 1024 * 1024);
             using var memory = new MemoryStream();
             await stream.CopyToAsync(memory);
             memory.Position = 0;
 
             _importResult = await Mediator.Send(new ImportMaterialsFromExcelCommand(memory));
-            await JsRuntime.InvokeVoidAsync("godrejWms.showToast", $"Material import complete: {_importResult.Created} created, {_importResult.Updated} updated.");
+            await JsRuntime.InvokeVoidAsync("godrejWms.showToast", $"Material import complete: {_importResult.Created} inserted, {_importResult.Updated} updated, {_importResult.Skipped} skipped.");
             await LoadPage(1);
         }
         catch (Exception ex)
@@ -687,6 +709,11 @@ protected override async Task OnInitializedAsync()
         await JsRuntime.InvokeVoidAsync("godrejWms.downloadFile", "material-master-sample-format.xlsx", base64,
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     }
+
+    private async Task DownloadSapFormatAsync() =>
+        await JsRuntime.InvokeVoidAsync("godrejWms.downloadFile", "material-master-sap-format.xlsx",
+            Convert.ToBase64String(ExcelService.WriteSapMaterialTemplate()),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 
     private async Task ExportMaterialMasterAsync()
     {

@@ -297,10 +297,26 @@
                     }
                 </PermissionAuthorize>
 
+                <PermissionAuthorize Permission="@GodrejWMS.Application.Common.Permissions.PermissionKeys.Inward.ViewPending">
+                    <div class="nav-item">
+                        <NavLink class="nav-link" href="pending-inward" aria-label="Pending Inward" data-bs-title="Pending Inward" data-bs-toggle="tooltip" data-bs-placement="right">
+                            <i class="bi bi-truck" aria-hidden="true"></i> <span class="nav-link-text">Pending Inward</span>
+                        </NavLink>
+                    </div>
+                </PermissionAuthorize>
+
                 <PermissionAuthorize Permission="@GodrejWMS.Application.Common.Permissions.PermissionKeys.Inward.AssignPkm">
                     <div class="nav-item">
                         <NavLink class="nav-link" href="inward-picker" aria-label="Picker Put-away" data-bs-title="Picker Put-away" data-bs-toggle="tooltip" data-bs-placement="right">
                             <i class="bi bi-box-seam" aria-hidden="true"></i> <span class="nav-link-text">Picker Put-away</span>
+                        </NavLink>
+                    </div>
+                </PermissionAuthorize>
+
+                <PermissionAuthorize Permission="@GodrejWMS.Application.Common.Permissions.PermissionKeys.Pullout.ViewPending">
+                    <div class="nav-item">
+                        <NavLink class="nav-link" href="pending-pullout" aria-label="Pending Pull-out" data-bs-title="Pending Pull-out" data-bs-toggle="tooltip" data-bs-placement="right">
+                            <i class="bi bi-truck-flatbed" aria-hidden="true"></i> <span class="nav-link-text">Pending Pull-out</span>
                         </NavLink>
                     </div>
                 </PermissionAuthorize>

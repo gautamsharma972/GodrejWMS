@@ -57,7 +57,8 @@ public sealed record InwardSkippedLine(long MaterialNumber, string MfgMonthLabel
 public static class InwardSkippedLineMapper
 {
     public static List<InwardSkippedLine> From(IEnumerable<InwardLineResultDto> lines) => lines
-        .Where(l => l.AllocatedQuantityBoxes < l.RequestedQuantityBoxes)
+        // A line of a pending GRN is not allocated yet (that happens at Initiate Unloading): it is not skipped.
+        .Where(l => l.Status != AllocationStatus.Pending && l.AllocatedQuantityBoxes < l.RequestedQuantityBoxes)
         .Select(l => new InwardSkippedLine(l.MaterialNumber, l.MfgMonthLabel, l.RequestedQuantityBoxes, l.AllocatedQuantityBoxes,
             l.Remarks ?? "Not fully allocated."))
         .ToList();
@@ -87,7 +88,8 @@ public sealed record InwardResultDto(
     string? LrNumber = null,
     string? UploadHeaderJson = null,
     string? ReceivedFrom = null,
-    IReadOnlyList<InwardUnsavedLineDto>? UnsavedLines = null);
+    IReadOnlyList<InwardUnsavedLineDto>? UnsavedLines = null,
+    bool IsPending = false);
 
 public sealed record InwardHistoryDto(
     int Id,
@@ -175,7 +177,15 @@ public sealed record InwardDetailDto(
     bool IsPkmless = false,
     DateTimeOffset? PostedAt = null,
     /// <summary>Damage / shortage / mismatch / excess records a supervisor made against this GRN.</summary>
-    IReadOnlyList<InwardVarianceDto>? Variances = null);
+    IReadOnlyList<InwardVarianceDto>? Variances = null)
+{
+    /// <summary>Uploaded but not initiated: no put-away yet (shown to users as "Pending - waiting for Initiate Unloading").</summary>
+    public bool IsPending { get; init; }
+    /// <summary>Unloading Completed was pressed: the GRN can no longer be rejected.</summary>
+    public bool UnloadingCompleted { get; init; }
+    public DateTimeOffset? InitiatedAt { get; init; }
+    public string? InitiatedByUserName { get; init; }
+}
 /// <summary>
 /// One row of the inward Excel download: one put-away location of one GRN line, or a single row with
 /// no location for a line that received none.

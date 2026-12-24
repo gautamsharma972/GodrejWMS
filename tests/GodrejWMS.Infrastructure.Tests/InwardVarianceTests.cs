@@ -34,7 +34,7 @@ public class InwardVarianceTests
             LengthMm = 100, WidthMm = 100, HeightMm = 100, PalletCapacityBoxes = 50, SeasonId = SeasonIds.Rainy
         });
         await db.SaveChangesAsync();
-        await new SubmitInwardHandler(
+        await new PostingSubmitInwardHandler(
                 db, TestServices.Placement(db, new PalletAllocationService(db, new SvcClock())), TestServices.Uow(db), new SvcClock(), new SvcUser())
             .Handle(new SubmitInwardCommand([new SubmitInwardLine(material.MaterialNumber, 30, "OCT|2026")], WarehouseId: 1), default);
         return (db, rack.PalletPositions.OrderBy(p => p.Column).ToList(), material);
@@ -223,7 +223,7 @@ public class InwardVarianceTests
         var putaway = db.InwardPutaways.AsNoTracking().Single();
         await Record(db).Handle(new RecordInwardVarianceCommand(putaway.Id, InwardVarianceType.Damage, 5, "Wet"), default);
 
-        var result = await new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
+        var result = await new PostingSubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
             .Handle(new SubmitPulloutCommand([new SubmitPulloutLine(40000001, 30)], WarehouseId: 1), default);
 
         Assert.Equal(25, result.Lines.Single().PickedQuantityBoxes); // only the good 25 boxes
@@ -236,7 +236,7 @@ public class InwardVarianceTests
         var (db, _, material) = await SeedAsync();
         using var _ = db;
         // A pullout takes 10 of the 30: the put-away splits into a closed PICK-RESERVED row (10) and an open row (20).
-        await new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
+        await new PostingSubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
             .Handle(new SubmitPulloutCommand([new SubmitPulloutLine(material.MaterialNumber, 10)], WarehouseId: 1), default);
         var open = db.InwardPutaways.AsNoTracking().Single(p => p.ExcludedLocation == null);
         Assert.True(db.InwardPutaways.AsNoTracking().Single(p => p.ExcludedLocation == "PICK-RESERVED").IsExcludedLocked);

@@ -42,7 +42,8 @@ public sealed record MaterialDto(
     // ... and the AOP Description's values they override.
     StorageMode? AopStorageMode = null,
     int? AopMaxRackLevel = null,
-    int? AopFloorPalletCapacityBoxes = null)
+    int? AopFloorPalletCapacityBoxes = null,
+    int StackNorm = 0)
 {
     public StorageMode EffectiveStorageMode => StorageMode ?? AopStorageMode ?? Domain.Enums.StorageMode.RackAndFloor;
     public int? EffectiveMaxRackLevel => MaxRackLevel ?? AopMaxRackLevel;
@@ -76,3 +77,22 @@ public sealed record MaterialImportRow(
     string? StorageRuleText = null,
     string? HighestRackLevelText = null,
     string? FloorPalletSizeText = null);
+
+/// <summary>One data row of the SAP-style material upload. Text is trimmed and upper-cased; dimensions are already in mm.
+/// <see cref="MaterialNumber"/> is 0 when the Material Number cell holds no usable code.</summary>
+public sealed record SapMaterialRow(
+    int RowNumber,
+    string MaterialNumberText,
+    long MaterialNumber,
+    string Description,
+    decimal MrpPrice,
+    int PackSize,
+    string CharacteristicValue,
+    decimal NetWeightKg,
+    decimal GrossWeightKg,
+    decimal LengthMm,
+    decimal WidthMm,
+    decimal HeightMm,
+    string BrandCode,
+    string AopText,
+    int StackNorm);

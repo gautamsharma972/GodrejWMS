@@ -70,6 +70,7 @@ public static class DependencyInjection
         services.AddScoped<IPulloutAllocationService, PulloutAllocationService>();
         services.AddScoped<IInventoryMovementService, InventoryMovementService>();
         services.Configure<GodrejWMS.Application.Common.PickingOptions>(configuration.GetSection("Picking"));
+        services.Configure<GodrejWMS.Application.Common.PalletizationOptions>(configuration.GetSection("Palletization"));
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();
         services.AddScoped<IVirtualLocationService, VirtualLocationService>();
         services.AddScoped<IGitLocationService, GitLocationService>();

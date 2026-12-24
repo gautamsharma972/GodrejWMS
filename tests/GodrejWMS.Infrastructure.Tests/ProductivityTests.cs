@@ -222,7 +222,7 @@ public class ProductivityAnalysisTests
         var seed = await SeedAsync(db);
         db.StockBatches.Add(new StockBatch { MaterialId = seed.Materials[0].Id, PalletPositionId = seed.Positions[0].Id, MfgMonth = 202610, QuantityBoxes = 30 });
         await db.SaveChangesAsync();
-        await new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
+        await new PostingSubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
             .Handle(new SubmitPulloutCommand([new SubmitPulloutLine(40000001, 20)], WarehouseId: 1), default);
         var order = await db.PulloutTransactions.SingleAsync();
         order.UploadHash ??= "test";
@@ -245,7 +245,7 @@ public class ProductivityAnalysisTests
     {
         using var db = TestDbContextFactory.Create();
         var seed = await SeedAsync(db);
-        await new SubmitInwardHandler(
+        await new PostingSubmitInwardHandler(
                 db, TestServices.Placement(db, new PalletAllocationService(db, new SvcClock())), TestServices.Uow(db), new SvcClock(), new SvcUser())
             .Handle(new SubmitInwardCommand([new SubmitInwardLine(40000001, 30, "OCT|2026")], WarehouseId: 1), default);
         var grn = await db.InwardTransactions.SingleAsync();

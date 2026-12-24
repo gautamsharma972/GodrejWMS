@@ -39,10 +39,10 @@ public class InwardUnsavedLinesTests
         return (db, material);
     }
 
-    private static SubmitInwardHandler PkmHandler(AppDbContext db) =>
+    private static PostingSubmitInwardHandler PkmHandler(AppDbContext db) =>
         new(db, TestServices.Placement(db, new PalletAllocationService(db, new Clock())), TestServices.Uow(db), new Clock(), new User());
 
-    private static SubmitInwardWithoutPkmHandler NoPkmHandler(AppDbContext db) =>
+    private static PostingSubmitInwardWithoutPkmHandler NoPkmHandler(AppDbContext db) =>
         new(db, TestServices.Placement(db, new PalletAllocationService(db, new Clock())), TestServices.Uow(db), new Clock(), new User());
 
     // ───────────── totals ─────────────
@@ -326,7 +326,7 @@ public class InwardUnsavedLinesTests
         public IReadOnlyList<string> Roles => ["Superadmin"];
     }
 
-    private sealed class SubmitOnlyMediator(SubmitInwardHandler submit) : IMediator
+    private sealed class SubmitOnlyMediator(PostingSubmitInwardHandler submit) : IMediator
     {
         public Task<TResponse> Send<TResponse>(IRequest<TResponse> request, CancellationToken cancellationToken = default) =>
             request is SubmitInwardCommand command

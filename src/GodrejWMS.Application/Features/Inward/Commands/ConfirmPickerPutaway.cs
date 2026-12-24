@@ -42,6 +42,7 @@ public sealed class ConfirmPickerPutawayHandler(
         {
             throw new InvalidOperationException("This GRN has been rejected.");
         }
+        GodrejWMS.Application.Common.OrderGuards.EnsureStarted(transaction);
 
         var putaways = transaction.Lines.SelectMany(l => l.Putaways).ToList();
         // The long-lived Blazor context may hold stale copies of rows another session just changed.
@@ -69,6 +70,7 @@ public sealed class ConfirmPickerPutawayHandler(
         {
             putaway.IsExcludedLocked = true;
         }
+        transaction.UnloadingCompletedAt = clock.UtcNow;
 
         try
         {

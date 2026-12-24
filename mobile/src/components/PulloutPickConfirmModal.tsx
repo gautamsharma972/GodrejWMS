@@ -29,6 +29,8 @@ export interface ConfirmablePick {
   moveToPalletPositionId?: number | null;
   moveToLocationCode?: string | null;
   moveQuantityBoxes?: number | null;
+  /** The move above was already made in stock (final). It is shown as done; the switch then offers a new move for what is left now. */
+  moveApplied?: boolean;
 }
 
 interface Props {
@@ -97,6 +99,15 @@ export function PulloutPickConfirmModal({ pick, token, onClose, onDone }: Props)
   const [scanning, setScanning] = useState<"verify" | "destination" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // A move that needs a second look (over capacity, another material, storage restriction): nothing was saved; the picker chooses a
+  // reason and submits again, or picks another location.
+  // The warning belongs to the move it was given for: a different destination, quantity or switch hides it again.
+  const moveKey = `${destination?.id ?? 0}|${moveQty}|${qty}|${moveEnabled}`;
+  const [warningFor, setWarningFor] = useState<{ text: string; key: string } | null>(null);
+  const moveWarning = warningFor && warningFor.key === moveKey ? warningFor.text : null;
+  const [reasonChoice, setReasonChoice] = useState("");
+  const [reasonText, setReasonText] = useState("");
+  const overrideReason = reasonChoice === "Other" ? reasonText.trim() : reasonChoice;
 
   const planned = pick?.quantityBoxes ?? 0;
   // Boxes left on the shelf after this pick: what is there now plus whatever a short pick hands back.
@@ -110,11 +121,13 @@ export function PulloutPickConfirmModal({ pick, token, onClose, onDone }: Props)
     setTypedCode(pick.locationCode); // defaults to the pick's own location - the picker only edits this if the suggested location is wrong
     setRemainder(null);
     setSuggestions([]);
-    setMoveEnabled(!!pick.moveToPalletPositionId);
-    setShowMove(!!pick.moveToPalletPositionId);
+    // A move already made is done, not a choice to repeat: the switch starts off and only offers a new move for the boxes left now.
+    const pendingMove = !pick.moveApplied && !!pick.moveToPalletPositionId;
+    setMoveEnabled(pendingMove);
+    setShowMove(pendingMove);
     setFifoReason("");
     setNeedFifoReason(false);
-    setDestination(pick.moveToPalletPositionId && pick.moveToLocationCode ? { id: pick.moveToPalletPositionId, code: pick.moveToLocationCode } : null);
+    setDestination(pendingMove && pick.moveToPalletPositionId && pick.moveToLocationCode ? { id: pick.moveToPalletPositionId, code: pick.moveToLocationCode } : null);
     setDestSearch("");
     setError(null);
     let cancelled = false;
@@ -237,7 +250,19 @@ export function PulloutPickConfirmModal({ pick, token, onClose, onDone }: Props)
         moveRemaining = null; // the remainder of the original location no longer applies
       }
 
-      const result = await confirmPulloutPick(token, pickId, { pickedQuantityBoxes: qty, moveRemaining });
+      const acknowledge = moveWarning !== null && moveRemaining !== null;
+      const result = await confirmPulloutPick(token, pickId, {
+        pickedQuantityBoxes: qty,
+        moveRemaining,
+        moveIsNew: moveRemaining !== null,
+        acknowledgeWarning: acknowledge,
+        overrideReason: acknowledge ? overrideReason : null,
+      });
+      if (result.warning) {
+        errorPulse();
+        setWarningFor({ text: result.warning, key: moveKey });
+        return;
+      }
       successPulse();
       onDone(result);
     } catch (err) {
@@ -318,16 +343,25 @@ export function PulloutPickConfirmModal({ pick, token, onClose, onDone }: Props)
           <Stepper value={qty} min={0} max={planned + (remainder?.remainingBoxes ?? 0)} onChange={setQty} />
           {qty > planned && (
             <View style={styles.hintBox}><AppIcon name="information-circle-outline" size={18} color={colors.info} /><Text style={styles.hint}>
-              {boxesLabel(qty - planned)} extra {qty - planned === 1 ? "is" : "are"} taken from the stock still at {pick.locationCode} when you confirm the pick-list. Use Change location to take more from another location.
+              {boxesLabel(qty - planned)} extra {qty - planned === 1 ? "is" : "are"} taken from the stock still at {pick.locationCode} as soon as you submit this pick. Use Change location to take more from another location.
             </Text></View>
           )}
           {qty === 0 && (
-            <View style={styles.hintBox}><AppIcon name="information-circle-outline" size={18} color={colors.info} /><Text style={styles.hint}>Nothing picked: all {boxesLabel(planned)} go back to stock at {pick.locationCode} when you confirm the pick-list. Use this when the material is not available yet (for example still on the inward vehicle) so it is skipped for loading.</Text></View>
+            <View style={styles.hintBox}><AppIcon name="information-circle-outline" size={18} color={colors.info} /><Text style={styles.hint}>Nothing picked: all {boxesLabel(planned)} go back to stock at {pick.locationCode} as soon as you submit this pick. Use this when the material is not available yet (for example still on the inward vehicle) so it is skipped for loading.</Text></View>
           )}
           {qty > 0 && qty < planned && (
-            <View style={styles.hintBox}><AppIcon name="information-circle-outline" size={18} color={colors.info} /><Text style={styles.hint}>{boxesLabel(planned - qty)} not found {planned - qty === 1 ? "goes" : "go"} back to stock at {pick.locationCode} when you confirm the pick-list.</Text></View>
+            <View style={styles.hintBox}><AppIcon name="information-circle-outline" size={18} color={colors.info} /><Text style={styles.hint}>{boxesLabel(planned - qty)} not found {planned - qty === 1 ? "goes" : "go"} back to stock at {pick.locationCode} as soon as you submit this pick.</Text></View>
           )}
         </View>
+
+        {pick.moveApplied && pick.moveToLocationCode && (pick.moveQuantityBoxes ?? 0) > 0 && (
+          <View style={styles.hintBox}>
+            <AppIcon name="checkmark-circle-outline" size={18} color={colors.info} />
+            <Text style={styles.hint}>
+              Already moved: {boxesLabel(pick.moveQuantityBoxes ?? 0)} to {pick.moveToLocationCode}. That move is done and stays as it is.
+            </Text>
+          </View>
+        )}
 
         {remainingAfter > 0 && !codeChanged && (
           <View style={styles.sectionCard}>
@@ -335,7 +369,7 @@ export function PulloutPickConfirmModal({ pick, token, onClose, onDone }: Props)
               <View style={styles.switchCopy}>
                 <Text style={styles.switchTitle}>Move the remaining {boxesLabel(remainingAfter)}?</Text>
                 <Text style={styles.switchIntro}>
-                  Optional. Off: {remainingAfter === 1 ? "it stays" : "they stay"} at {pick.locationCode}. Nothing moves until the pick-list is confirmed.
+                  Optional. Off: {remainingAfter === 1 ? "it stays" : "they stay"} at {pick.locationCode}. On: the boxes move as soon as you submit this pick.
                 </Text>
               </View>
               <Switch
@@ -419,15 +453,42 @@ export function PulloutPickConfirmModal({ pick, token, onClose, onDone }: Props)
           <Text style={styles.footerSummaryLabel}>Ready to confirm</Text>
           <Text style={styles.footerSummaryValue}>{boxesLabel(qty)}</Text>
         </View>
+        {moveWarning && (
+          <View style={styles.warningBox}>
+            <View style={styles.warningHead}>
+              <AppIcon name="warning-outline" size={18} color={colors.warningText} />
+              <Text style={styles.warningText}>{moveWarning}</Text>
+            </View>
+            <Text style={styles.warningLabel}>Reason for moving anyway</Text>
+            <View style={styles.reasonRow}>
+              {["Location has room physically", "Boxes are smaller than the master size", "Supervisor approved", "Other"].map((option) => (
+                <TouchableOpacity
+                  key={option}
+                  onPress={() => { lightTap(); setReasonChoice(option); }}
+                  style={[styles.reasonChip, reasonChoice === option && styles.reasonChipOn]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: reasonChoice === option }}
+                >
+                  <Text style={[styles.reasonChipText, reasonChoice === option && styles.reasonChipTextOn]}>{option}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            {reasonChoice === "Other" && (
+              <TextField label="Reason" value={reasonText} onChangeText={setReasonText} placeholder="Type the reason" maxLength={200} />
+            )}
+            <Text style={styles.warningHint}>Submit again to move the boxes with this reason, or choose another location.</Text>
+          </View>
+        )}
         <Button
-          title={qty === 0 ? "Submit · nothing picked (skip)" : `Submit pick · ${boxesLabel(qty)}`}
+          title={moveWarning ? "Submit again" : qty === 0 ? "Submit · nothing picked (skip)" : `Submit pick · ${boxesLabel(qty)}`}
           size="lg"
           loading={submitting}
+          disabled={moveWarning !== null && overrideReason.length === 0}
           onPress={submit}
-          icon={<AppIcon name="checkmark-circle-outline" size={22} color={colors.textOnPrimary} />}
+          icon={<AppIcon name={moveWarning ? "warning-outline" : "checkmark-circle-outline"} size={22} color={colors.textOnPrimary} />}
         />
         {showMove && moveEnabled && destination && moveQty > 0 && remainingAfter > 0 && !codeChanged && (
-          <Text style={styles.footerHint}>{boxesLabel(moveQty)} will move to {destination.code} when you confirm the pick-list.</Text>
+          <Text style={styles.footerHint}>{boxesLabel(moveQty)} move to {destination.code} as soon as you submit this pick. The move is final.</Text>
         )}
       </View>
 
@@ -452,6 +513,16 @@ export function PulloutPickConfirmModal({ pick, token, onClose, onDone }: Props)
 }
 
 const styles = themed(() => ({
+  warningBox: { backgroundColor: colors.warningSoft, borderRadius: radius.lg, padding: spacing.md, marginBottom: spacing.md, gap: spacing.sm },
+  warningHead: { flexDirection: "row", gap: spacing.sm, alignItems: "flex-start" },
+  warningText: { ...typography.body, color: colors.warningText, flex: 1, fontWeight: "700" },
+  warningLabel: { ...typography.caption, color: colors.textSecondary, fontWeight: "700" },
+  warningHint: { ...typography.caption, color: colors.textSecondary },
+  reasonRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  reasonChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  reasonChipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  reasonChipText: { ...typography.caption, color: colors.textPrimary, fontWeight: "700" },
+  reasonChipTextOn: { color: "#fff" },
   switchRow: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   switchCopy: { flex: 1 },
   // Stand-alone title + helper text beside the switch (the step styles are made for a row next to the step number).

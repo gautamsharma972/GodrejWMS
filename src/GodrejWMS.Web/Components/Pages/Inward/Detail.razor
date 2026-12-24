@@ -10,6 +10,7 @@
 @inject IMediator Mediator
 @inject ILogger<Detail> Logger
 @inject IJSRuntime JsRuntime
+@inject GodrejWMS.Application.Common.Permissions.IPermissionService PermissionService
 @inject GodrejWMS.Application.Common.Interfaces.IExcelService ExcelService
 
 <PageTitle>Inward Detail - Godrej WMS</PageTitle>
@@ -37,14 +38,25 @@
                 <div class="eyebrow">Goods Receipt Audit</div>
                 <div class="inward-detail-title-row">
                     <h1>@_detail.ReferenceNumber</h1>
-                    <span class="status-pill @(_detail.IsRejected ? "danger" : _detail.IsConfirmed ? "success" : "warning")">
-                        @(_detail.IsRejected ? "Rejected" : _detail.PostedAt.HasValue ? "Posted to inventory" : _detail.IsConfirmed ? "Stock confirmed" : "Locations reserved")
+                    <span class="status-pill @(_detail.IsRejected ? "danger" : _detail.IsPending ? "info" : _detail.IsConfirmed ? "success" : "warning")">
+                        @(_detail.IsRejected ? "Rejected" : _detail.IsPending ? "Pending Inward" : _detail.UnloadingCompleted ? "Unloading completed" : _detail.PostedAt.HasValue ? "Posted to inventory" : _detail.IsConfirmed ? "Stock confirmed" : "Locations reserved")
                     </span>
                 </div>
-                <p class="page-kicker">Created @_detail.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")</p>
+                <p class="page-kicker">Created @_detail.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")@if (_detail.InitiatedAt is { } initiatedAt)
+                    {
+                        <text> · Unloading initiated @initiatedAt.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")@(string.IsNullOrWhiteSpace(_detail.InitiatedByUserName) ? "" : " by " + _detail.InitiatedByUserName)</text>
+                    }</p>
             </div>
             <div class="toolbar-group inward-detail-actions">
-                @if (!_detail.IsConfirmed && !_detail.IsRejected)
+                @if (_detail.IsPending && !_detail.IsRejected && _canInitiateUnloading)
+                {
+                    <button type="button" class="btn btn-success" @onclick="InitiateUnloadingAsync" disabled="@_initiating"
+                            title="Give put-away locations and add the boxes to stock (GIT-IN until the picker puts them away)">
+                        <i class="bi bi-truck" aria-hidden="true"></i>
+                        @(_initiating ? "Starting..." : "Initiate Unloading")
+                    </button>
+                }
+                @if (!_detail.IsPending && !_detail.IsConfirmed && !_detail.IsRejected)
                 {
                     <div class="inward-action-cluster inward-workflow-actions">
                         <a class="btn btn-outline-primary" href="@(global::GodrejWMS.Application.Common.LocalReturnUrl.Append($"/inward/{_detail.Id}/putaway", ReturnUrl))" title="Start put-away execution">
@@ -53,19 +65,19 @@
                         </a>
                         @if (CanRefreshPutaway)
                         {
-                            <button type="button" class="btn btn-outline-primary" @onclick="RefreshPutawayAsync" disabled="@(_refreshingPutaway || _confirming)"
-                                    title="Release unconfirmed reservations and allocate again using the latest Brand and location preferences">
-                                <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
-                                @(_refreshingPutaway ? "Refreshing..." : "Refresh Put-away")
+                            <button type="button" class="btn btn-sm btn-outline-primary icon-action" @onclick="RefreshPutawayAsync" disabled="@(_refreshingPutaway || _confirming)"
+                                    title="Refresh Put-away: release unconfirmed reservations and allocate again using the latest Brand and location preferences"
+                                    aria-label="Refresh Put-away">
+                                @if (_refreshingPutaway) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> } else { <i class="bi bi-arrow-repeat" aria-hidden="true"></i> }
                             </button>
                         }
                     </div>
                 }
 
-                @if (!_detail.IsRejected || CanUploadLocationChanges || CanReallocate)
+                @if ((!_detail.IsRejected && !_detail.IsPending) || CanUploadLocationChanges || CanReallocate)
                 {
                     <div class="inward-action-cluster inward-allocation-actions">
-                    @if (!_detail.IsRejected)
+                    @if (!_detail.IsRejected && !_detail.IsPending)
                     {
                         <button type="button" class="btn btn-outline-secondary" @onclick="DownloadExcelAsync"
                                 title="Download this GRN's allocation as Excel@(_detail.IsConfirmed ? string.Empty : " (before confirming)")">
@@ -87,10 +99,10 @@
                     }
                     @if ((CanReleaseInactive || CanRefreshPosted) && (_detail.IsConfirmed || !CanRefreshPutaway))
                     {
-                        <button type="button" class="btn btn-outline-primary" @onclick="RefreshPutawayAsync" disabled="@_refreshingPutaway"
-                                title="Re-allocate the put-aways the picker has not acted on (e.g. after a pallet size change) and release locations of inactive materials. Put-aways the picker already submitted stay as they are.">
-                            <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
-                            @(_refreshingPutaway ? "Refreshing..." : "Refresh Put-away")
+                        <button type="button" class="btn btn-sm btn-outline-primary icon-action" @onclick="RefreshPutawayAsync" disabled="@_refreshingPutaway"
+                                title="Refresh Put-away: re-allocate the put-aways the picker has not acted on (e.g. after a pallet size change) and release locations of inactive materials. Put-aways the picker already submitted stay as they are."
+                                aria-label="Refresh Put-away">
+                            @if (_refreshingPutaway) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> } else { <i class="bi bi-arrow-repeat" aria-hidden="true"></i> }
                         </button>
                     }
                     @if (CanReallocate)
@@ -141,9 +153,21 @@
             <div class="alert alert-danger">@_reallocationError</div>
         }
 
+        @if (_detail.IsPending && !_detail.IsRejected)
+        {
+            <div class="putaway-info-bar transaction-status-bar mb-3" role="note">
+                <div class="info-bar-icon"><i class="bi bi-truck" aria-hidden="true"></i></div>
+                <div class="info-bar-content">
+                    <h2>Pending Inward</h2>
+                    <p>This GRN is saved but the truck is not unloaded yet. Nothing is in stock and no location is reserved until Initiate Unloading.</p>
+                </div>
+                <span class="status-pill info">Waiting for Initiate Unloading</span>
+            </div>
+        }
+
         @if (!string.IsNullOrWhiteSpace(_refreshPutawayMessage))
         {
-            <div class="feedback-bar success" role="status"><div class="feedback-bar-icon"><i class="bi bi-check2-circle"></i></div><div class="feedback-bar-content"><strong>Put-away refreshed</strong><span>@_refreshPutawayMessage</span></div></div>
+            <div class="feedback-bar success" role="status"><div class="feedback-bar-icon"><i class="bi bi-check2-circle"></i></div><div class="feedback-bar-content"><strong>@(_feedbackTitle ?? "Put-away refreshed")</strong><span>@_refreshPutawayMessage</span></div></div>
         }
 
         @if (!string.IsNullOrWhiteSpace(_refreshPutawayError))
@@ -167,6 +191,8 @@
                 </div>
             </div>
         }
+
+        <GodrejWMS.Web.Components.Shared.OrderLinksPanel InwardId="@TransactionId" Version="@System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_detail)" />
 
         @if (_showRejectPanel)
         {
@@ -905,6 +931,7 @@
     private string? _reallocationError;
     private bool _refreshingPutaway;
     private string? _refreshPutawayMessage;
+    private string? _feedbackTitle;
     private string? _refreshPutawayError;
     private PalletPositionDto? _selectedPalletPosition;
     private string? _palletDetailsError;
@@ -965,10 +992,41 @@
             .Select(p => p.ConfirmedByUserName)
             .FirstOrDefault();
 
+    private bool _canRefreshPutawayPermission;
+    private bool _canInitiateUnloading;
+    private bool _initiating;
+
+    private async Task InitiateUnloadingAsync()
+    {
+        if (_detail is null || !_detail.IsPending || _initiating) return;
+        _initiating = true;
+        _refreshPutawayMessage = null;
+        _refreshPutawayError = null;
+        try
+        {
+            var result = await Mediator.Send(new InitiateInwardCommand(_detail.Id));
+            _detail = await Mediator.Send(new GetInwardDetailQuery(TransactionId));
+            _feedbackTitle = "Unloading started";
+            _refreshPutawayMessage = $"Unloading started: {result.Lines.Sum(l => l.AllocatedQuantityBoxes):N0} box(es) have put-away locations and show as GIT-IN until the picker puts them away.";
+            await JsRuntime.InvokeVoidAsync("godrejWms.showToast", "Unloading started.");
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Initiate Unloading failed for GRN {TransactionId}", _detail.Id);
+            _refreshPutawayError = ex.Message;
+        }
+        finally
+        {
+            _initiating = false;
+        }
+    }
+
     protected override async Task OnParametersSetAsync()
     {
         _loading = true;
         _error = null;
+        _canRefreshPutawayPermission = await PermissionService.HasPermissionAsync(GodrejWMS.Application.Common.Permissions.PermissionKeys.Inward.RefreshPutaway);
+        _canInitiateUnloading = await PermissionService.HasPermissionAsync(GodrejWMS.Application.Common.Permissions.PermissionKeys.Inward.InitiateUnloading);
         try
         {
             _detail = await Mediator.Send(new GetInwardDetailQuery(TransactionId));
@@ -1372,7 +1430,7 @@
     /// rejectable to clear it out of the pending queue.
     /// </summary>
     private bool CanReject =>
-        _detail is not null && !_detail.IsRejected;
+        _detail is not null && !_detail.IsRejected && !_detail.UnloadingCompleted;
 
     /// <summary>
     /// Offered whenever any line still has an allocation gap (Partial or Failed) and the GRN
@@ -1382,24 +1440,24 @@
     /// reservations for a line's remaining gap, it never touches an already-confirmed one.
     /// </summary>
     private bool CanReallocate =>
-        _detail is not null && !_detail.IsRejected &&
+        _detail is not null && !_detail.IsRejected && !_detail.IsPending &&
         !_detail.PostedAt.HasValue && _detail.Lines.Any(l => l.Status != AllocationStatus.Fulfilled);
 
     /// <summary>Only for a GRN with a line whose material was made inactive after upload but still holds locations.</summary>
     private bool CanReleaseInactive =>
-        _detail is not null && !_detail.IsRejected &&
+        _detail is not null && !_detail.IsRejected && !_detail.IsPending && _canRefreshPutawayPermission &&
         _detail.Lines.Any(l => !l.MaterialIsActive
             && l.Putaways.Any(p => !p.IsPickerPlaced && !p.IsExcludedLocked && p.ExcludedLocation is null));
 
     /// <summary>A posted GRN that still has put-aways the picker has not acted on (they can be re-allocated).</summary>
     private bool CanRefreshPosted =>
-        _detail is not null && !_detail.IsRejected && _detail.PostedAt.HasValue &&
+        _detail is not null && !_detail.IsRejected && !_detail.IsPending && _canRefreshPutawayPermission && _detail.PostedAt.HasValue &&
         _detail.Lines.Any(l => l.MaterialIsActive
             && (l.UnplacedBoxes > 0
                 || l.Putaways.Any(p => !p.IsPickerPlaced && !p.IsExcludedLocked && p.ExcludedLocation is null)));
 
     private bool CanRefreshPutaway =>
-        _detail is not null && !_detail.IsRejected &&
+        _detail is not null && !_detail.IsRejected && !_detail.IsPending && _canRefreshPutawayPermission &&
         (_detail.Lines.Any(l => l.Putaways.Any(p => !p.IsConfirmed))
          || _detail.Lines.Any(l => l.AllocatedQuantityBoxes < l.RequestedQuantityBoxes));
 
@@ -1423,6 +1481,7 @@
         }
 
         _refreshingPutaway = true;
+        _feedbackTitle = null;
         _refreshPutawayMessage = null;
         _refreshPutawayError = null;
         try
@@ -1554,7 +1613,7 @@
     }
 
     private bool CanUploadLocationChanges =>
-        _detail is not null && !_detail.IsRejected
+        _detail is not null && !_detail.IsRejected && !_detail.IsPending
         && _detail.Lines.SelectMany(line => line.Putaways).Any(putaway => !putaway.IsConfirmed);
 
     private void OpenLocationUpload()
@@ -1686,6 +1745,7 @@
     {
         AllocationStatus.Fulfilled => "success",
         AllocationStatus.Partial => "warning",
+        AllocationStatus.Pending => "info",
         _ => "danger"
     };
 

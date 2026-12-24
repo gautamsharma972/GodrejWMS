@@ -26,9 +26,9 @@ public class ImportPulloutFromPasteHandlerTests
         db.StockBatches.Add(new StockBatch { MaterialId = material.Id, PalletPositionId = position.Id, MfgMonth = 202601, QuantityBoxes = 100 });
         db.SaveChangesAsync().GetAwaiter().GetResult();
 
-        var submitHandler = new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new TestClock(), new TestCurrentUser());
+        var submitHandler = new PostingSubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new TestClock(), new TestCurrentUser());
         var mediator = new SingleHandlerMediator(submitHandler);
-        var handler = new ImportPulloutFromPasteHandler(new ClosedXmlExcelService(), mediator, db);
+        var handler = new ImportPulloutFromPasteHandler(new ClosedXmlExcelService(), mediator, db, new TestClock());
         return (db, handler);
     }
 
@@ -93,7 +93,7 @@ public class ImportPulloutFromPasteHandlerTests
         public DateOnly Today => new(2026, 10, 31);
     }
 
-    private sealed class SingleHandlerMediator(SubmitPulloutHandler submitHandler) : IMediator
+    private sealed class SingleHandlerMediator(PostingSubmitPulloutHandler submitHandler) : IMediator
     {
         public Task<TResponse> Send<TResponse>(IRequest<TResponse> request, CancellationToken cancellationToken = default)
         {

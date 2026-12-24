@@ -1361,6 +1361,17 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(450)
                         .HasColumnType("varchar(450)");
 
+                    b.Property<DateTimeOffset?>("InitiatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("InitiatedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("varchar(450)");
+
+                    b.Property<string>("InitiatedByUserName")
+                        .HasMaxLength(256)
+                        .HasColumnType("varchar(256)");
+
                     b.Property<bool>("IsPkmless")
                         .HasColumnType("tinyint(1)");
 
@@ -1398,12 +1409,26 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("varchar(500)");
 
+                    b.Property<int>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("UnloadingCompletedAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("datetime(6)");
 
                     b.Property<string>("UpdatedByUserId")
                         .HasMaxLength(450)
                         .HasColumnType("varchar(450)");
+
+                    b.Property<string>("UploadFingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
 
                     b.Property<string>("UploadHash")
                         .HasMaxLength(64)
@@ -1424,7 +1449,11 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                     b.HasIndex("ReferenceNumber")
                         .IsUnique();
 
+                    b.HasIndex("Status", "WarehouseId");
+
                     b.HasIndex("WarehouseId", "CreatedAt");
+
+                    b.HasIndex("WarehouseId", "UploadFingerprint");
 
                     b.HasIndex("WarehouseId", "UploadHash");
 
@@ -1654,8 +1683,8 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                         .HasColumnType("int");
 
                     b.Property<string>("CharacteristicValue")
-                        .HasMaxLength(20)
-                        .HasColumnType("varchar(20)");
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetime(6)");
@@ -1726,6 +1755,11 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                     b.Property<int>("SeasonId")
                         .HasColumnType("int")
                         .HasColumnName("Season");
+
+                    b.Property<int>("StackNorm")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
 
                     b.Property<int?>("StorageMode")
                         .HasColumnType("int");
@@ -2261,6 +2295,13 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                     b.Property<int>("MfgMonth")
                         .HasColumnType("int");
 
+                    b.Property<DateTimeOffset?>("MoveAppliedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("MoveOverrideReason")
+                        .HasMaxLength(250)
+                        .HasColumnType("varchar(250)");
+
                     b.Property<decimal?>("MoveQuantityBoxes")
                         .HasPrecision(14, 3)
                         .HasColumnType("decimal(14,3)");
@@ -2352,6 +2393,17 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("varchar(50)");
 
+                    b.Property<DateTimeOffset?>("InitiatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("InitiatedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("varchar(450)");
+
+                    b.Property<string>("InitiatedByUserName")
+                        .HasMaxLength(256)
+                        .HasColumnType("varchar(256)");
+
                     b.Property<bool>("IsConfirmed")
                         .HasColumnType("tinyint(1)");
 
@@ -2393,6 +2445,9 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("varchar(50)");
 
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
                     b.Property<string>("TransportName")
                         .HasMaxLength(200)
                         .HasColumnType("varchar(200)");
@@ -2403,6 +2458,10 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                     b.Property<string>("UpdatedByUserId")
                         .HasMaxLength(450)
                         .HasColumnType("varchar(450)");
+
+                    b.Property<string>("UploadFingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
 
                     b.Property<string>("UploadHash")
                         .HasMaxLength(64)
@@ -2430,7 +2489,11 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                     b.HasIndex("ReferenceNumber")
                         .IsUnique();
 
+                    b.HasIndex("Status", "WarehouseId");
+
                     b.HasIndex("WarehouseId", "CreatedAt");
+
+                    b.HasIndex("WarehouseId", "UploadFingerprint");
 
                     b.HasIndex("WarehouseId", "UploadHash");
 

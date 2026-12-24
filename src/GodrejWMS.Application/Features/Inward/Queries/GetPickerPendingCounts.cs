@@ -6,7 +6,11 @@ using Microsoft.EntityFrameworkCore;
 namespace GodrejWMS.Application.Features.Inward.Queries;
 
 /// <summary>Counts shown as badges on the Picker's home cards.</summary>
-public sealed record PickerPendingCountsDto(int PutawayGrns, int PkmGrns, int PulloutPicklists = 0);
+public sealed record PickerPendingCountsDto(int PutawayGrns, int PkmGrns, int PulloutPicklists = 0,
+    /// <summary>Uploaded GRNs waiting for Initiate Unloading (0 without View Pending Inward).</summary>
+    int PendingInward = 0,
+    /// <summary>Uploaded pull-outs waiting for Initiate Loading (0 without View Pending Pull-out).</summary>
+    int PendingPullouts = 0);
 
 public sealed record GetPickerPendingCountsQuery : IRequest<PickerPendingCountsDto>;
 
@@ -38,6 +42,12 @@ public sealed class GetPickerPendingCountsHandler(IApplicationDbContext db, IPer
                         && (pulloutReviewer || t.Lines.Any(l => l.Picks.Any(p => p.PickedAt == null))))
                     || (!t.IsConfirmed && t.Lines.Any(l => l.Picks.Any()))), cancellationToken);
 
-        return new PickerPendingCountsDto(putaway, pkm, picklists);
+        var pendingInward = await permissions.HasPermissionAsync(PermissionKeys.Inward.ViewPending, cancellationToken)
+            ? await open.CountAsync(t => t.Status == Domain.Enums.OrderStatus.Draft, cancellationToken)
+            : 0;
+        var pendingPullouts = await permissions.HasPermissionAsync(PermissionKeys.Pullout.ViewPending, cancellationToken)
+            ? await db.PulloutTransactions.AsNoTracking().CountAsync(t => !t.IsRejected && t.Status == Domain.Enums.OrderStatus.Draft, cancellationToken)
+            : 0;
+        return new PickerPendingCountsDto(putaway, pkm, picklists, pendingInward, pendingPullouts);
     }
 }

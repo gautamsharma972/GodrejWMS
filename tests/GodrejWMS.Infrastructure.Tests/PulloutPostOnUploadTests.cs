@@ -35,7 +35,7 @@ public class PulloutPostOnUploadTests
         return (db, material, physical, virtualLocation);
     }
 
-    private static SubmitPulloutHandler Handler(AppDbContext db, bool virtualFirst = true) =>
+    private static PostingSubmitPulloutHandler Handler(AppDbContext db, bool virtualFirst = true) =>
         new(db, new PulloutAllocationService(db, Options.Create(new GodrejWMS.Application.Common.PickingOptions { PickFromVirtualFirst = virtualFirst })),
             TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser());
 

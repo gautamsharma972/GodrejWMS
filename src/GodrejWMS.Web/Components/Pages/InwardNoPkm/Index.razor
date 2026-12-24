@@ -15,6 +15,7 @@
 @inject IExcelService ExcelService
 @inject IJSRuntime JsRuntime
 @inject ILogger<Index> Logger
+@inject GodrejWMS.Application.Common.Permissions.IPermissionService PermissionService
 
 <PageTitle>Inward (No PKM) - Godrej WMS</PageTitle>
 
@@ -47,6 +48,23 @@
                 </div>
             </div>
             <div class="panel-body line-editor-body">
+                <div class="row g-3 mx-0 px-2 pt-3 pb-2 truck-details">
+                    <div class="col-md-4">
+                        <label class="form-label" for="manual-vehicle">Vehicle No.</label>
+                        <input id="manual-vehicle" class="form-control" maxlength="50" autocomplete="off" placeholder="e.g. MH14DM0011"
+                               @bind="_vehicleNumber" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="manual-lr">LR No.</label>
+                        <input id="manual-lr" class="form-control" maxlength="50" autocomplete="off" placeholder="Lorry receipt number"
+                               @bind="_lrNumber" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="manual-from">Received From</label>
+                        <input id="manual-from" class="form-control" maxlength="200" autocomplete="off" placeholder="e.g. GCPL BADDI"
+                               @bind="_receivedFrom" />
+                    </div>
+                </div>
                 <div class="table-responsive line-editor-table">
                     <table class="table line-table align-middle mb-0">
                         <thead>
@@ -185,7 +203,7 @@
             </div>
             <div class="info-bar-content">
                 <h2>Workbook processed</h2>
-                <p>@created of @_workbookOutcomes.Count sheet(s) created as new GRNs - see the summary for what was skipped or failed.</p>
+                <p>@created of @_workbookOutcomes.Count sheet(s) saved as new GRNs in Pending Inward - see the summary for what was skipped or failed.</p>
             </div>
             <button type="button" class="btn btn-primary" @onclick="() => _isWorkbookResultModalOpen = true">
                 <i class="bi bi-eye" aria-hidden="true"></i>
@@ -354,12 +372,26 @@
                 <i class="bi bi-clipboard-check" aria-hidden="true"></i>
             </div>
             <div class="info-bar-content">
-                <h2>Allocation result generated</h2>
-                <p>Reference @_result.ReferenceNumber has reserved locations - flagged "PKM needed" for whoever confirms it.</p>
+                <h2>@(_result.IsPending ? "Saved as Pending Inward" : "Allocation result generated")</h2>
+                @if (_result.IsPending)
+                {
+                    <p>Reference @_result.ReferenceNumber is saved. Locations are reserved when you press Initiate Unloading (also from Pending Inward).</p>
+                }
+                else
+                {
+                    <p>Reference @_result.ReferenceNumber has reserved locations - flagged "PKM needed" for whoever confirms it.</p>
+                }
             </div>
+            @if (_result.IsPending && _canInitiateUnloading)
+            {
+                <button type="button" class="btn btn-success" @onclick="InitiateUnloadingAsync" disabled="@_initiating">
+                    <i class="bi bi-truck" aria-hidden="true"></i>
+                    @(_initiating ? "Starting..." : "Initiate Unloading")
+                </button>
+            }
             <button type="button" class="btn btn-primary" @onclick="OpenResultModal">
                 <i class="bi bi-eye" aria-hidden="true"></i>
-                View Allocation Result
+                @(_result.IsPending ? "View Lines" : "View Allocation Result")
             </button>
         </div>
     }
@@ -442,6 +474,13 @@
 
                 <div class="slide-over-footer">
                     <button type="button" class="btn btn-outline-secondary" @onclick="CloseResultModal">Close</button>
+                    @if (_result is not null && _result.IsPending && _canInitiateUnloading)
+                    {
+                        <button type="button" class="btn btn-success" @onclick="InitiateUnloadingAsync" disabled="@_initiating">
+                            <i class="bi bi-truck" aria-hidden="true"></i>
+                            @(_initiating ? "Starting..." : "Initiate Unloading")
+                        </button>
+                    }
                     <button type="button" class="btn btn-outline-secondary" @onclick="DownloadResultExcelAsync">
                         <i class="bi bi-file-earmark-excel" aria-hidden="true"></i>
                         Download Excel
@@ -595,6 +634,16 @@
 
 @code {
     private List<LineModel> _lines = new() { new LineModel() };
+    private string _vehicleNumber = string.Empty;
+    private string _lrNumber = string.Empty;
+    private string _receivedFrom = string.Empty;
+
+    private static string? TruckField(string value, bool upper = false)
+    {
+        var trimmed = value.Trim();
+        return trimmed.Length == 0 ? null : upper ? trimmed.ToUpperInvariant() : trimmed;
+    }
+
     private IReadOnlyList<MaterialDto> _materials = Array.Empty<MaterialDto>();
     private int? _activeMaterialLineIndex;
     private bool _submitting;
@@ -618,8 +667,33 @@
     private string _sortBy = "material";
     private bool _sortDescending;
 
+    private bool _canInitiateUnloading;
+    private bool _initiating;
+
+    private async Task InitiateUnloadingAsync()
+    {
+        if (_result is null || !_result.IsPending) return;
+        _initiating = true;
+        _error = null;
+        try
+        {
+            _result = await Mediator.Send(new InitiateInwardCommand(_result.Id));
+            _isResultModalOpen = true;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Initiate Unloading failed for {TransactionId}", _result.Id);
+            _error = ex.Message;
+        }
+        finally
+        {
+            _initiating = false;
+        }
+    }
+
     protected override async Task OnInitializedAsync()
     {
+        _canInitiateUnloading = await PermissionService.HasPermissionAsync(GodrejWMS.Application.Common.Permissions.PermissionKeys.Inward.InitiateUnloading);
         await LoadMaterialsAsync();
     }
 
@@ -710,12 +784,16 @@
         {
             var command = new SubmitInwardWithoutPkmCommand(
                 validLines.Select(l => new SubmitInwardWithoutPkmLine(l.MaterialCode, l.QuantityBoxes)).ToList(),
-                _warehouseId.Value);
+                _warehouseId.Value,
+                VehicleNumber: TruckField(_vehicleNumber, upper: true),
+                LrNumber: TruckField(_lrNumber),
+                ReceivedFrom: TruckField(_receivedFrom));
 
             _result = await Mediator.Send(command);
             _statusFilter = string.Empty;
             _isResultModalOpen = true;
             _lines = new List<LineModel> { new() };
+            _vehicleNumber = _lrNumber = _receivedFrom = string.Empty;
         }
         catch (ValidationException ex)
         {
@@ -1094,6 +1172,7 @@
     {
         AllocationStatus.Fulfilled => "success",
         AllocationStatus.Partial => "warning",
+        AllocationStatus.Pending => "info",
         _ => "danger"
     };
 

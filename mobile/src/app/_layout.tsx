@@ -55,6 +55,8 @@ function RootNavigator() {
       <Stack.Screen name="inward-result" options={{ title: "Allocation Result" }} />
       <Stack.Screen name="inward-history" options={{ title: "Inward History" }} />
       <Stack.Screen name="inward-detail/[id]" options={{ title: "GRN Detail" }} />
+      <Stack.Screen name="pending-inward" options={{ title: "Pending Inward" }} />
+      <Stack.Screen name="pending-pullout" options={{ title: "Pending Pull-out" }} />
       <Stack.Screen name="picker-putaway-queue" options={{ title: "Picker Put-away" }} />
       <Stack.Screen name="picker-putaway/[id]" options={{ title: "Picker Put-away" }} />
       <Stack.Screen name="inward-putaway-queue" options={{ title: "Inward Putaway Queue" }} />

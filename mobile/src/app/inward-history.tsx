@@ -143,7 +143,9 @@ export default function InwardHistoryScreen() {
               <View style={styles.metaRow}>
                 <Text style={styles.meta}>{formatDateTime(item.createdAt)}</Text>
                 <Text style={styles.meta}>{item.lineCount} lines</Text>
-                <Text style={styles.metaStrong}>{item.totalQuantityBoxes} boxes</Text>
+                <Text style={styles.metaStrong}>
+                  {item.status === 3 && !item.isRejected ? `${item.inboundBoxes ?? 0} boxes to unload` : `${item.totalQuantityBoxes} boxes`}
+                </Text>
               </View>
               {item.vehicleNumber ? <Text style={styles.vehicle}>Vehicle {item.vehicleNumber}</Text> : null}
             </Card>

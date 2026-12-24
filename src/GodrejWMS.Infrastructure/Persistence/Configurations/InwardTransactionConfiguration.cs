@@ -14,6 +14,13 @@ public class InwardTransactionConfiguration : IEntityTypeConfiguration<InwardTra
         builder.HasIndex(t => new { t.WarehouseId, t.CreatedAt });
         builder.HasIndex(t => new { t.WarehouseId, t.UploadHash });
         builder.Property(t => t.UploadHash).HasMaxLength(64);
+        builder.Property(t => t.Status).HasConversion<int>();
+        builder.HasIndex(t => new { t.Status, t.WarehouseId });
+        builder.Property(t => t.UploadFingerprint).HasMaxLength(64);
+        builder.Property(t => t.RowVersion).IsConcurrencyToken();
+        builder.HasIndex(t => new { t.WarehouseId, t.UploadFingerprint });
+        builder.Property(t => t.InitiatedByUserId).HasMaxLength(450);
+        builder.Property(t => t.InitiatedByUserName).HasMaxLength(256);
         builder.HasOne(t => t.Warehouse).WithMany().HasForeignKey(t => t.WarehouseId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(t => t.ReferenceNumber).HasMaxLength(40).IsRequired();
         builder.Property(t => t.CreatedByUserId).HasMaxLength(450);

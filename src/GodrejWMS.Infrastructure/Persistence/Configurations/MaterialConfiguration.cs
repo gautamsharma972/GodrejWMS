@@ -14,7 +14,7 @@ public class MaterialConfiguration : IEntityTypeConfiguration<Material>
 
         builder.Property(m => m.Description).HasMaxLength(200).IsRequired();
         builder.Property(m => m.DesignType).HasMaxLength(20).IsRequired();
-        builder.Property(m => m.CharacteristicValue).HasMaxLength(20);
+        builder.Property(m => m.CharacteristicValue).HasMaxLength(1000);
 
         builder.HasOne(m => m.Brand)
             .WithMany(b => b.Materials)
@@ -26,6 +26,7 @@ public class MaterialConfiguration : IEntityTypeConfiguration<Material>
             .HasForeignKey(m => m.AopDescriptionId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.Property(m => m.StackNorm).HasDefaultValue(0);
         builder.Property(m => m.MrpPrice).HasPrecision(12, 2);
         builder.Property(m => m.LengthMm).HasPrecision(12, 3);
         builder.Property(m => m.WidthMm).HasPrecision(12, 3);

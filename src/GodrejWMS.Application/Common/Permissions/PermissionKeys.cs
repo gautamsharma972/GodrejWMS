@@ -42,6 +42,12 @@ public static class PermissionKeys
 
         /// <summary>Lets a user put a ground-floor-only design type on an upper-level location by hand.</summary>
         public const string OverrideGroundFloor = "Inward.OverrideGroundFloor";
+        /// <summary>See the Pending Inward list (uploaded GRNs not initiated yet).</summary>
+        public const string ViewPending = "Inward.ViewPending";
+        /// <summary>Initiate Unloading: runs the put-away of a pending GRN (what an upload used to do at once).</summary>
+        public const string InitiateUnloading = "Inward.InitiateUnloading";
+        /// <summary>Refresh Put-away on a GRN (re-plans the put-aways nobody has submitted yet).</summary>
+        public const string RefreshPutaway = "Inward.RefreshPutaway";
     }
 
     public static class Pullout
@@ -55,6 +61,12 @@ public static class PermissionKeys
 
         /// <summary>Maps brands to pickers (who sees which brands on "My List" of the Consolidated Pick-list).</summary>
         public const string AssignBrandPickers = "Pullout.AssignBrandPickers";
+        /// <summary>See the Pending Pull-out list (uploaded pull-outs not initiated yet).</summary>
+        public const string ViewPending = "Pullout.ViewPending";
+        /// <summary>Initiate Loading: runs FIFO and deducts the picks of a pending pull-out (what an upload used to do at once).</summary>
+        public const string InitiateLoading = "Pullout.InitiateLoading";
+        /// <summary>Refresh Pick on a pull-out (re-chooses the picks nobody has submitted yet).</summary>
+        public const string RefreshPick = "Pullout.RefreshPick";
     }
 
     public static class Inventory
@@ -127,8 +139,8 @@ public static class PermissionKeys
     [
         Menu.ViewDashboard, Menu.ViewInward, Menu.ViewInwardNoPkm, Menu.ViewPullout, Menu.ViewInventoryMaster, Menu.ViewInventoryAdjustments, Menu.ViewMaterialConversion,        Menu.ViewRacks, Menu.ViewLocations, Menu.ViewMaterials, Menu.ViewInventoryMovement,
         Menu.ViewCycleCount, Menu.ViewAuditTrail, Menu.ViewReports, Menu.ViewOrgMasters, Menu.ViewProductMasters, Menu.ViewUserManagement,
-        Inward.Create, Inward.View, Inward.Edit, Inward.Putaway, Inward.Confirm, Inward.Reject, Inward.Reallocate, Inward.AssignPkm, Inward.OverrideGroundFloor,
-        Pullout.Create, Pullout.View, Pullout.Edit, Pullout.Pick, Pullout.Confirm, Pullout.Reject, Pullout.AssignBrandPickers,
+        Inward.Create, Inward.View, Inward.Edit, Inward.Putaway, Inward.Confirm, Inward.Reject, Inward.Reallocate, Inward.AssignPkm, Inward.OverrideGroundFloor, Inward.ViewPending, Inward.InitiateUnloading, Inward.RefreshPutaway,
+        Pullout.Create, Pullout.View, Pullout.Edit, Pullout.Pick, Pullout.Confirm, Pullout.Reject, Pullout.AssignBrandPickers, Pullout.ViewPending, Pullout.InitiateLoading, Pullout.RefreshPick,
         Inventory.View, Inventory.Import, Inventory.Adjust, Inventory.ApproveAdjustment, Inventory.ConvertMaterial, Inventory.ApproveMaterialConversion, Inventory.Move, Inventory.ManageLocations, Inventory.ManageRacks,
         Masters.View, Masters.Create, Masters.Edit, Masters.Deactivate, Masters.Delete,
         CycleCount.Schedule, CycleCount.ManageSchedule, CycleCount.Perform, CycleCount.Submit, CycleCount.Review, CycleCount.Reports,

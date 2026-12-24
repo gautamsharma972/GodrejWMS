@@ -9,6 +9,8 @@ import {
   getInwardHistory,
   getPickerPulloutQueue,
   getPickerPutawayQueue,
+  getPendingInward,
+  getPendingPullouts,
   getPulloutQueue,
 } from "../api/endpoints";
 import { useAuth } from "../auth/AuthContext";
@@ -79,8 +81,23 @@ export function AdminHome() {
   const canPullout = canPickRole || permissions.includes("Pullout.Confirm");
   const canReports = permissions.includes("Menu.ViewReports");
 
-  // The same three work queues the task-based home shows, with the same access rules.
+  const canPendingInward = permissions.includes("Inward.ViewPending");
+  const canPendingPullout = permissions.includes("Pullout.ViewPending");
+
+  // The same work queues the task-based home shows, with the same access rules.
   const queues: QueueTile[] = [
+    canPendingInward && {
+      key: "pending-inward",
+      label: "Pending Inward",
+      route: "/pending-inward",
+      fetchCount: async (t: string) => (await getPendingInward(t)).length,
+    },
+    canPendingPullout && {
+      key: "pending-pullout",
+      label: "Pending Pull-out",
+      route: "/pending-pullout",
+      fetchCount: async (t: string) => (await getPendingPullouts(t)).length,
+    },
     canGrn && {
       key: "grn",
       label: "Pending GRNs",
@@ -217,7 +234,9 @@ export function AdminHome() {
       : canReports && { key: "reports", label: "Reports", icon: "bar-chart-outline" as const, primary: true, onPress: () => go("/reports") },
   ].filter(Boolean) as QuickAction[];
 
-  const queueIcons: Record<string, "document-text-outline" | "file-tray-stacked-outline" | "car-outline"> = {
+  const queueIcons: Record<string, "document-text-outline" | "file-tray-stacked-outline" | "car-outline" | "bus-outline"> = {
+    "pending-inward": "bus-outline",
+    "pending-pullout": "car-outline",
     grn: "document-text-outline",
     putaway: "file-tray-stacked-outline",
     pick: "car-outline",

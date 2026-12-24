@@ -23,7 +23,7 @@ public sealed class GetInwardExceptionsHandler(IApplicationDbContext db)
     {
         var query = db.InwardTransactionLines
             .AsNoTracking()
-            .Where(l => l.Status != AllocationStatus.Fulfilled);
+            .Where(l => l.Status != AllocationStatus.Fulfilled && l.Status != AllocationStatus.Pending);
 
         if (request.FromDate.HasValue)
         {

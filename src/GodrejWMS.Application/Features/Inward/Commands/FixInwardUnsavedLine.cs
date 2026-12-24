@@ -41,6 +41,7 @@ public sealed class FixInwardUnsavedLineHandler(IApplicationDbContext db, IInwar
             ?? throw new NotFoundException(nameof(InwardUnsavedLine), request.UnsavedLineId);
         var transaction = line.InwardTransaction;
         if (transaction.IsRejected) throw new InvalidOperationException("This GRN has been rejected and its lines can't be allocated.");
+        GodrejWMS.Application.Common.OrderGuards.EnsureStarted(transaction);
 
         var material = await db.Materials.FirstOrDefaultAsync(m => m.IsActive && m.MaterialNumber == request.MaterialCode, cancellationToken)
             ?? throw new InvalidOperationException($"Material {request.MaterialCode} was not found among the active materials.");

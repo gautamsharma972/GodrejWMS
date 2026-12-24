@@ -59,6 +59,7 @@ public sealed class ImportInwardPutawayLocationsHandler(IApplicationDbContext db
         {
             throw new InvalidOperationException("A rejected GRN cannot be changed.");
         }
+        GodrejWMS.Application.Common.OrderGuards.EnsureStarted(transaction);
 
         var putaways = transaction.Lines.SelectMany(line => line.Putaways).OrderBy(p => p.Id).ToList();
         if (putaways.Count == 0)

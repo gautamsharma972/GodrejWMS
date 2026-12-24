@@ -17,7 +17,9 @@ public sealed class GetMaterialByIdHandler(IApplicationDbContext db) : IRequestH
             ?? throw new NotFoundException(nameof(Material), request.Id);
 
         var sizes = (await db.StoragePalletSizes.AsNoTracking()
-                .Where(s => s.LocationTypeId == LocationTypeIds.Floor && (s.MaterialId == m.Id || s.AopDescriptionId == m.AopDescriptionId))
+                // AOP rows only when the material has an AOP Code: comparing with a null AOP id would load every material-level row.
+                .Where(s => s.LocationTypeId == LocationTypeIds.Floor
+                    && (s.MaterialId == m.Id || (m.AopDescriptionId != null && s.AopDescriptionId == m.AopDescriptionId)))
                 .Select(s => new { s.MaterialId, s.AopDescriptionId, s.PalletCapacityBoxes })
                 .ToListAsync(cancellationToken))
             .ToDictionary(s => (s.MaterialId ?? s.AopDescriptionId ?? 0, s.MaterialId != null), s => (int?)s.PalletCapacityBoxes);
@@ -33,6 +35,6 @@ public sealed class GetMaterialByIdHandler(IApplicationDbContext db) : IRequestH
             m.SeasonId, m.Season.Code, m.Season.DisplayName,
             m.PreferredZoneTypeId, m.PreferredZoneType?.DisplayName, m.RequirePreferredZone, m.IsActive,
             m.StorageMode, m.MaxRackLevel, sizes.GetValueOrDefault((m.Id, true)),
-            m.AopDescription?.StorageMode, m.AopDescription?.MaxRackLevel, sizes.GetValueOrDefault((m.AopDescriptionId ?? 0, false)));
+            m.AopDescription?.StorageMode, m.AopDescription?.MaxRackLevel, sizes.GetValueOrDefault((m.AopDescriptionId ?? 0, false)), m.StackNorm);
     }
 }

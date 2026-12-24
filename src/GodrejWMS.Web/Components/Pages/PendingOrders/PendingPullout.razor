@@ -1,0 +1,269 @@
+@page "/pending-pullout"
+@attribute [Authorize(Policy = "Permission:" + GodrejWMS.Application.Common.Permissions.PermissionKeys.Pullout.ViewPending)]
+@using GodrejWMS.Application.Common.Permissions
+@using GodrejWMS.Application.Features.Pullout.Commands
+@using GodrejWMS.Application.Features.PendingOrders
+@inject IMediator Mediator
+@inject IPermissionService PermissionService
+
+<PageTitle>Pending Pull-out - Godrej WMS</PageTitle>
+
+<div class="page-shell">
+    <div class="page-header">
+        <div>
+            <div class="eyebrow">Orders waiting to load</div>
+            <h1>Pending Pull-out</h1>
+            <p class="page-kicker">Pull-outs that are uploaded but not started yet. No stock is taken until you press Initiate Loading.</p>
+        </div>
+        <div class="toolbar-group">
+            <button class="btn btn-outline-secondary" @onclick="LoadAsync" disabled="@_loading" title="Reload the list">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Refresh
+            </button>
+        </div>
+    </div>
+
+    <CycleCountFreezeBanner />
+
+    @if (_message is not null)
+    {
+        <div class="alert @(_messageIsError ? "alert-danger" : "alert-success") d-flex align-items-start gap-2" role="status">
+            <i class="bi @(_messageIsError ? "bi-exclamation-triangle" : "bi-check2-circle")" aria-hidden="true"></i>
+            <div class="flex-grow-1">
+                @_message
+                @if (!_messageIsError && _initiatedId is { } id)
+                {
+                    <div class="mt-1">
+                        @if (_canPutaway)
+                        {
+                            <a class="me-3" href="pullout-picker">Go to Pullout (Pick-list)</a>
+                        }
+                        @if (_canViewInward)
+                        {
+                            <a href="@($"pullout/{id}")">Open the pull-out</a>
+                        }
+                    </div>
+                }
+            </div>
+            <button type="button" class="btn-close" aria-label="Close" @onclick="() => _message = null"></button>
+        </div>
+    }
+
+    <div class="panel">
+        <div class="toolbar-panel panel-toolbar">
+            <div class="input-group search-control">
+                <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
+                <input class="form-control" placeholder="Search reference, vehicle, destination, indent or material"
+                       @bind="_search" @bind:event="oninput" @onkeyup="OnSearchKeyUp" />
+            </div>
+            <span class="text-muted small ms-auto">@(_orders?.Count ?? 0) pending pull-out(s)</span>
+        </div>
+
+        @if (_orders is null)
+        {
+            <div class="p-4 text-muted">Loading…</div>
+        }
+        else if (_orders.Count == 0)
+        {
+            <div class="p-4 text-muted">No pending pull-out. Every uploaded pull-out has been initiated.</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th></th>
+                            <th>Reference</th>
+                            <th>Uploaded</th>
+                            <th>Vehicle</th>
+                            <th>Destination</th>
+                            <th class="text-end">Lines</th>
+                            <th class="text-end">Boxes</th>
+                            <th>Stock</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var order in _orders)
+                        {
+                            var open = _expanded.Contains(order.Id);
+                            <tr>
+                                <td>
+                                    <button class="btn btn-sm btn-link p-0" title="@(open ? "Hide lines" : "Show lines")" aria-label="@(open ? "Hide lines" : "Show lines")" @onclick="() => Toggle(order.Id)">
+                                        <i class="bi @(open ? "bi-chevron-down" : "bi-chevron-right")" aria-hidden="true"></i>
+                                    </button>
+                                </td>
+                                <td>
+                                    <strong>@order.ReferenceNumber</strong>
+                                    <div class="small text-muted">@order.WarehouseName@(string.IsNullOrWhiteSpace(order.ClientIndentNumber) ? "" : " · Indent " + order.ClientIndentNumber)</div>
+                                </td>
+                                <td>@order.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")</td>
+                                <td>@(order.VehicleNumber ?? "-")</td>
+                                <td>@(order.Destinations.Count == 0 ? "-" : string.Join(", ", order.Destinations))</td>
+                                <td class="text-end">@order.LineCount</td>
+                                <td class="text-end">@order.TotalBoxes.ToString("N0")</td>
+                                <td>
+                                    @if (order.ShortBoxes > 0)
+                                    {
+                                        var trucks = order.Lines.SelectMany(l => l.Trucks).DistinctBy(t => t.Id).ToList();
+                                        <span class="status-pill warning">@order.ShortBoxes.ToString("N0") box(es) short</span>
+                                        @if (trucks.Count > 0)
+                                        {
+                                            @foreach (var truck in trucks.Take(3))
+                                            {
+                                                <div class="small text-muted mt-1">
+                                                    Waiting for truck <a href="@($"inward/{truck.Id}")">@truck.ReferenceNumber</a>
+                                                    · @(truck.VehicleNumber ?? "no vehicle") · LR @(truck.LrNumber ?? "-")@(truck.IsPending ? "" : " · unloading")
+                                                </div>
+                                            }
+                                            @if (trucks.Count > 3) { <div class="small text-muted">+@(trucks.Count - 3) more</div> }
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <span class="status-pill success">In stock</span>
+                                    }
+                                </td>
+                                <td class="text-end">
+                                    @if (_canInitiate)
+                                    {
+                                        @if (_confirmId == order.Id)
+                                        {
+                                            <div class="d-inline-flex gap-1">
+                                                <button class="btn btn-sm btn-success" disabled="@_busy" @onclick="() => InitiateAsync(order)">
+                                                    @if (_busy) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> }
+                                                    Yes, start
+                                                </button>
+                                                <button class="btn btn-sm btn-outline-secondary" disabled="@_busy" @onclick="() => _confirmId = null">Cancel</button>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <button class="btn btn-sm btn-primary" disabled="@_busy" @onclick="() => _confirmId = order.Id">
+                                                <i class="bi bi-truck" aria-hidden="true"></i> Initiate Loading
+                                            </button>
+                                        }
+                                    }
+                                </td>
+                            </tr>
+                            @if (_confirmId == order.Id)
+                            {
+                                <tr class="table-light">
+                                    <td></td>
+                                    <td colspan="8" class="small">
+                                        Initiate Loading for <strong>@order.ReferenceNumber</strong>? Picks are given now (oldest PKM first), the boxes are taken from
+                                        stock and show as GIT-OUT until they are picked.@(order.ShortBoxes > 0 ? $" {order.ShortBoxes:N0} box(es) are short today and will not get a pick." : "")
+                                    </td>
+                                </tr>
+                            }
+                            @if (open)
+                            {
+                                <tr class="table-light">
+                                    <td></td>
+                                    <td colspan="8">
+                                        <table class="table table-sm mb-0">
+                                            <thead><tr><th>Material</th><th>Description</th><th>Destination</th><th class="text-end">Boxes</th><th class="text-end">Short</th><th>Waiting for truck</th></tr></thead>
+                                            <tbody>
+                                                @foreach (var line in order.Lines)
+                                                {
+                                                    <tr>
+                                                        <td>@line.MaterialNumber</td>
+                                                        <td>@line.MaterialDescription</td>
+                                                        <td>@(line.PlantName ?? "-")</td>
+                                                        <td class="text-end">@line.RequestedBoxes.ToString("N0")</td>
+                                                        <td class="text-end">@(line.ShortBoxes > 0 ? line.ShortBoxes.ToString("N0") : "-")</td>
+                                                        <td>
+                                                            @if (line.Trucks.Count == 0) { <span>-</span> }
+                                                            @foreach (var truck in line.Trucks)
+                                                            {
+                                                                <div><a href="@($"inward/{truck.Id}")">@truck.ReferenceNumber</a> · @(truck.VehicleNumber ?? "no vehicle") · LR @(truck.LrNumber ?? "-")@(truck.IsPending ? " · pending" : " · unloading")</div>
+                                                            }
+                                                        </td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private IReadOnlyList<PendingPulloutDto>? _orders;
+    private readonly HashSet<int> _expanded = [];
+    private string? _search;
+    private string? _message;
+    private bool _messageIsError;
+    private int? _initiatedId;
+    private int? _confirmId;
+    private bool _busy;
+    private bool _loading;
+    private bool _canInitiate;
+    private bool _canPutaway;
+    private bool _canViewInward;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canInitiate = await PermissionService.HasPermissionAsync(PermissionKeys.Pullout.InitiateLoading);
+        _canPutaway = await PermissionService.HasPermissionAsync(PermissionKeys.Pullout.Pick);
+        _canViewInward = await PermissionService.HasPermissionAsync(PermissionKeys.Menu.ViewPullout);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            _orders = await Mediator.Send(new GetPendingPulloutsQuery(_search));
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task OnSearchKeyUp(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" || string.IsNullOrWhiteSpace(_search)) await LoadAsync();
+    }
+
+    private void Toggle(int id)
+    {
+        if (!_expanded.Remove(id)) _expanded.Add(id);
+    }
+
+    private async Task InitiateAsync(PendingPulloutDto order)
+    {
+        _busy = true;
+        _message = null;
+        try
+        {
+            var result = await Mediator.Send(new InitiatePulloutCommand(order.Id));
+            var picked = result.Lines.Sum(l => l.PickedQuantityBoxes);
+            var requested = result.Lines.Sum(l => l.RequestedQuantityBoxes);
+            _message = $"Loading started for {result.ReferenceNumber}: {picked:N0} of {requested:N0} box(es) have picks and show as GIT-OUT until they are picked.";
+            _messageIsError = false;
+            _initiatedId = result.Id;
+        }
+        catch (Exception ex)
+        {
+            _message = ex.Message;
+            _messageIsError = true;
+            _initiatedId = null;
+        }
+        finally
+        {
+            _busy = false;
+            _confirmId = null;
+        }
+
+        await LoadAsync();
+    }
+}

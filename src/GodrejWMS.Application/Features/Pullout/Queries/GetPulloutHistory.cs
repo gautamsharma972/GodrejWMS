@@ -73,7 +73,8 @@ public sealed class GetPulloutHistoryHandler(IApplicationDbContext db)
         {
             var status = (int)request.Status.Value;
             transactions = transactions.Where(t =>
-                (!t.Lines.Any() || t.Lines.All(l => l.Status == AllocationStatus.Failed)
+                (t.Status == GodrejWMS.Domain.Enums.OrderStatus.Draft ? (int)AllocationStatus.Pending
+                    : !t.Lines.Any() || t.Lines.All(l => l.Status == AllocationStatus.Failed)
                     ? (int)AllocationStatus.Failed
                     : t.Lines.Any(l => l.Status != AllocationStatus.Fulfilled)
                         ? (int)AllocationStatus.Partial
@@ -110,7 +111,8 @@ public sealed class GetPulloutHistoryHandler(IApplicationDbContext db)
                 t.CreatedAt,
                 t.Lines.Count,
                 t.Lines.Sum(l => (decimal?)l.PickedQuantityBoxes) ?? 0m,
-                !t.Lines.Any() || t.Lines.All(l => l.Status == AllocationStatus.Failed)
+                t.Status == GodrejWMS.Domain.Enums.OrderStatus.Draft ? AllocationStatus.Pending
+                    : !t.Lines.Any() || t.Lines.All(l => l.Status == AllocationStatus.Failed)
                     ? AllocationStatus.Failed
                     : t.Lines.Any(l => l.Status != AllocationStatus.Fulfilled)
                         ? AllocationStatus.Partial

@@ -31,7 +31,7 @@ public class RetryInwardUnsavedLinesTests
     };
 
     private static Task<GodrejWMS.Application.Features.Inward.Dtos.InwardResultDto> SubmitAsync(AppDbContext db, PalletAllocationService allocator) =>
-        new SubmitInwardHandler(db, TestServices.Placement(db, allocator), TestServices.Uow(db), new RetryClock(), new RetryUser()).Handle(
+        new PostingSubmitInwardHandler(db, TestServices.Placement(db, allocator), TestServices.Uow(db), new RetryClock(), new RetryUser()).Handle(
             new SubmitInwardCommand(
                 [new SubmitInwardLine(1, 10, "OCT|2026"), new SubmitInwardLine(40064374, 50, "OCT|2026", "PA DISCOVER")],
                 WarehouseId: 1),

@@ -16,7 +16,7 @@ namespace GodrejWMS.Application.Features.Inward.Commands;
 /// and the line is left without those locations. Nothing is re-allocated for an inactive material. Put-aways the picker has
 /// already submitted, and lines of active materials, are never touched. Boxes already picked or moved are not reversed; only what is still in place is taken back.
 /// </summary>
-[RequiresPermission(PermissionKeys.Inward.Edit, PermissionKeys.Inward.Putaway, PermissionKeys.Inward.Reallocate)]
+[RequiresPermission(PermissionKeys.Inward.RefreshPutaway)]
 public sealed record ReleaseInactiveMaterialPutawayCommand(int TransactionId) : IRequest<InwardResultDto>;
 
 public sealed class ReleaseInactiveMaterialPutawayValidator : AbstractValidator<ReleaseInactiveMaterialPutawayCommand>
@@ -44,6 +44,7 @@ public sealed class ReleaseInactiveMaterialPutawayHandler(
         {
             throw new InvalidOperationException("This GRN has been rejected, or every one has already been submitted by the picker, so there is nothing to release.");
         }
+        GodrejWMS.Application.Common.OrderGuards.EnsureStarted(transaction);
 
         // Read the flag from the database: the circuit's long-lived context may still hold the Material as it was when opened.
         var materialIds = transaction.Lines.Select(l => l.MaterialId).Distinct().ToList();

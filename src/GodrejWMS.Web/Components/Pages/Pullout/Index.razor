@@ -14,6 +14,7 @@
 @inject IJSRuntime JsRuntime
 @inject NavigationManager NavManager
 @inject ILogger<Index> Logger
+@inject GodrejWMS.Application.Common.Permissions.IPermissionService PermissionService
 
 <PageTitle>Picking - Godrej WMS</PageTitle>
 
@@ -218,7 +219,7 @@
             </div>
             <div class="info-bar-content">
                 <h2>Workbook processed</h2>
-                <p>@created of @_workbookOutcomes.Count sheet(s) created as new pullouts - see the summary for what was skipped or failed.</p>
+                <p>@created of @_workbookOutcomes.Count sheet(s) saved as new pull-outs in Pending Pull-out - see the summary for what was skipped or failed.</p>
             </div>
             <button type="button" class="btn btn-primary" @onclick="() => _isWorkbookResultModalOpen = true">
                 <i class="bi bi-eye" aria-hidden="true"></i>
@@ -291,12 +292,19 @@
                 <i class="bi bi-clipboard-check" aria-hidden="true"></i>
             </div>
             <div class="info-bar-content">
-                <h2>Pick result generated</h2>
-                <p>Reference @_result.ReferenceNumber — @(_rejected ? "Rejected. Inventory was not changed." : _confirmed ? "Posted. Stock was deducted from inventory." : "Awaiting confirmation. Inventory has not been updated.")</p>
+                <h2>@(_result.IsPending ? "Saved as Pending Pull-out" : "Pick result generated")</h2>
+                <p>Reference @_result.ReferenceNumber — @(_rejected ? "Rejected. Inventory was not changed." : _result.IsPending ? "Saved. No stock is taken until you press Initiate Loading (also from Pending Pull-out)." : _confirmed ? "Posted. Stock was deducted from inventory." : "Awaiting confirmation. Inventory has not been updated.")</p>
             </div>
+            @if (_result.IsPending && !_rejected && _canInitiateLoading)
+            {
+                <button type="button" class="btn btn-success" @onclick="InitiateLoadingAsync" disabled="@_initiating">
+                    <i class="bi bi-truck-flatbed" aria-hidden="true"></i>
+                    @(_initiating ? "Starting..." : "Initiate Loading")
+                </button>
+            }
             <button type="button" class="btn btn-primary" @onclick="OpenResultModal">
                 <i class="bi bi-eye" aria-hidden="true"></i>
-                View Pick Result
+                @(_result.IsPending ? "View Lines" : "View Pick Result")
             </button>
         </div>
     }
@@ -472,10 +480,20 @@
                             @(_submitting ? "Confirming…" : "Confirm Pullout")
                         </button>
                     }
-                    <button type="button" class="btn btn-primary" @onclick="DownloadAsync">
-                        <i class="bi bi-download" aria-hidden="true"></i>
-                        Download Pick List
-                    </button>
+                    @if (_result.IsPending && !_rejected && _canInitiateLoading)
+                    {
+                        <button type="button" class="btn btn-success" @onclick="InitiateLoadingAsync" disabled="@_initiating">
+                            <i class="bi bi-truck-flatbed" aria-hidden="true"></i>
+                            @(_initiating ? "Starting..." : "Initiate Loading")
+                        </button>
+                    }
+                    @if (!_result.IsPending)
+                    {
+                        <button type="button" class="btn btn-primary" @onclick="DownloadAsync">
+                            <i class="bi bi-download" aria-hidden="true"></i>
+                            Download Pick List
+                        </button>
+                    }
                 </div>
             </div>
         </div>
@@ -529,8 +547,34 @@
     private decimal _changeLineRequestedQuantity;
     private IReadOnlyList<PulloutPickDto> _changeOtherPicks = [];
 
+    private bool _canInitiateLoading;
+    private bool _initiating;
+
+    private async Task InitiateLoadingAsync()
+    {
+        if (_result is null || !_result.IsPending) return;
+        _initiating = true;
+        _error = null;
+        try
+        {
+            _result = await Mediator.Send(new InitiatePulloutCommand(_result.Id));
+            _confirmed = true; // deducted at Initiate: the picks show as GIT-OUT until they are picked
+            _isResultModalOpen = true;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Initiate Loading failed for {PulloutId}", _result.Id);
+            _error = ex.Message;
+        }
+        finally
+        {
+            _initiating = false;
+        }
+    }
+
     protected override async Task OnInitializedAsync()
     {
+        _canInitiateLoading = await PermissionService.HasPermissionAsync(GodrejWMS.Application.Common.Permissions.PermissionKeys.Pullout.InitiateLoading);
         await LoadMaterialsAsync();
         _plants = await Mediator.Send(new GodrejWMS.Application.Features.Plants.Queries.GetPlantsQuery());
     }
@@ -981,6 +1025,7 @@
     {
         AllocationStatus.Fulfilled => "success",
         AllocationStatus.Partial => "warning",
+        AllocationStatus.Pending => "info",
         _ => "danger"
     };
 

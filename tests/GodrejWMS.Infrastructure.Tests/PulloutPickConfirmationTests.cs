@@ -15,9 +15,9 @@ public class PulloutPickConfirmationTests
 
     /// <summary>A-01-01 (the "level 6" bin) holds 50 boxes; a pullout of 45 has been uploaded, so 45 are deducted and 5 remain.
     /// A-02-01 is an empty ground bin and A-03-01 holds 60 boxes of the same material for correction tests.</summary>
-    private static async Task<Setup> SeedAsync(bool legacyDraft = false)
+    private static async Task<Setup> SeedAsync(bool legacyDraft = false, string? databaseName = null)
     {
-        var db = TestDbContextFactory.Create();
+        var db = databaseName is null ? TestDbContextFactory.Create() : TestDbContextFactory.Create(databaseName);
         db.Warehouses.Add(new Warehouse { Id = 1, Code = "GDR1", Name = "Godrej 1" });
         var rack = new Rack { WarehouseId = 1, Code = "A", Columns = 3, Levels = 1, ShelfLengthMm = 1, ShelfWidthMm = 1, ShelfHeightMm = 1 };
         for (var c = 1; c <= 3; c++)
@@ -38,7 +38,7 @@ public class PulloutPickConfirmationTests
         db.StockBatches.Add(new StockBatch { MaterialId = material.Id, PalletPositionId = positions[2].Id, MfgMonth = 202610, QuantityBoxes = 60 });
         await db.SaveChangesAsync();
 
-        var submit = new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser());
+        var submit = new PostingSubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser());
         // Allocation is FIFO by rack order, so the 45 come from A-01-01.
         var result = await submit.Handle(new SubmitPulloutCommand(
             [new SubmitPulloutLine(material.MaterialNumber, 45)],
@@ -77,7 +77,170 @@ public class PulloutPickConfirmationTests
     }
 
     [Fact]
-    public async Task RemainderMove_IsOnlyChosenAtPickTime_AndCarriedOutWhenThePickListIsConfirmed()
+    public async Task RemainderMove_IgnoresAGrnPutawayThatIsStillGitIn_ButWarnsAboutStockAlreadyOnTheShelf()
+    {
+        // A-02-01 (50-box pallet) is empty on the shelf, but a GRN has 52 boxes of another material on the vehicle (GIT-IN) reserved
+        // for it. The 5 leftover boxes are physically in hand, so the move is accepted: the supervisor re-routes the GIT-IN put-away
+        // when the vehicle is unloaded. Boxes already on the shelf still count - A-03-01 holds 60 of its 50, which gives a warning.
+        var s = await SeedAsync();
+        using var _ = s.Db;
+        var other = new Material
+        {
+            MaterialNumber = 40000002, Description = "O", DesignType = "X", PackSize = 24, GrossWeightKg = 0.5m,
+            LengthMm = 100, WidthMm = 100, HeightMm = 100, PalletCapacityBoxes = 50, SeasonId = SeasonIds.Rainy
+        };
+        var grn = new InwardTransaction { WarehouseId = 1, ReferenceNumber = "GRN-GITIN" };
+        var line = new InwardTransactionLine { InwardTransaction = grn, Material = other, MfgMonth = 202612, RequestedQuantityBoxes = 52, AllocatedQuantityBoxes = 52 };
+        line.Putaways.Add(new InwardPutaway { PalletPositionId = s.Ground.Id, QuantityBoxes = 52, AllocationReason = "seed" });
+        grn.Lines.Add(line);
+        s.Db.InwardTransactions.Add(grn);
+        await s.Db.SaveChangesAsync();
+        var pick = s.Db.PulloutPicks.Single();
+
+        var full = await Handler(s.Db).Handle(new ConfirmPulloutPickCommand(pick.Id, 45, new PulloutRemainderMove(s.Other.Id, 5)), default);
+        Assert.Contains("over capacity", full.Warning);
+        Assert.Null(s.Db.PulloutPicks.AsNoTracking().Single().PickedAt);
+
+        var result = await Handler(s.Db).Handle(new ConfirmPulloutPickCommand(pick.Id, 45, new PulloutRemainderMove(s.Ground.Id, 5)), default);
+        Assert.Null(result.Warning);
+        Assert.Equal("A-02-01", result.DestinationLocationCode);
+        Assert.Equal(5, OnHand(s.Db, s.Ground)); // moved when the pick is submitted
+
+        var confirmed = await ConfirmPicklistAsync(s.Db);
+        Assert.Equal(0, confirmed.MovedBoxes); // already moved: Loading Completed does not move it again
+        Assert.Equal(5, OnHand(s.Db, s.Ground));
+    }
+
+    [Fact]
+    public async Task AnAppliedMove_IsFinal_AndLoadingCompletedInAnotherSessionDoesNotMoveItAgain()
+    {
+        // The picker moved the remainder to A-02-01 when submitting the pick. The supervisor's screen (long-lived context) loaded the
+        // pick-list before that. A second, different move is refused, and Loading Completed from the supervisor's context neither moves
+        // the boxes again nor brings them back.
+        var database = Guid.NewGuid().ToString();
+        var s = await SeedAsync(databaseName: database);
+        using var supervisor = s.Db;
+        using var picker = TestDbContextFactory.Create(database);
+        var pickId = supervisor.PulloutPicks.AsNoTracking().Single().Id;
+        var loadedEarly = await supervisor.PulloutPicks.SingleAsync();
+        var fourth = new PalletPosition { RackId = s.Ground.RackId, Column = 4, Level = 1, LocationCode = "A-04-01", MaxPallets = 1 };
+        picker.PalletPositions.Add(fourth);
+        await picker.SaveChangesAsync();
+
+        await Handler(picker).Handle(new ConfirmPulloutPickCommand(pickId, 45, new PulloutRemainderMove(s.Ground.Id, 5)), default);
+        Assert.NotNull(picker.PulloutPicks.AsNoTracking().Single().MoveAppliedAt);
+
+        var second = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Handler(picker).Handle(new ConfirmPulloutPickCommand(pickId, 45, new PulloutRemainderMove(fourth.Id, 5)), default));
+        Assert.Contains("final", second.Message);
+        // Re-submitting the pick without a move keeps the applied move.
+        await Handler(picker).Handle(new ConfirmPulloutPickCommand(pickId, 45), default);
+
+        Assert.Null(loadedEarly.MoveAppliedAt); // what the supervisor's context saw first
+        var confirmed = await ConfirmPicklistAsync(supervisor);
+
+        Assert.Equal(0, confirmed.MovedBoxes);
+        Assert.Equal(5, OnHand(supervisor, s.Ground));
+        Assert.Equal(0, OnHand(supervisor, s.TopLevel));
+        Assert.Equal(0, OnHand(supervisor, supervisor.PalletPositions.Single(x => x.LocationCode == "A-04-01")));
+        Assert.Equal(2, supervisor.StockLedgerEntries.AsNoTracking().Count(e => e.EntryType == StockLedgerEntryTypes.PickRelocate));
+    }
+
+    [Fact]
+    public async Task SubmittingTheSamePickTwice_WithAMoveEachTime_SavesBothMoves()
+    {
+        // PICK-20261224-000003: picked 44 of 45 and moved the box handed back to A-02-01; reopened, picked 43 and moved the next box
+        // handed back to A-02-01 again. Both boxes must end up there, not only the first.
+        var s = await SeedAsync();
+        using var _ = s.Db;
+        var pickId = s.Db.PulloutPicks.AsNoTracking().Single().Id;
+
+        var first = await Handler(s.Db).Handle(
+            new ConfirmPulloutPickCommand(pickId, 44, new PulloutRemainderMove(s.Ground.Id, 1), MoveIsNew: true), default);
+        Assert.Equal(1, first.MovedBoxes);
+        Assert.Equal(1, OnHand(s.Db, s.Ground));
+
+        var second = await Handler(s.Db).Handle(
+            new ConfirmPulloutPickCommand(pickId, 43, new PulloutRemainderMove(s.Ground.Id, 1), MoveIsNew: true), default);
+
+        Assert.Equal(1, second.MovedBoxes);
+        Assert.Equal(1, second.ReturnedToStockBoxes);
+        Assert.Equal(2, OnHand(s.Db, s.Ground));
+        Assert.Equal(5, OnHand(s.Db, s.TopLevel)); // the 5 never picked stay; both handed-back boxes moved on
+        var saved = s.Db.PulloutPicks.AsNoTracking().Single();
+        Assert.Equal(43, saved.PickedQuantityBoxes);
+        Assert.Equal(s.Ground.Id, saved.MoveToPalletPositionId);
+        Assert.Equal(2, saved.MoveQuantityBoxes);
+        var relocations = s.Db.StockLedgerEntries.AsNoTracking()
+            .Where(e => e.EntryType == StockLedgerEntryTypes.PickRelocate && e.PalletPositionId == s.Ground.Id)
+            .Select(e => e.QuantityBoxes).ToList();
+        Assert.Equal(new decimal[] { 1, 1 }, relocations);
+
+        // Loading Completed moves nothing again.
+        var confirmed = await ConfirmPicklistAsync(s.Db);
+        Assert.Equal(0, confirmed.MovedBoxes);
+        Assert.Equal(2, OnHand(s.Db, s.Ground));
+    }
+
+    [Fact]
+    public async Task ASecondMoveToAnotherLocation_AddsToTheFirst_AndShowsTheLatestDestination()
+    {
+        var s = await SeedAsync();
+        using var _ = s.Db;
+        var pickId = s.Db.PulloutPicks.AsNoTracking().Single().Id;
+        await Handler(s.Db).Handle(new ConfirmPulloutPickCommand(pickId, 45, new PulloutRemainderMove(s.Ground.Id, 2), MoveIsNew: true), default);
+
+        await Handler(s.Db).Handle(new ConfirmPulloutPickCommand(pickId, 45, new PulloutRemainderMove(s.Other.Id, 3), true, "Room on the pallet", MoveIsNew: true), default);
+
+        Assert.Equal(2, OnHand(s.Db, s.Ground));
+        Assert.Equal(63, OnHand(s.Db, s.Other));
+        Assert.Equal(0, OnHand(s.Db, s.TopLevel));
+        var saved = s.Db.PulloutPicks.AsNoTracking().Single();
+        Assert.Equal(s.Other.Id, saved.MoveToPalletPositionId);
+        Assert.Equal(5, saved.MoveQuantityBoxes);
+    }
+
+    [Fact]
+    public async Task AnOlderApp_ResendingTheMoveItAlreadyMade_NeverMovesTwice_AndIsToldWhenItHandsBoxesBack()
+    {
+        // Older app versions re-send the move they show from the last submit, without MoveIsNew.
+        var s = await SeedAsync();
+        using var _ = s.Db;
+        var pickId = s.Db.PulloutPicks.AsNoTracking().Single().Id;
+        await Handler(s.Db).Handle(new ConfirmPulloutPickCommand(pickId, 44, new PulloutRemainderMove(s.Ground.Id, 1)), default);
+
+        // Same values again: a plain re-submit, nothing moves twice.
+        var again = await Handler(s.Db).Handle(new ConfirmPulloutPickCommand(pickId, 44, new PulloutRemainderMove(s.Ground.Id, 1)), default);
+        Assert.Equal(0, again.MovedBoxes);
+        Assert.Equal(1, OnHand(s.Db, s.Ground));
+
+        // Handing one more box back with the same move: refused with a clear message instead of quietly leaving the box behind.
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Handler(s.Db).Handle(new ConfirmPulloutPickCommand(pickId, 43, new PulloutRemainderMove(s.Ground.Id, 1)), default));
+        Assert.Contains("already moved to A-02-01", refused.Message);
+        Assert.Contains("Update the app", refused.Message);
+        Assert.Equal(1, OnHand(s.Db, s.Ground));
+        Assert.Equal(5, OnHand(s.Db, s.TopLevel));
+        Assert.Equal(44, s.Db.PulloutPicks.AsNoTracking().Single().PickedQuantityBoxes);
+    }
+
+    [Fact]
+    public async Task ASecondMove_CannotTakeMoreThanIsLeftAtThePickLocation()
+    {
+        var s = await SeedAsync();
+        using var _ = s.Db;
+        var pickId = s.Db.PulloutPicks.AsNoTracking().Single().Id;
+        await Handler(s.Db).Handle(new ConfirmPulloutPickCommand(pickId, 45, new PulloutRemainderMove(s.Ground.Id, 5), MoveIsNew: true), default);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Handler(s.Db).Handle(new ConfirmPulloutPickCommand(pickId, 45, new PulloutRemainderMove(s.Ground.Id, 1), MoveIsNew: true), default));
+
+        Assert.Contains("Only 0 box(es) remain", error.Message);
+        Assert.Equal(5, OnHand(s.Db, s.Ground));
+    }
+
+    [Fact]
+    public async Task RemainderMove_IsCarriedOutWhenThePickIsSubmitted()
     {
         var s = await SeedAsync();
         using var _ = s.Db;
@@ -86,23 +249,24 @@ public class PulloutPickConfirmationTests
         var result = await Handler(s.Db).Handle(
             new ConfirmPulloutPickCommand(pick.Id, 45, new PulloutRemainderMove(s.Ground.Id, 5)), default);
 
-        // The choice is recorded, nothing has moved yet.
+        // The boxes move right away: the source no longer shows them while the picker carries them to the new location.
         Assert.Equal(5, result.MovedBoxes);
         Assert.Equal("A-02-01", result.DestinationLocationCode);
-        Assert.Equal(5, OnHand(s.Db, s.TopLevel));
-        Assert.Equal(0, OnHand(s.Db, s.Ground));
-        Assert.Empty(s.Db.StockLedgerEntries.AsNoTracking().Where(e => e.EntryType == StockLedgerEntryTypes.PickRelocate));
-        var saved = s.Db.PulloutPicks.AsNoTracking().Single();
-        Assert.Equal(s.Ground.Id, saved.MoveToPalletPositionId);
-        Assert.Equal(5, saved.MoveQuantityBoxes);
-
-        var confirmed = await ConfirmPicklistAsync(s.Db);
-
-        Assert.Equal(5, confirmed.MovedBoxes);
         Assert.Equal(0, OnHand(s.Db, s.TopLevel));
         Assert.Equal(5, OnHand(s.Db, s.Ground));
         var relocation = s.Db.StockLedgerEntries.AsNoTracking().Where(e => e.EntryType == StockLedgerEntryTypes.PickRelocate).OrderBy(e => e.Id).ToList();
         Assert.Equal(new decimal[] { -5, 5 }, relocation.Select(e => e.QuantityBoxes).ToArray());
+        var saved = s.Db.PulloutPicks.AsNoTracking().Single();
+        Assert.Equal(s.Ground.Id, saved.MoveToPalletPositionId);
+        Assert.Equal(5, saved.MoveQuantityBoxes);
+        Assert.NotNull(saved.MoveAppliedAt);
+
+        var confirmed = await ConfirmPicklistAsync(s.Db);
+
+        Assert.Equal(0, confirmed.MovedBoxes);
+        Assert.Equal(0, OnHand(s.Db, s.TopLevel));
+        Assert.Equal(5, OnHand(s.Db, s.Ground));
+        Assert.Equal(2, s.Db.StockLedgerEntries.AsNoTracking().Count(e => e.EntryType == StockLedgerEntryTypes.PickRelocate));
     }
 
     [Fact]
@@ -126,8 +290,8 @@ public class PulloutPickConfirmationTests
         using var _ = s.Db;
         var pickId = s.Db.PulloutPicks.Single().Id;
 
-        await Handler(s.Db).Handle(new ConfirmPulloutPickCommand(pickId, 45, new PulloutRemainderMove(s.Ground.Id, 5)), default);
-        // Changed their mind: fewer boxes found and no move after all.
+        await Handler(s.Db).Handle(new ConfirmPulloutPickCommand(pickId, 45), default);
+        // Changed their mind: fewer boxes found.
         var again = await Handler(s.Db).Handle(new ConfirmPulloutPickCommand(pickId, 40), default);
 
         Assert.Equal(5, again.ReturnedToStockBoxes);
@@ -143,7 +307,7 @@ public class PulloutPickConfirmationTests
     }
 
     [Fact]
-    public async Task RemainderCanMoveIntoAVirtualLocation_WhichBecomesInUseWhenThePickListIsConfirmed()
+    public async Task RemainderCanMoveIntoAVirtualLocation_WhichBecomesInUseWhenThePickIsSubmitted()
     {
         var s = await SeedAsync();
         using var _ = s.Db;
@@ -155,27 +319,40 @@ public class PulloutPickConfirmationTests
 
         await Handler(s.Db).Handle(
             new ConfirmPulloutPickCommand(s.Db.PulloutPicks.Single().Id, 45, new PulloutRemainderMove(spare.Id, 5)), default);
-        Assert.Equal(0, OnHand(s.Db, spare));
-
-        await ConfirmPicklistAsync(s.Db);
 
         Assert.Equal(5, OnHand(s.Db, spare));
         Assert.Equal(VirtualLocationStatus.InUse, s.Db.PalletPositions.AsNoTracking().Single(p => p.Id == spare.Id).VirtualStatus);
+
+        await ConfirmPicklistAsync(s.Db);
+        Assert.Equal(5, OnHand(s.Db, spare));
     }
 
     [Fact]
-    public async Task RemainderThatExceedsThePalletSize_IsRejected_AndNothingIsConfirmed()
+    public async Task RemainderThatExceedsThePalletSize_Warns_ThenMovesWithAReasonWhenSubmittedAgain()
     {
         var s = await SeedAsync();
         using var _ = s.Db;
-        // A-03-01 already holds 60 boxes of the material - more than one 50-box pallet - so even 5 more cannot go there.
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Handler(s.Db).Handle(
-            new ConfirmPulloutPickCommand(s.Db.PulloutPicks.Single().Id, 45, new PulloutRemainderMove(s.Other.Id, 5)), default));
+        var pickId = s.Db.PulloutPicks.Single().Id;
+        var move = new PulloutRemainderMove(s.Other.Id, 5);
 
-        Assert.Contains("cannot take 5", ex.Message);
+        // A-03-01 already holds 60 boxes of the material - more than one 50-box pallet: a warning, and nothing is saved.
+        var warned = await Handler(s.Db).Handle(new ConfirmPulloutPickCommand(pickId, 45, move), default);
+        Assert.Contains("over capacity", warned.Warning);
         Assert.Null(s.Db.PulloutPicks.AsNoTracking().Single().PickedAt);
         Assert.Equal(5, OnHand(s.Db, s.TopLevel));
         Assert.Equal(60, OnHand(s.Db, s.Other));
+
+        // Submitting again needs a reason.
+        var noReason = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Handler(s.Db).Handle(new ConfirmPulloutPickCommand(pickId, 45, move, AcknowledgeWarning: true), default));
+        Assert.Contains("reason", noReason.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(s.Db.PulloutPicks.AsNoTracking().Single().PickedAt);
+
+        var done = await Handler(s.Db).Handle(new ConfirmPulloutPickCommand(pickId, 45, move, AcknowledgeWarning: true, OverrideReason: "Rack has room physically"), default);
+        Assert.Null(done.Warning);
+        Assert.Equal(0, OnHand(s.Db, s.TopLevel));
+        Assert.Equal(65, OnHand(s.Db, s.Other));
+        Assert.Equal("Rack has room physically", s.Db.PulloutPicks.AsNoTracking().Single().MoveOverrideReason);
     }
 
     [Fact]
@@ -200,7 +377,7 @@ public class PulloutPickConfirmationTests
     }
 
     [Fact]
-    public async Task PickingMoreThanAllocated_TakesTheExtraFromTheShelf_WhenThePickListIsConfirmed()
+    public async Task PickingMoreThanAllocated_TakesTheExtraFromTheShelf_WhenThePickIsSubmitted()
     {
         var s = await SeedAsync();
         using var _ = s.Db;
@@ -210,16 +387,35 @@ public class PulloutPickConfirmationTests
 
         Assert.Equal(5, result.AdditionalBoxes);
         Assert.Equal(0, result.RemainingAtSourceBoxes);
-        Assert.Equal(5, OnHand(s.Db, s.TopLevel)); // nothing changes until the pick-list is confirmed
-
-        await ConfirmPicklistAsync(s.Db);
-
+        // Deducted at once, so planned = picked and nothing is left to settle later.
         Assert.Equal(0, OnHand(s.Db, s.TopLevel));
         var line = s.Db.PulloutTransactionLines.AsNoTracking().Single();
         Assert.Equal(50, line.PickedQuantityBoxes);
         Assert.Equal(50, s.Db.PulloutPicks.AsNoTracking().Single().QuantityBoxes);
         var deduction = s.Db.StockLedgerEntries.AsNoTracking().Where(e => e.EntryType == StockLedgerEntryTypes.PickChange).Single();
         Assert.Equal(-5, deduction.QuantityBoxes);
+
+        await ConfirmPicklistAsync(s.Db);
+
+        Assert.Equal(0, OnHand(s.Db, s.TopLevel));
+        Assert.Single(s.Db.StockLedgerEntries.AsNoTracking().Where(e => e.EntryType == StockLedgerEntryTypes.PickChange));
+    }
+
+    [Fact]
+    public async Task LoweringAnExtraPick_ReturnsTheExtraBoxesToTheShelf()
+    {
+        var s = await SeedAsync();
+        using var _ = s.Db;
+        var pickId = s.Db.PulloutPicks.Single().Id;
+
+        await Handler(s.Db).Handle(new ConfirmPulloutPickCommand(pickId, 50), default);
+        Assert.Equal(0, OnHand(s.Db, s.TopLevel));
+
+        var lowered = await Handler(s.Db).Handle(new ConfirmPulloutPickCommand(pickId, 45), default);
+
+        Assert.Equal(5, lowered.ReturnedToStockBoxes);
+        Assert.Equal(5, OnHand(s.Db, s.TopLevel));
+        Assert.Equal(45, s.Db.PulloutTransactionLines.AsNoTracking().Single().PickedQuantityBoxes);
     }
 
     [Fact]
@@ -339,13 +535,15 @@ public class PulloutPickConfirmationTests
         Assert.NotNull(detail.PickingConfirmedByUserName);
         Assert.True(Assert.Single((await history.Handle(new GetPulloutHistoryQuery(), default)).Items).IsConfirmed);
 
-        // It can no longer be confirmed again; rejecting it is allowed and puts the picked boxes back.
+        // It can no longer be confirmed again, and after Loading Completed (the truck has left) it can no longer be rejected.
         await Assert.ThrowsAsync<InvalidOperationException>(() => confirm.Handle(new ConfirmPulloutPicklistCommand(pulloutId), default));
         var stockBefore = s.Db.StockBatches.AsNoTracking().Sum(b => b.QuantityBoxes);
         var reject = new RejectPulloutHandler(s.Db, TestServices.Posting(s.Db), TestServices.Uow(s.Db), new SvcClock(), new SvcUser());
-        await reject.Handle(new RejectPulloutCommand(detail.ReferenceNumber, "Cancelled after pick"), default);
-        Assert.True(s.Db.PulloutTransactions.AsNoTracking().Single().IsRejected);
-        Assert.Equal(stockBefore + 45, s.Db.StockBatches.AsNoTracking().Sum(b => b.QuantityBoxes));
+        var blocked = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            reject.Handle(new RejectPulloutCommand(detail.ReferenceNumber, "Cancelled after pick"), default));
+        Assert.Contains("Loading Completed", blocked.Message);
+        Assert.False(s.Db.PulloutTransactions.AsNoTracking().Single().IsRejected);
+        Assert.Equal(stockBefore, s.Db.StockBatches.AsNoTracking().Sum(b => b.QuantityBoxes));
     }
 
     [Fact]

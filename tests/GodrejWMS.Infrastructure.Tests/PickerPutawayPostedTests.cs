@@ -34,7 +34,7 @@ public class PickerPutawayPostedTests
         db.Materials.Add(material);
         await db.SaveChangesAsync();
 
-        var submit = new SubmitInwardHandler(
+        var submit = new PostingSubmitInwardHandler(
             db, TestServices.Placement(db, new PalletAllocationService(db, new SvcClock())), TestServices.Uow(db), new SvcClock(), new SvcUser());
         await submit.Handle(new SubmitInwardCommand([new SubmitInwardLine(material.MaterialNumber, 30, "OCT|2026")], WarehouseId: 1), default);
         return (db, material, rack.PalletPositions.OrderBy(p => p.Column).ToList(), db.InwardPutaways.Single());
@@ -271,7 +271,7 @@ public class PickerPutawayPostedTests
 
     private static async Task<(int PullPickCount, decimal Picked)> PullOutAsync(AppDbContext db, int quantity)
     {
-        var result = await new SubmitPulloutHandler(
+        var result = await new PostingSubmitPulloutHandler(
                 db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
             .Handle(new SubmitPulloutCommand([new SubmitPulloutLine(40000001, quantity)], WarehouseId: 1), default);
         return (db.PulloutPicks.AsNoTracking().Count(), result.Lines.Sum(l => l.PickedQuantityBoxes));

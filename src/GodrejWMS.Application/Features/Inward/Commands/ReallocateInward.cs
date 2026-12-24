@@ -51,6 +51,7 @@ public sealed class ReallocateInwardHandler(
         {
             throw new InvalidOperationException("This GRN has been rejected and can't be reallocated.");
         }
+        GodrejWMS.Application.Common.OrderGuards.EnsureStarted(transaction);
 
         if (transaction.PostedAt is not null)
         {

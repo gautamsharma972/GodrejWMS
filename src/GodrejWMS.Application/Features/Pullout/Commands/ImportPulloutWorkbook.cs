@@ -33,9 +33,6 @@ public sealed class ImportPulloutWorkbookHandler(IExcelService excel, IMediator 
         var sheets = excel.ReadPulloutWorkbook(request.FileStream);
         var outcomes = new List<PulloutSheetImportOutcome>();
 
-        var todayStart = clock.UtcNow.Date;
-        var todayEnd = todayStart.AddDays(1);
-
         foreach (var sheet in sheets)
         {
             if (!sheet.IsOrderSheet)
@@ -63,23 +60,12 @@ public sealed class ImportPulloutWorkbookHandler(IExcelService excel, IMediator 
 
             // Rule 2: only checked when rule 1 didn't already catch it - same Destination (B10)
             // and Vehicle No (B9) already pulled today means this is the same order re-seen.
-            if (sheet.VehicleNumber is not null && sheet.Destination is not null)
+            // Same vehicle (spaces, dashes and case ignored) and destination as a pull-out already uploaded today (IST).
+            if (await PulloutVehicleDuplicateGuard.FindAsync(db, clock, sheet.VehicleNumber, [sheet.Destination], cancellationToken) is { } existing)
             {
-                var existingReference = await db.PulloutTransactions
-                    .Where(t => !t.IsRejected
-                        && t.CreatedAt >= todayStart && t.CreatedAt < todayEnd
-                        && t.VehicleNumber == sheet.VehicleNumber
-                        && t.Lines.Any(l => l.PlantName == sheet.Destination))
-                    .OrderByDescending(t => t.CreatedAt)
-                    .Select(t => t.ReferenceNumber)
-                    .FirstOrDefaultAsync(cancellationToken);
-
-                if (existingReference is not null)
-                {
-                    outcomes.Add(new PulloutSheetImportOutcome(sheet.SheetName, PulloutSheetImportStatus.SkippedDuplicateDestinationVehicle, existingReference,
-                        $"Already pulled today as {existingReference} for the same Destination ({sheet.Destination}) and Vehicle No ({sheet.VehicleNumber}) - skipped."));
-                    continue;
-                }
+                outcomes.Add(new PulloutSheetImportOutcome(sheet.SheetName, PulloutSheetImportStatus.SkippedDuplicateDestinationVehicle, existing.ReferenceNumber,
+                    $"Already pulled today as {existing.ReferenceNumber} for the same Destination ({existing.Destination}) and Vehicle No ({sheet.VehicleNumber}) - skipped."));
+                continue;
             }
 
             try
@@ -93,7 +79,9 @@ public sealed class ImportPulloutWorkbookHandler(IExcelService excel, IMediator 
                     cancellationToken);
 
                 outcomes.Add(new PulloutSheetImportOutcome(sheet.SheetName, PulloutSheetImportStatus.Created, result.ReferenceNumber,
-                    $"Pullout {result.ReferenceNumber} created with {sheet.Rows.Count} line(s)."));
+                    result.IsPending
+                        ? $"Pullout {result.ReferenceNumber} saved as Pending Pull-out with {sheet.Rows.Count} line(s). Initiate Loading to start picking."
+                        : $"Pullout {result.ReferenceNumber} created with {sheet.Rows.Count} line(s)."));
             }
             catch (Exception ex)
             {

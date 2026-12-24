@@ -200,7 +200,7 @@ public class CycleCountScheduleTests
         var inward = await Assert.ThrowsAsync<InvalidOperationException>(() => SubmitInward(db));
         Assert.Contains(batch.BatchNumber, inward.Message);
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            new SubmitInwardWithoutPkmHandler(db, TestServices.Placement(db, new PalletAllocationService(db, new SvcClock())), TestServices.Uow(db), new SvcClock(), new SvcUser())
+            new PostingSubmitInwardWithoutPkmHandler(db, TestServices.Placement(db, new PalletAllocationService(db, new SvcClock())), TestServices.Uow(db), new SvcClock(), new SvcUser())
                 .Handle(new SubmitInwardWithoutPkmCommand([new SubmitInwardWithoutPkmLine(40000001, 5)], WarehouseId: 1), default));
         await Assert.ThrowsAsync<InvalidOperationException>(() => SubmitPullout(db));
         Assert.True((await new GetCycleCountFreezeHandler(db, new SvcClock(), new AllWarehouses()).Handle(new GetCycleCountFreezeQuery(1), default)).IsFrozen);
@@ -379,10 +379,10 @@ public class CycleCountScheduleTests
     }
 
     private static Task SubmitInward(AppDbContext db) =>
-        new SubmitInwardHandler(db, TestServices.Placement(db, new PalletAllocationService(db, new SvcClock())), TestServices.Uow(db), new SvcClock(), new SvcUser())
+        new PostingSubmitInwardHandler(db, TestServices.Placement(db, new PalletAllocationService(db, new SvcClock())), TestServices.Uow(db), new SvcClock(), new SvcUser())
             .Handle(new SubmitInwardCommand([new SubmitInwardLine(40000001, 5, "SEP|2026")], WarehouseId: 1), default);
 
     private static Task SubmitPullout(AppDbContext db) =>
-        new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
+        new PostingSubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
             .Handle(new SubmitPulloutCommand([new SubmitPulloutLine(40000001, 1)], WarehouseId: 1), default);
 }

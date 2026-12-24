@@ -53,6 +53,9 @@ export default function InwardEntryScreen() {
     return () => { cancelled = true; };
   }, [token, warehouse]);
   const [lines, setLines] = useState<LineRow[]>([newLine()]);
+  const [vehicleNumber, setVehicleNumber] = useState("");
+  const [lrNumber, setLrNumber] = useState("");
+  const [receivedFrom, setReceivedFrom] = useState("");
   const [materialPickerKey, setMaterialPickerKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [lineErrors, setLineErrors] = useState<Record<string, string>>({});
@@ -95,6 +98,9 @@ export default function InwardEntryScreen() {
     const payload = {
       warehouseId: warehouse!.id,
       lines: populatedLines.map((line) => ({ materialCode: line.material!.materialNumber, quantityBoxes: Number(line.quantityText) })),
+      vehicleNumber: vehicleNumber.trim().toUpperCase() || null,
+      lrNumber: lrNumber.trim() || null,
+      receivedFrom: receivedFrom.trim() || null,
     };
 
     setIsSubmitting(true);
@@ -103,6 +109,9 @@ export default function InwardEntryScreen() {
       successPulse();
       router.push({ pathname: "/inward-result", params: { result: JSON.stringify(result) } });
       setLines([newLine()]);
+      setVehicleNumber("");
+      setLrNumber("");
+      setReceivedFrom("");
     } catch (err) {
       errorPulse();
       if (err instanceof ApiError) {
@@ -188,6 +197,19 @@ export default function InwardEntryScreen() {
           </View>
           <AppIcon name="chevron-down" size={18} color={colors.textMuted} />
         </TouchableOpacity>
+
+        <Text style={styles.sectionHeading}>Truck details</Text>
+        <Text style={[styles.sectionHint, { marginBottom: spacing.sm }]}>Vehicle, LR and where the stock came from</Text>
+        <TextField
+          placeholder="Vehicle No. (e.g. MH14DM0011)"
+          value={vehicleNumber}
+          onChangeText={setVehicleNumber}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          maxLength={50}
+        />
+        <TextField placeholder="LR No." value={lrNumber} onChangeText={setLrNumber} autoCapitalize="characters" autoCorrect={false} maxLength={50} />
+        <TextField placeholder="Received from (e.g. GCPL BADDI)" value={receivedFrom} onChangeText={setReceivedFrom} maxLength={200} />
 
         <View style={styles.sectionHeader}>
           <View>

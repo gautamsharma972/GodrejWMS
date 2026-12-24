@@ -54,6 +54,15 @@ public sealed class RejectInwardHandler(
             throw new InvalidOperationException("This GRN has already been rejected.");
         }
 
+        await db.Entry(transaction).ReloadAsync(cancellationToken);
+        if (transaction.UnloadingCompletedAt is not null)
+        {
+            throw new InvalidOperationException("Unloading Completed has been done for this GRN, so it can no longer be rejected.");
+        }
+
+        // A pending GRN (not initiated) has no put-away, reservation or posting: the loops below find nothing to undo, so rejecting it
+        // changes no stock. That is decided by what exists, not by the status alone.
+
         // Stock posted on upload is taken back out where it was placed (a picker's relocation is followed). Boxes that were
         // picked, moved or reloaded since can no longer be taken from that cell: the rejection still goes ahead, takes back
         // what is still in place, and records how many boxes could not be reversed.
@@ -99,6 +108,7 @@ public sealed class RejectInwardHandler(
 
         // Frees the upload fingerprint, so a corrected file can be uploaded again.
         transaction.UploadHash = null;
+        transaction.UploadFingerprint = null;
 
         transaction.IsRejected = true;
         transaction.RejectedAt = clock.UtcNow;

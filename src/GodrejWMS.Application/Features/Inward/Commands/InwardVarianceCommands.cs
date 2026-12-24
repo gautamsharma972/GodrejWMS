@@ -451,6 +451,7 @@ internal static class InwardVarianceRules
         {
             throw new InvalidOperationException("This GRN has been rejected.");
         }
+        GodrejWMS.Application.Common.OrderGuards.EnsureStarted(transaction);
 
         // PICK-RESERVED rows are closed (locked) by a pullout, not by a confirmation: only the other rows say whether the GRN is confirmed.
         if (transaction.Lines.SelectMany(l => l.Putaways).Any(p => p.IsExcludedLocked && p.ExcludedLocation != PutawayPickReservation.Label))

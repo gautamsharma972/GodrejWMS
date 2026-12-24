@@ -17,6 +17,22 @@ public class InwardTransaction : AuditableEntity
     /// order of the last 24 hours is refused, so re-uploading the same file cannot post it twice.</summary>
     public string? UploadHash { get; set; }
 
+    /// <summary>Draft until Initiate Unloading runs the put-away; see <see cref="Enums.OrderStatus"/>.</summary>
+    public Enums.OrderStatus Status { get; set; } = Enums.OrderStatus.Started;
+    public DateTimeOffset? InitiatedAt { get; set; }
+    public string? InitiatedByUserId { get; set; }
+    public string? InitiatedByUserName { get; set; }
+
+    /// <summary>Fingerprint of the uploaded file, kept from upload on (the duplicate-upload check). <see cref="UploadHash"/> is set
+    /// only once the order is initiated, so it keeps meaning "posted on upload/initiate" everywhere it is read.</summary>
+    public string? UploadFingerprint { get; set; }
+
+    /// <summary>Concurrency token of the header: bumped by Initiate Unloading so two Initiates of the same GRN cannot both run.</summary>
+    public int RowVersion { get; set; }
+
+    /// <summary>When the supervisor pressed Unloading Completed (every put-away locked). The GRN can no longer be rejected after it.</summary>
+    public DateTimeOffset? UnloadingCompletedAt { get; set; }
+
     /// <summary>When the order's stock was posted to inventory (upload time for orders with a PKM).</summary>
     public DateTimeOffset? PostedAt { get; set; }
 

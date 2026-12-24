@@ -41,6 +41,8 @@ export const AllocationStatus = {
   Fulfilled: 0,
   Partial: 1,
   Failed: 2,
+  /** A line of a pending (uploaded, not initiated) order: allocated at Initiate Unloading / Initiate Loading. */
+  Pending: 3,
 } as const;
 // The const object and the union type deliberately share a name (enum-like pattern).
 // eslint-disable-next-line @typescript-eslint/no-redeclare
@@ -87,6 +89,8 @@ export interface InwardResultDto {
   uploadHeaderJson?: string | null;
   receivedFrom?: string | null;
   unsavedLines?: InwardUnsavedLineDto[] | null;
+  /** True for the result of an upload: the GRN is in Pending Inward until Initiate Unloading. */
+  isPending?: boolean;
 }
 
 export interface InwardHistoryDto {
@@ -193,6 +197,12 @@ export interface InwardDetailDto {
   postedAt?: string | null;
   /** Damage / shortage / mismatch / excess records a supervisor made against this GRN. */
   variances?: InwardVarianceDto[] | null;
+  /** Uploaded but not started: nothing in stock until Initiate Unloading. */
+  isPending?: boolean;
+  /** Unloading Completed was done: the GRN can no longer be rejected. */
+  unloadingCompleted?: boolean;
+  initiatedAt?: string | null;
+  initiatedByUserName?: string | null;
 }
 
 export const InwardSheetImportStatus = {
@@ -347,6 +357,8 @@ export interface PulloutPickDto {
   moveToPalletPositionId?: number | null;
   moveToLocationCode?: string | null;
   moveQuantityBoxes?: number | null;
+  /** The move above was already made in stock and is final; a later submit can move more boxes, it never undoes this one. */
+  moveApplied?: boolean;
   /** Of quantityBoxes, boxes taken from an inward GRN still being unloaded / put away: they may not be on the shelf at locationCode yet. */
   onVehicleBoxes?: number;
 }
@@ -391,6 +403,11 @@ export interface RelocationSuggestionDto {
 export interface ConfirmPickRequest {
   pickedQuantityBoxes: number;
   moveRemaining?: { destinationPalletPositionId: number; quantityBoxes: number } | null;
+  /** Submit again after a warning (for example: the destination would be over capacity); overrideReason is then required. */
+  acknowledgeWarning?: boolean;
+  overrideReason?: string | null;
+  /** moveRemaining is a new move of the boxes at the location now (adds to a move already made for this pick, never repeats it). */
+  moveIsNew?: boolean;
 }
 
 export interface ConfirmPickResult {
@@ -400,8 +417,10 @@ export interface ConfirmPickResult {
   movedBoxes: number;
   remainingAtSourceBoxes: number;
   destinationLocationCode?: string | null;
-  /** Boxes picked beyond the allocation; deducted from the location's stock when the pick-list is confirmed. */
+  /** Boxes picked beyond the allocation; deducted from the location's stock when the pick is submitted. */
   additionalBoxes?: number;
+  /** Set when nothing was saved: show it, ask for a reason, and submit again with acknowledgeWarning. */
+  warning?: string | null;
 }
 
 export interface PulloutHistoryDto {
@@ -450,6 +469,8 @@ export interface PulloutResultDto {
   lines: PulloutResultLineDto[];
   headerFields?: PulloutLoadingSheetFieldsDto | null;
   warehouseAddress?: string | null;
+  isPending?: boolean;
+  id?: number;
 }
 
 export interface PulloutDetailDto {
@@ -466,6 +487,12 @@ export interface PulloutDetailDto {
   warehouseAddress?: string | null;
   /** The pick-list is confirmed (older confirmed pullout, or a posted one the picker confirmed). isConfirmed only says stock was posted. */
   pickingConfirmed?: boolean;
+  /** Uploaded but not started: no stock taken until Initiate Loading. */
+  isPending?: boolean;
+  initiatedAt?: string | null;
+  initiatedByUserName?: string | null;
+  /** Refresh Pick can re-choose picks the picker has not submitted. */
+  canRefreshPick?: boolean;
 }
 
 export interface PulloutPickChangeOptionDto {
@@ -972,4 +999,110 @@ export interface AiImportResultDto {
   title: string;
   lines: string[];
   problems: number;
+}
+
+// --- Pending Inward / Pending Pull-out (uploaded, not initiated) ---
+
+export const InwardPriority = { Normal: 0, Possible: 1, Priority: 2 } as const;
+// eslint-disable-next-line @typescript-eslint/no-redeclare
+export type InwardPriority = (typeof InwardPriority)[keyof typeof InwardPriority];
+
+/** An inward truck a pull-out waits for: a pending GRN, or a started one still being put away (GIT-IN). */
+export interface LinkedInwardDto {
+  id: number;
+  referenceNumber: string;
+  vehicleNumber?: string | null;
+  lrNumber?: string | null;
+  isPending: boolean;
+}
+
+/** A pull-out waiting for a material an inward truck brings. */
+export interface LinkedPulloutDto {
+  id: number;
+  referenceNumber: string;
+  vehicleNumber?: string | null;
+  destination?: string | null;
+  isPending: boolean;
+  shortBoxes: number;
+}
+
+export interface InwardLinkLineDto {
+  materialNumber: number;
+  materialDescription: string;
+  pullouts: LinkedPulloutDto[];
+}
+
+export interface PulloutLinkLineDto {
+  materialNumber: number;
+  materialDescription: string;
+  shortBoxes: number;
+  inwards: LinkedInwardDto[];
+}
+
+export interface PendingInwardLineDto {
+  materialNumber: number;
+  materialDescription: string;
+  mfgMonthLabel: string;
+  quantityBoxes: number;
+  isShortForPullout: boolean;
+}
+
+export interface PendingInwardDto {
+  id: number;
+  referenceNumber: string;
+  createdAt: string;
+  warehouseId: number;
+  warehouseName: string;
+  vehicleNumber?: string | null;
+  lrNumber?: string | null;
+  receivedFrom?: string | null;
+  isPkmless: boolean;
+  lineCount: number;
+  totalBoxes: number;
+  priority: InwardPriority;
+  priorityMaterials: string[];
+  neededByPullouts: string[];
+  lines: PendingInwardLineDto[];
+  neededBy: LinkedPulloutDto[];
+}
+
+export interface PendingPulloutLineDto {
+  materialNumber: number;
+  materialDescription: string;
+  plantName?: string | null;
+  requestedBoxes: number;
+  shortBoxes: number;
+  waitingForTrucks: string[];
+  trucks: LinkedInwardDto[];
+}
+
+export interface PendingPulloutDto {
+  id: number;
+  referenceNumber: string;
+  createdAt: string;
+  warehouseId: number;
+  warehouseName: string;
+  vehicleNumber?: string | null;
+  destinations: string[];
+  clientIndentNumber?: string | null;
+  lineCount: number;
+  totalBoxes: number;
+  shortBoxes: number;
+  lines: PendingPulloutLineDto[];
+}
+
+export interface PickerPendingCountsDto {
+  putawayGrns: number;
+  pkmGrns: number;
+  pulloutPicklists: number;
+  pendingInward: number;
+  pendingPullouts: number;
+}
+
+export interface RefreshPulloutPicksResult {
+  referenceNumber: string;
+  droppedBoxes: number;
+  allocatedBoxes: number;
+  stillShortBoxes: number;
+  rechosenBoxes?: number;
 }

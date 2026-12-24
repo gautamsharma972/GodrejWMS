@@ -19,19 +19,27 @@ public sealed class InwardPlacementService(
         InwardTransaction transaction, Material material, decimal quantityBoxes, int? mfgMonth, int warehouseId,
         CancellationToken cancellationToken = default)
     {
-        var allocation = await allocator.AllocateAsync(
-            material.Id, quantityBoxes, mfgMonth, warehouseId, allowVirtualOverflow: true, cancellationToken: cancellationToken);
-
         var line = new InwardTransactionLine
         {
             MaterialId = material.Id,
             MfgMonth = mfgMonth,
-            RequestedQuantityBoxes = quantityBoxes,
-            AllocatedQuantityBoxes = allocation.AllocatedQuantityBoxes,
-            Status = allocation.Status,
-            Remarks = allocation.Remarks
+            RequestedQuantityBoxes = quantityBoxes
         };
         transaction.Lines.Add(line);
+        return await PlaceExistingLineAsync(transaction, line, material, warehouseId, cancellationToken);
+    }
+
+    public async Task<InwardPlacementResult> PlaceExistingLineAsync(
+        InwardTransaction transaction, InwardTransactionLine line, Material material, int warehouseId,
+        CancellationToken cancellationToken = default)
+    {
+        var quantityBoxes = line.RequestedQuantityBoxes;
+        var mfgMonth = line.MfgMonth;
+        var allocation = await allocator.AllocateAsync(
+            material.Id, quantityBoxes, mfgMonth, warehouseId, allowVirtualOverflow: true, cancellationToken: cancellationToken);
+        line.AllocatedQuantityBoxes = allocation.AllocatedQuantityBoxes;
+        line.Status = allocation.Status;
+        line.Remarks = allocation.Remarks;
 
         // Saved before any virtual location is taken: the location log refers to the order, and a second pallet of the same
         // line must not be handed the location the first one is about to occupy.

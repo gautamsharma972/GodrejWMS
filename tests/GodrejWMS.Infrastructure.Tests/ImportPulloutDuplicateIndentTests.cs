@@ -29,9 +29,9 @@ public class ImportPulloutDuplicateIndentTests
         db.StockBatches.Add(new StockBatch { MaterialId = material.Id, PalletPositionId = position.Id, MfgMonth = 202601, QuantityBoxes = 100 });
         db.SaveChangesAsync().GetAwaiter().GetResult();
 
-        var submitHandler = new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new TestClock(), new TestCurrentUser());
+        var submitHandler = new PostingSubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new TestClock(), new TestCurrentUser());
         var mediator = new SingleHandlerMediator(submitHandler);
-        var handler = new ImportPulloutFromExcelHandler(new ClosedXmlExcelService(), mediator, db);
+        var handler = new ImportPulloutFromExcelHandler(new ClosedXmlExcelService(), mediator, db, new TestClock());
         return (db, handler);
     }
 
@@ -189,7 +189,7 @@ public class ImportPulloutDuplicateIndentTests
 
     /// <summary>Forwards only <see cref="SubmitPulloutCommand"/> to a real handler - enough for
     /// <see cref="ImportPulloutFromExcelHandler"/>, which never sends anything else.</summary>
-    private sealed class SingleHandlerMediator(SubmitPulloutHandler submitHandler) : IMediator
+    private sealed class SingleHandlerMediator(PostingSubmitPulloutHandler submitHandler) : IMediator
     {
         public Task<TResponse> Send<TResponse>(IRequest<TResponse> request, CancellationToken cancellationToken = default)
         {

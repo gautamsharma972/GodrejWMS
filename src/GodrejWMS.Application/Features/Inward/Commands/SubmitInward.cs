@@ -11,8 +11,9 @@ using Microsoft.EntityFrameworkCore;
 namespace GodrejWMS.Application.Features.Inward.Commands;
 
 /// <summary>
-/// Submits one or more inward (goods-receipt) lines and reserves suggested put-away
-/// locations. Physical stock is written only after operator confirmation.
+/// Uploads (or manually enters) an inward order as a pending GRN: the reference number is given now and the requested lines are
+/// stored, but nothing is allocated, reserved or posted. Initiate Unloading (<see cref="InitiateInwardCommand"/>) does that later,
+/// exactly as this upload used to do it at once. The cycle-count freeze and the duplicate-upload check still apply here.
 /// </summary>
 [RequiresPermission(PermissionKeys.Inward.Create)]
 public sealed record SubmitInwardCommand(
@@ -46,7 +47,6 @@ public sealed class SubmitInwardValidator : AbstractValidator<SubmitInwardComman
 
 public sealed class SubmitInwardHandler(
     IApplicationDbContext db,
-    IInwardPlacementService placement,
     IUnitOfWork uow,
     IDateTimeProvider clock,
     ICurrentUserService currentUser) : IRequestHandler<SubmitInwardCommand, InwardResultDto>
@@ -77,7 +77,7 @@ public sealed class SubmitInwardHandler(
             .Where(m => m.IsActive && materialCodes.Contains(m.MaterialNumber))
             .ToDictionaryAsync(m => m.MaterialNumber, cancellationToken);
 
-        // Re-uploading the same file must not post it twice.
+        // Re-uploading the same file must not create it twice (a pending order counts; a rejected one does not).
         var uploadHash = UploadFingerprint.Compute(
             request.WarehouseId,
             [request.VehicleNumber, request.LrNumber, request.ReceivedFrom],
@@ -89,7 +89,7 @@ public sealed class SubmitInwardHandler(
         if (duplicate is not null)
         {
             throw new InvalidOperationException(
-                $"This file was already uploaded and posted as {duplicate} within the last 24 hours, so it was not posted again. Reject {duplicate} first if it must be uploaded again.");
+                $"This file was already uploaded as {duplicate} within the last 24 hours, so it was not saved again. Reject {duplicate} first if it must be uploaded again.");
         }
 
         var createdAt = clock.UtcNow;
@@ -103,24 +103,14 @@ public sealed class SubmitInwardHandler(
             LrNumber = request.LrNumber,
             ReceivedFrom = request.ReceivedFrom,
             UploadHeaderJson = request.UploadHeaderJson,
-            UploadHash = uploadHash
+            Status = Domain.Enums.OrderStatus.Draft,
+            UploadFingerprint = uploadHash
         };
 
         db.InwardTransactions.Add(transaction);
         var resultLines = new List<InwardLineResultDto>();
 
-        // Allocate in a deterministic order instead of the upload/entry order: by material code,
-        // then design type, then PKM (oldest first). Later lines see earlier lines' reservations,
-        // so this keeps a material's lines (and materials of one design) together in the rack
-        // no matter how the sheet happened to be sorted. OrderBy is stable, so identical lines
-        // keep their entered order.
-        var orderedLines = requestLines
-            .OrderBy(l => l.MaterialCode)
-            .ThenBy(l => materialsByCode.TryGetValue(l.MaterialCode, out var m) ? m.DesignType : string.Empty, StringComparer.Ordinal)
-            .ThenBy(l => MfgMonthParser.TryParse(l.MfgMonthText, out var pkm) ? pkm : int.MaxValue)
-            .ToList();
-
-        foreach (var line in orderedLines)
+        foreach (var line in requestLines)
         {
             if (!materialsByCode.TryGetValue(line.MaterialCode, out var material))
             {
@@ -143,31 +133,10 @@ public sealed class SubmitInwardHandler(
             }
 
             MfgMonthParser.TryParse(line.MfgMonthText, out var mfgMonth);
-
-            var placed = await placement.PlaceLineAsync(transaction, material, line.QuantityBoxes, mfgMonth, request.WarehouseId, cancellationToken);
-            var transactionLine = placed.Line;
-            var reservedRows = placed.Placed;
-            var allocation = placed.Allocation;
-
+            InwardSubmissionLogic.AddPendingLine(transaction, material, mfgMonth, line.QuantityBoxes);
             resultLines.Add(new InwardLineResultDto(
-                material.MaterialNumber,
-                material.Description,
-                MfgMonthParser.Format(mfgMonth),
-                line.QuantityBoxes,
-                allocation.AllocatedQuantityBoxes,
-                allocation.Status,
-                allocation.Remarks,
-                reservedRows
-                    .OrderBy(r => r.LocationCode)
-                    .Select(r => new InwardAllocationLineDto(
-                        r.LocationCode,
-                        r.Putaway.QuantityBoxes,
-                        r.Reason,
-                        IsConfirmed: r.Putaway.IsConfirmed,
-                        PutawayId: r.Putaway.Id,
-                        IsVirtual: r.IsVirtual))
-                    .ToList(),
-                IsConfirmed: transactionLine.Putaways.All(p => p.IsConfirmed)));
+                material.MaterialNumber, material.Description, MfgMonthParser.Format(mfgMonth), line.QuantityBoxes, 0,
+                Domain.Enums.AllocationStatus.Pending, InwardSubmissionLogic.PendingRemark, [], IsConfirmed: false));
         }
 
         // Sheet rows that could not even be read as a material line still carry boxes: record them against the
@@ -189,11 +158,12 @@ public sealed class SubmitInwardHandler(
 
         return new InwardResultDto(
             transaction.Id, transaction.ReferenceNumber, transaction.CreatedAt, resultLines,
-            IsConfirmed: resultLines.All(l => l.IsConfirmed),
+            IsConfirmed: false,
             VehicleNumber: transaction.VehicleNumber,
             LrNumber: transaction.LrNumber,
             UploadHeaderJson: transaction.UploadHeaderJson,
             ReceivedFrom: transaction.ReceivedFrom,
-            UnsavedLines: InwardUnsavedLineMapper.From(transaction));
+            UnsavedLines: InwardUnsavedLineMapper.From(transaction),
+            IsPending: true);
     }
 }

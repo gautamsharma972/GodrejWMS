@@ -107,7 +107,15 @@
                                 <td class="history-col-lr" title="@item.LrNumber">@(string.IsNullOrWhiteSpace(item.LrNumber) ? "-" : item.LrNumber)</td>
                                 <td class="history-col-status"><span class="status-pill @AllocationClass(item.Status)">@item.Status</span></td>
                                 <td class="text-end history-number-column history-col-lines">@item.LineCount</td>
-                                <td class="text-end fw-semibold history-number-column history-col-quantity">@item.TotalQuantityBoxes.ToString("N0")</td>
+                                <td class="text-end fw-semibold history-number-column history-col-quantity">@if (item.Status == GodrejWMS.Domain.Enums.AllocationStatus.Pending)
+                                    {
+                                        <span class="text-muted" title="Nothing is allocated until the GRN is initiated">&ndash;</span>
+                                        @if (!item.IsRejected) { <div class="small text-muted fw-normal">@item.InboundBoxes.ToString("N0") to unload</div> }
+                                    }
+                                    else
+                                    {
+                                        @item.TotalQuantityBoxes.ToString("N0")
+                                    }</td>
                                 <td class="table-actions history-actions-column">
                                     <div class="history-row-actions">
                                         <button type="button" class="btn btn-sm btn-outline-primary table-action-btn" title="@($"View {item.ReferenceNumber}")" aria-label="@($"View {item.ReferenceNumber}")" @onclick="() => OpenDetailAsync(item.Id)">
@@ -150,7 +158,14 @@
                         <div class="no-pkm-mobile-history-meta">
                             <span><i class="bi bi-clock" aria-hidden="true"></i>@item.CreatedAt.ToLocalTime().ToString("dd MMM, hh:mm tt")</span>
                             <span><strong>@item.LineCount</strong> line(s)</span>
-                            <span><strong>@item.TotalQuantityBoxes.ToString("N0")</strong> boxes</span>
+                            @if (item.Status == GodrejWMS.Domain.Enums.AllocationStatus.Pending && !item.IsRejected)
+                            {
+                                <span><strong>@item.InboundBoxes.ToString("N0")</strong> boxes to unload</span>
+                            }
+                            else
+                            {
+                                <span><strong>@item.TotalQuantityBoxes.ToString("N0")</strong> boxes</span>
+                            }
                         </div>
                         <div class="no-pkm-mobile-history-actions">
                             <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => OpenDetailAsync(item.Id)">
@@ -549,6 +564,7 @@
     {
         AllocationStatus.Fulfilled => "success",
         AllocationStatus.Partial => "warning",
+        AllocationStatus.Pending => "info",
         _ => "danger"
     };
 

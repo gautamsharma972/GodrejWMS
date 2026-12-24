@@ -1,9 +1,10 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FlatList, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, FlatList, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { ApiError } from "../../api/client";
 import { SupervisorPutawayReview } from "../../components/SupervisorPutawayReview";
-import { confirmPickerPutaway, getInwardDetail, getPickerLocationOptions, placePickerPutaway } from "../../api/endpoints";
+import { confirmPickerPutaway, getInwardDetail, getPickerLocationOptions, placePickerPutaway, refreshInwardPutaway } from "../../api/endpoints";
+import { OrderLinksCard } from "../../components/OrderLinksCard";
 import { useAuth } from "../../auth/AuthContext";
 import { BarcodeScannerModal } from "../../components/BarcodeScannerModal";
 import {
@@ -96,6 +97,7 @@ export default function PickerPutawayDetailScreen() {
   const [showScanner, setShowScanner] = useState(false);
   const [showYearPicker, setShowYearPicker] = useState(false);
   const [showMonthPicker, setShowMonthPicker] = useState(false);
+  const [isRefreshingPutaway, setIsRefreshingPutaway] = useState(false);
 
   const load = useCallback(async () => {
     if (!token || !id) return;
@@ -212,6 +214,23 @@ export default function PickerPutawayDetailScreen() {
     }
   };
 
+  // Refresh Put-away: re-allocates the put-aways the picker has not acted on (own permission, same as the web's small refresh icon).
+  const handleRefreshPutaway = async () => {
+    if (!token || !detail) return;
+    setIsRefreshingPutaway(true);
+    try {
+      await refreshInwardPutaway(token, detail.id);
+      successPulse();
+      setDetail(await getInwardDetail(token, Number(id)));
+      Alert.alert("Put-away refreshed", "Locations the picker already submitted were not changed.");
+    } catch (err) {
+      errorPulse();
+      Alert.alert("Could not refresh put-away", err instanceof ApiError || err instanceof Error ? err.message : "Unexpected error.");
+    } finally {
+      setIsRefreshingPutaway(false);
+    }
+  };
+
   if (isLoading || !detail) {
     return (
       <Screen>
@@ -239,12 +258,26 @@ export default function PickerPutawayDetailScreen() {
                 <View style={[styles.progressFill, { width: `${rows.length > 0 ? (rows.filter((r) => r.done).length / rows.length) * 100 : 0}%` }]} />
               </View>
             </View>
-            <View style={styles.progressPill}><Text style={styles.summaryStrong}>{rows.filter((r) => r.done).length}/{rows.length}</Text></View>
+            <View style={{ alignItems: "flex-end", gap: spacing.sm }}>
+              <View style={styles.progressPill}><Text style={styles.summaryStrong}>{rows.filter((r) => r.done).length}/{rows.length}</Text></View>
+              {permissions.includes("Inward.RefreshPutaway") && !detail.isRejected && !detail.isPending && rows.some((r) => !r.done) && (
+                <TouchableOpacity
+                  style={styles.iconAction}
+                  onPress={handleRefreshPutaway}
+                  disabled={isRefreshingPutaway}
+                  accessibilityRole="button"
+                  accessibilityLabel="Refresh Put-away"
+                >
+                  {isRefreshingPutaway ? <ActivityIndicator size="small" color={colors.primary} /> : <AppIcon name="refresh-outline" size={18} color={colors.primary} />}
+                </TouchableOpacity>
+              )}
+            </View>
           </View>
           <FlatList
             data={rows}
             keyExtractor={(row) => String(row.putaway.id)}
             contentContainerStyle={{ paddingBottom: 24 }}
+            ListHeaderComponent={<OrderLinksCard inwardId={Number(id)} refreshKey={detail} />}
             ListFooterComponent={
               <>
               {canConfirm && (
@@ -494,6 +527,7 @@ export default function PickerPutawayDetailScreen() {
 }
 
 const styles = themed(() => ({
+  iconAction: { width: 36, height: 36, borderRadius: radius.md, borderWidth: 1, borderColor: colors.primaryBorder, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
   summaryCard: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: spacing.md, marginBottom: spacing.md },
   summaryIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center", marginRight: spacing.md },
   boxesLine: { ...typography.caption, color: colors.textPrimary, fontWeight: "800", marginTop: spacing.xs },

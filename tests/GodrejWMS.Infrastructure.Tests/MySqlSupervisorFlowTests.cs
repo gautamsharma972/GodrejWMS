@@ -110,7 +110,7 @@ public class MySqlSupervisorFlowTests
             var positions = rack.PalletPositions.OrderBy(p => p.Column).ToList();
 
             // 1. Inward upload (30 boxes, posted on upload).
-            await new SubmitInwardHandler(
+            await new PostingSubmitInwardHandler(
                     db, TestServices.Placement(db, new PalletAllocationService(db, new SvcClock())), TestServices.Uow(db), new SvcClock(), new SvcUser())
                 .Handle(new SubmitInwardCommand([new SubmitInwardLine(m1.MaterialNumber, 30, "OCT|2026")], WarehouseId: 1), default);
             var transactionId = db.InwardTransactions.AsNoTracking().Single().Id;
@@ -153,7 +153,7 @@ public class MySqlSupervisorFlowTests
             Assert.Equal(22, db.StockBatches.AsNoTracking().Where(b => b.StockSubtypeId == LocationSubtypeIds.Good && b.MaterialId == m1.Id).Sum(b => b.QuantityBoxes));
 
             // 6. A pullout takes part of the put-away (PICK-RESERVED), the supervisor adds the excess material and a zero pick skips one.
-            await new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
+            await new PostingSubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
                 .Handle(new SubmitPulloutCommand([new SubmitPulloutLine(m1.MaterialNumber, 10)], WarehouseId: 1), default);
             var pulloutId = db.PulloutTransactions.AsNoTracking().Single().Id;
             await AssertReconciledAsync(db, "pullout upload");
@@ -244,11 +244,11 @@ public class MySqlSupervisorFlowTests
     }
 
     private static Task UploadInwardAsync(AppDbContext db, Material material, decimal quantity) =>
-        new SubmitInwardHandler(db, TestServices.Placement(db, new PalletAllocationService(db, new SvcClock())), TestServices.Uow(db), new SvcClock(), new SvcUser())
+        new PostingSubmitInwardHandler(db, TestServices.Placement(db, new PalletAllocationService(db, new SvcClock())), TestServices.Uow(db), new SvcClock(), new SvcUser())
             .Handle(new SubmitInwardCommand([new SubmitInwardLine(material.MaterialNumber, quantity, "OCT|2026")], WarehouseId: 1), default);
 
     private static Task UploadPulloutAsync(AppDbContext db, Material material, decimal quantity) =>
-        new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
+        new PostingSubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
             .Handle(new SubmitPulloutCommand([new SubmitPulloutLine(material.MaterialNumber, quantity)], WarehouseId: 1), default);
 
     [MySqlFact]
@@ -373,7 +373,7 @@ public class MySqlSupervisorFlowTests
         await using var _ = db;
         try
         {
-            await new SubmitInwardWithoutPkmHandler(
+            await new PostingSubmitInwardWithoutPkmHandler(
                     db, TestServices.Placement(db, new PalletAllocationService(db, new SvcClock())), TestServices.Uow(db), new SvcClock(), new SvcUser())
                 .Handle(new SubmitInwardWithoutPkmCommand([new SubmitInwardWithoutPkmLine(m1.MaterialNumber, 120)], WarehouseId: 1), default);
             var rows = db.InwardPutaways.AsNoTracking().OrderBy(p => p.Id).ToList();
@@ -405,7 +405,7 @@ public class MySqlSupervisorFlowTests
         await using var _ = db;
         try
         {
-            await new SubmitInwardWithoutPkmHandler(
+            await new PostingSubmitInwardWithoutPkmHandler(
                     db, TestServices.Placement(db, new PalletAllocationService(db, new SvcClock())), TestServices.Uow(db), new SvcClock(), new SvcUser())
                 .Handle(new SubmitInwardWithoutPkmCommand([new SubmitInwardWithoutPkmLine(m1.MaterialNumber, 120)], WarehouseId: 1), default);
             var rows = db.InwardPutaways.AsNoTracking().OrderBy(p => p.Id).ToList();

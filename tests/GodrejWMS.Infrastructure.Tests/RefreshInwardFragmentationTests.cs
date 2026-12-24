@@ -62,7 +62,7 @@ public class RefreshInwardFragmentationTests
         db.Materials.Add(material);
         await db.SaveChangesAsync();
 
-        var result = await new SubmitInwardHandler(db, TestServices.Placement(db, new PalletAllocationService(db, new FragClock())), TestServices.Uow(db), new FragClock(), new FragUser()).Handle(
+        var result = await new PostingSubmitInwardHandler(db, TestServices.Placement(db, new PalletAllocationService(db, new FragClock())), TestServices.Uow(db), new FragClock(), new FragUser()).Handle(
             new SubmitInwardCommand(
                 [new SubmitInwardLine(material.MaterialNumber, 200, "OCT|2026"), new SubmitInwardLine(material.MaterialNumber, 200, "oct|2026")],
                 WarehouseId: 1),

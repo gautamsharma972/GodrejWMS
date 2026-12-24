@@ -10,6 +10,8 @@ export function allocationStatusLabel(status: AllocationStatus): string {
       return "Partial";
     case AllocationStatus.Failed:
       return "Failed";
+    case AllocationStatus.Pending:
+      return "Pending";
     default:
       return "Unknown";
   }
@@ -23,6 +25,8 @@ export function allocationStatusColor(status: AllocationStatus): string {
       return colors.warning;
     case AllocationStatus.Failed:
       return colors.danger;
+    case AllocationStatus.Pending:
+      return colors.info;
     default:
       return colors.textMuted;
   }
@@ -36,6 +40,8 @@ export function allocationStatusTone(status: AllocationStatus): BadgeTone {
       return "warning";
     case AllocationStatus.Failed:
       return "danger";
+    case AllocationStatus.Pending:
+      return "info";
     default:
       return "neutral";
   }

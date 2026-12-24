@@ -29,7 +29,7 @@ public class PulloutAllocationServiceTests
         });
         await db.SaveChangesAsync();
 
-        var handler = new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new PulloutClock(), new PulloutUser());
+        var handler = new PostingSubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new PulloutClock(), new PulloutUser());
         var first = await handler.Handle(new SubmitPulloutCommand([new(material.MaterialNumber, 7)], WarehouseId: 1, PreviewOnly: true), default);
         var second = await handler.Handle(new SubmitPulloutCommand([new(material.MaterialNumber, 7)], WarehouseId: 1, PreviewOnly: true), default);
 
@@ -65,7 +65,7 @@ public class PulloutAllocationServiceTests
         });
         await db.SaveChangesAsync();
 
-        var handler = new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new PulloutClock(), new PulloutUser());
+        var handler = new PostingSubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new PulloutClock(), new PulloutUser());
         var preview = await handler.Handle(new SubmitPulloutCommand([
             new SubmitPulloutLine(material.MaterialNumber, 300, "Bangalore"),
             new SubmitPulloutLine(material.MaterialNumber, 200, "A-bad")
@@ -127,7 +127,7 @@ public class PulloutAllocationServiceTests
         db.PulloutTransactions.Add(new PulloutTransaction { ReferenceNumber = "PICK-20260916-162051" });
         await db.SaveChangesAsync();
         var clock = new PulloutClock { UtcNow = new(2026, 9, 16, 17, 0, 0, TimeSpan.Zero) };
-        var handler = new GodrejWMS.Application.Features.Pullout.Commands.SubmitPulloutHandler(
+        var handler = new PostingSubmitPulloutHandler(
             db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), clock, new PulloutUser());
         GodrejWMS.Application.Features.Pullout.Commands.SubmitPulloutLine[] lines = [new(123, 1)];
 
@@ -156,7 +156,7 @@ public class PulloutAllocationServiceTests
         await db.SaveChangesAsync();
         db.StockBatches.Add(new StockBatch { MaterialId = material.Id, PalletPositionId = position.Id, MfgMonth = 202601, QuantityBoxes = 10 });
         await db.SaveChangesAsync();
-        var handler = new GodrejWMS.Application.Features.Pullout.Commands.SubmitPulloutHandler(
+        var handler = new PostingSubmitPulloutHandler(
             db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new PulloutClock(), new PulloutUser());
         GodrejWMS.Application.Features.Pullout.Commands.SubmitPulloutLine[] lines = [new(123, 3), new(123, 2)];
         var preview = await handler.Handle(new(lines, WarehouseId: 1, PreviewOnly: true), default);

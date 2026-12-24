@@ -7,92 +7,110 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GodrejWMS.Application.Features.Pullout;
 
+/// <summary>The outcome of checking a location for boxes the picker moves there: <see cref="Error"/> is a hard refusal (no such
+/// location, the same location, inactive, another warehouse, not a good-stock location); <see cref="Warning"/> is a storage rule the
+/// move goes against (over capacity, another material or PKM, the material's level / floor / rack rule) - the picker may still move
+/// the boxes there by submitting again with a reason, because they are already standing in front of the location.</summary>
+public sealed record RelocationCheck(string? Error, string? Warning)
+{
+    public static readonly RelocationCheck Ok = new(null, null);
+}
+
 /// <summary>Rules for putting boxes into a location the Picker chose (the remainder after a partial pick, a corrected pick source).</summary>
 internal static class RelocationRules
 {
-    /// <summary>Null when <paramref name="quantityBoxes"/> of the material may go to <paramref name="destination"/>; otherwise a
-    /// business-friendly reason. The destination must exist (loaded), be active, be an ordinary good-stock location of the same
-    /// warehouse and not the source, and have room under the pallet-size rules: Max Pallets x the smallest pallet size of the
-    /// materials kept there (virtual locations included). A floor location counts pallets per material instead
-    /// (<see cref="StorageRules"/>), including boxes still waiting to be picked there. The material's storage rule (floor only, rack
-    /// only, highest rack level) must allow the destination, unless the user may override it (supervisors).</summary>
-    public static async Task<string?> ValidateDestinationAsync(
-        IApplicationDbContext db, PalletPosition? destination, int materialId, int sourcePalletPositionId, int warehouseId,
-        decimal quantityBoxes, CancellationToken cancellationToken, IPermissionService? permissions = null)
+    /// <summary>Checks <paramref name="quantityBoxes"/> of the material going to <paramref name="destination"/>. Hard errors: the
+    /// destination must exist, not be the source, be active, belong to the same warehouse and be a good-stock location. Everything about
+    /// storage is a warning: the material's storage rule (floor only, rack only, highest level), the pallet-size room (Max Pallets x the
+    /// smallest pallet size kept there; a floor location counts pallets per material, including boxes still waiting to be picked), another
+    /// material on a location that keeps one material, and another PKM where the location type does not allow PKM mixing. Only boxes
+    /// physically there count: a GIT-IN put-away (vehicle not unloaded yet) is a plan the supervisor may still change.</summary>
+    public static async Task<RelocationCheck> CheckDestinationAsync(
+        IApplicationDbContext db, PalletPosition? destination, int materialId, int mfgMonth, int sourcePalletPositionId, int warehouseId,
+        decimal quantityBoxes, CancellationToken cancellationToken)
     {
         if (destination is null)
         {
-            return "The destination location was not found.";
+            return new("The destination location was not found.", null);
         }
 
         if (destination.Id == sourcePalletPositionId)
         {
-            return "The destination must be a different location from the one the stock is in.";
+            return new("The destination must be a different location from the one the stock is in.", null);
         }
 
         if (!destination.IsActive)
         {
-            return $"Location {destination.LocationCode} is not active.";
+            return new($"Location {destination.LocationCode} is not active.", null);
         }
 
         var destinationWarehouseId = destination.Rack?.WarehouseId
             ?? await db.Racks.AsNoTracking().Where(r => r.Id == destination.RackId).Select(r => r.WarehouseId).FirstAsync(cancellationToken);
         if (destinationWarehouseId != warehouseId)
         {
-            return $"Location {destination.LocationCode} belongs to a different warehouse.";
+            return new($"Location {destination.LocationCode} belongs to a different warehouse.", null);
         }
 
         if (destination.LocationSubtypeId != LocationSubtypeIds.Good)
         {
-            return $"Location {destination.LocationCode} is not a good-stock location.";
+            return new($"Location {destination.LocationCode} is not a good-stock location.", null);
         }
 
+        var warnings = new List<string>();
         var rules = await StorageRules.LoadAsync(db, [materialId], cancellationToken);
-        if (rules.Restriction(materialId, destination) is { } restriction && !await GroundFloorRule.CanOverrideAsync(permissions, cancellationToken))
+        if (rules.Restriction(materialId, destination) is { } restriction)
         {
-            return restriction + " A supervisor can override this.";
+            warnings.Add(restriction);
         }
+
+        var contents = await db.StockBatches.AsNoTracking()
+            .Where(b => b.PalletPositionId == destination.Id && b.QuantityBoxes > 0 && b.Material.IsActive)
+            .Select(b => new { b.MaterialId, b.MfgMonth, b.QuantityBoxes, b.Material.PalletCapacityBoxes, b.Material.MaterialNumber })
+            .ToListAsync(cancellationToken);
 
         if (rules.IsMixed(destination))
         {
-            return await ValidateMixedAsync(db, rules, destination, materialId, quantityBoxes, cancellationToken);
+            if (await MixedRoomWarningAsync(db, rules, destination, materialId, quantityBoxes, cancellationToken) is { } room)
+            {
+                warnings.Add(room);
+            }
         }
-
-        var held = await db.StockBatches.AsNoTracking()
-            .Where(b => b.PalletPositionId == destination.Id && b.QuantityBoxes > 0 && b.Material.IsActive)
-            .Select(b => new { b.QuantityBoxes, b.Material.PalletCapacityBoxes })
-            .ToListAsync(cancellationToken);
-        var reserved = await db.InwardPutaways.AsNoTracking()
-            .Where(p => p.PalletPositionId == destination.Id && !p.IsConfirmed && p.ExcludedLocation == null
-                && !p.InwardTransactionLine.InwardTransaction.IsRejected)
-            .SumAsync(p => (decimal?)p.QuantityBoxes, cancellationToken) ?? 0m;
-        var incomingPalletSize = await db.Materials.AsNoTracking()
-            .Where(m => m.Id == materialId).Select(m => m.PalletCapacityBoxes).FirstAsync(cancellationToken);
-
-        var capacity = PalletCapacityCalculator.EffectiveCapacityBoxes(
-            destination.MaxPallets, held.Select(h => h.PalletCapacityBoxes).Append(incomingPalletSize));
-        var occupied = held.Sum(h => h.QuantityBoxes) + reserved;
-        if (occupied + quantityBoxes > capacity)
+        else
         {
-            return $"Location {destination.LocationCode} cannot take {quantityBoxes:0.###} box(es): it already holds {occupied:0.###} " +
-                   $"of its {capacity:0.###}-box capacity (pallet size rules).";
+            var others = contents.Where(c => c.MaterialId != materialId).Select(c => c.MaterialNumber).Distinct().ToList();
+            if (others.Count > 0)
+            {
+                warnings.Add($"Location {destination.LocationCode} already holds another material ({string.Join(", ", others)}).");
+            }
+
+            var incomingPalletSize = await db.Materials.AsNoTracking()
+                .Where(m => m.Id == materialId).Select(m => m.PalletCapacityBoxes).FirstAsync(cancellationToken);
+            var capacity = PalletCapacityCalculator.EffectiveCapacityBoxes(
+                destination.MaxPallets, contents.Select(h => h.PalletCapacityBoxes).Append(incomingPalletSize));
+            var occupied = contents.Sum(h => h.QuantityBoxes);
+            if (occupied + quantityBoxes > capacity)
+            {
+                warnings.Add($"Location {destination.LocationCode} holds {occupied:0.###} of its {capacity:0.###}-box capacity; " +
+                             $"{quantityBoxes:0.###} more make it {occupied + quantityBoxes:0.###} (over capacity).");
+            }
         }
 
-        return null;
+        if (!rules.AllowsPkmMixing(destination)
+            && contents.Any(c => c.MaterialId == materialId && c.MfgMonth != mfgMonth))
+        {
+            warnings.Add($"Location {destination.LocationCode} already holds this material with another PKM.");
+        }
+
+        return warnings.Count == 0 ? RelocationCheck.Ok : new(null, string.Join(" ", warnings));
     }
 
-    private static async Task<string?> ValidateMixedAsync(
+    private static async Task<string?> MixedRoomWarningAsync(
         IApplicationDbContext db, StorageRules rules, PalletPosition destination, int materialId, decimal quantityBoxes, CancellationToken cancellationToken)
     {
         var contents = await db.StockBatches.AsNoTracking()
             .Where(b => b.PalletPositionId == destination.Id && b.QuantityBoxes > 0 && b.Material.IsActive)
             .Select(b => new LocationContent(b.MaterialId, b.MfgMonth, b.QuantityBoxes))
             .ToListAsync(cancellationToken);
-        contents.AddRange(await db.InwardPutaways.AsNoTracking()
-            .Where(p => p.PalletPositionId == destination.Id && !p.IsConfirmed && p.ExcludedLocation == null
-                && !p.InwardTransactionLine.InwardTransaction.IsRejected)
-            .Select(p => new LocationContent(p.InwardTransactionLine.MaterialId, p.InwardTransactionLine.MfgMonth, p.QuantityBoxes))
-            .ToListAsync(cancellationToken));
         if ((await StorageGuard.WaitingPicksAsync(db, rules, [destination], cancellationToken)).TryGetValue(destination.Id, out var waiting))
         {
             contents.AddRange(waiting);
@@ -101,8 +119,8 @@ internal static class RelocationRules
         await StorageGuard.LoadContentMaterialsAsync(db, rules, contents, cancellationToken);
         var spare = StorageGuard.SpareBoxes(rules, destination, materialId, contents);
         return quantityBoxes > spare
-            ? $"Location {destination.LocationCode} cannot take {quantityBoxes:0.###} box(es): it has room for {Math.Max(0, spare):0.###} more of this material " +
-              $"({rules.PalletsUsed(destination, contents.Select(c => (c.MaterialId, c.Boxes)))} of {destination.MaxPallets} pallet(s) in use)."
+            ? $"Location {destination.LocationCode} has room for {Math.Max(0, spare):0.###} more box(es) of this material " +
+              $"({rules.PalletsUsed(destination, contents.Select(c => (c.MaterialId, c.Boxes)))} of {destination.MaxPallets} pallet(s) in use) (over capacity)."
             : null;
     }
 }

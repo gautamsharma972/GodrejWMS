@@ -30,7 +30,7 @@ public class ImportPulloutWorkbookHandlerTests
         db.StockBatches.Add(new StockBatch { MaterialId = material.Id, PalletPositionId = position.Id, MfgMonth = 202601, QuantityBoxes = 1000 });
         db.SaveChangesAsync().GetAwaiter().GetResult();
 
-        var submitHandler = new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new TestClock(), new TestCurrentUser());
+        var submitHandler = new PostingSubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new TestClock(), new TestCurrentUser());
         var mediator = new SingleHandlerMediator(submitHandler);
         var handler = new ImportPulloutWorkbookHandler(new ClosedXmlExcelService(), mediator, db, new TestClock());
         return (db, handler);
@@ -113,6 +113,22 @@ public class ImportPulloutWorkbookHandlerTests
     }
 
     [Fact]
+    public async Task SameVehicleWrittenDifferently_AndDestinationInOtherCase_IsStillSkipped()
+    {
+        var (db, handler) = CreateHandler();
+        using (var first = BuildWorkbook(("S1", "MH12DM0005", "KOLHAPUR DC", null, 40063045, 6)))
+        {
+            Assert.Equal(PulloutSheetImportStatus.Created, (await handler.Handle(new ImportPulloutWorkbookCommand(first, 1), CancellationToken.None)).Single().Status);
+        }
+
+        using var second = BuildWorkbook(("S1", "mh-12 dm 0005", "kolhapur dc", null, 40063045, 9));
+        var outcome = (await handler.Handle(new ImportPulloutWorkbookCommand(second, 1), CancellationToken.None)).Single();
+
+        Assert.Equal(PulloutSheetImportStatus.SkippedDuplicateDestinationVehicle, outcome.Status);
+        Assert.Equal(1, db.PulloutTransactions.Count());
+    }
+
+    [Fact]
     public async Task DifferentVehicle_SameDestination_IsNotTreatedAsDuplicate()
     {
         var (db, handler) = CreateHandler();
@@ -183,7 +199,7 @@ public class ImportPulloutWorkbookHandlerTests
     [Fact]
     public async Task SheetWithUnknownMaterialCode_StillCreatesAPullout_AndLaterSheetsStillProcess()
     {
-        // A material code missing from Material Master doesn't throw - SubmitPulloutHandler
+        // A material code missing from Material Master doesn't throw - PostingSubmitPulloutHandler
         // reports it as a Failed-status line on an otherwise normally-created pullout. The real
         // "doesn't abort the batch" guarantee is the try/catch around each sheet's SubmitPulloutCommand
         // call in ImportPulloutWorkbookHandler; this confirms that path doesn't accidentally skip
@@ -214,7 +230,7 @@ public class ImportPulloutWorkbookHandlerTests
         public DateOnly Today => new(2026, 10, 31);
     }
 
-    private sealed class SingleHandlerMediator(SubmitPulloutHandler submitHandler) : IMediator
+    private sealed class SingleHandlerMediator(PostingSubmitPulloutHandler submitHandler) : IMediator
     {
         public Task<TResponse> Send<TResponse>(IRequest<TResponse> request, CancellationToken cancellationToken = default)
         {

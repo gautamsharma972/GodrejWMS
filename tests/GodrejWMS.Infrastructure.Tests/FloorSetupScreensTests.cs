@@ -209,6 +209,38 @@ public class FloorSetupScreensTests
         Assert.Empty(db.StoragePalletSizes);
     }
 
+    [Fact]
+    public async Task MaterialLists_GiveNoAopFloorSize_ToAMaterialWithoutAnAopCode()
+    {
+        // A material with no AOP Code must not pick up another material's floor size as its "AOP floor size" (a null-safe comparison
+        // matched every material-level row - wrong, and on production data it scanned the whole table per material and timed out the export).
+        var (db, withAop, aop) = await SeedMaterialAsync();
+        if (!db.SkuMovementTypes.Any()) db.SkuMovementTypes.Add(new SkuMovementType { Id = SkuMovementTypeIds.SlowMoving, Code = "SLOW", DisplayName = "Slow-moving" });
+        if (!db.Seasons.Any()) db.Seasons.Add(new Season { Id = SeasonIds.Rainy, Code = "RAINY", DisplayName = "Rainy" });
+        db.StoragePalletSizes.Add(new StoragePalletSize { AopDescriptionId = aop.Id, LocationTypeId = LocationTypeIds.Floor, PalletCapacityBoxes = 45 });
+        var noAop = new Material
+        {
+            MaterialNumber = 40000002, Description = "M2", DesignType = "D1", PackSize = 24, GrossWeightKg = 0.5m, LengthMm = 100,
+            WidthMm = 100, HeightMm = 100, PalletCapacityBoxes = 40, SeasonId = SeasonIds.Rainy, MovementTypeId = SkuMovementTypeIds.SlowMoving
+        };
+        db.Materials.Add(noAop);
+        await db.SaveChangesAsync();
+
+        var list = await new GodrejWMS.Application.Features.Materials.Queries.GetMaterialsHandler(db)
+            .Handle(new GodrejWMS.Application.Features.Materials.Queries.GetMaterialsQuery(PageSize: 100), Ct);
+        var single = await new GodrejWMS.Application.Features.Materials.Queries.GetMaterialByIdHandler(db)
+            .Handle(new GodrejWMS.Application.Features.Materials.Queries.GetMaterialByIdQuery(noAop.Id), Ct);
+
+        var listed = list.Items.Single(m => m.Id == noAop.Id);
+        Assert.Null(listed.AopFloorPalletCapacityBoxes);
+        Assert.Null(listed.EffectiveFloorPalletCapacityBoxes);
+        Assert.Null(single.AopFloorPalletCapacityBoxes);
+        Assert.Null(single.FloorPalletCapacityBoxes);
+        // The material with an AOP Code still gets both sizes.
+        var mapped = list.Items.Single(m => m.Id == withAop.Id);
+        Assert.Equal((30, 45), (mapped.FloorPalletCapacityBoxes, mapped.AopFloorPalletCapacityBoxes));
+    }
+
     private static async Task<(AppDbContext Db, Material Material, AopDescription Aop)> SeedMaterialAsync()
     {
         var db = WithTypes();
@@ -254,7 +286,9 @@ public class FloorSetupScreensTests
     {
         var (db, _, _) = await SeedMaterialAsync();
         var excel = new ClosedXmlExcelService();
-        var handler = new ImportMaterialsFromExcelHandler(db, excel, TestClock, TestUser);
+        var handler = new ImportMaterialsFromExcelHandler(db, excel, TestClock, TestUser,
+            new GodrejWMS.Infrastructure.Services.EfUnitOfWork((GodrejWMS.Infrastructure.Persistence.AppDbContext)db),
+            Microsoft.Extensions.Options.Options.Create(new GodrejWMS.Application.Common.PalletizationOptions()));
 
         var old = await handler.Handle(new ImportMaterialsFromExcelCommand(MaterialSheet(storage: null)), Ct);
         Assert.Equal((1, 0), (old.Updated, old.Errors.Count));

@@ -34,13 +34,13 @@ public class RefreshPulloutPicksTests
 
     private static async Task UploadInwardAsync(AppDbContext db, decimal quantity, string pkm)
     {
-        var submit = new SubmitInwardHandler(
+        var submit = new PostingSubmitInwardHandler(
             db, TestServices.Placement(db, new PalletAllocationService(db, new SvcClock())), TestServices.Uow(db), new SvcClock(), new SvcUser());
         await submit.Handle(new SubmitInwardCommand([new SubmitInwardLine(40000001, quantity, pkm)], WarehouseId: 1), default);
     }
 
     private static Task PullOutAsync(AppDbContext db, decimal quantity) =>
-        new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
+        new PostingSubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
             .Handle(new SubmitPulloutCommand([new SubmitPulloutLine(40000001, quantity)], WarehouseId: 1), default);
 
     private static decimal Total(AppDbContext db) => db.StockBatches.AsNoTracking().Sum(b => (decimal?)b.QuantityBoxes) ?? 0;

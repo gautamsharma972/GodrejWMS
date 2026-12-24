@@ -1,5 +1,9 @@
 # WMS Pickers - Android app (TWA)
 
+> **Note (24 Dec 2026):** the package name `in.logivue.gcpl.wms.pickers` is now used by the native mobile app in `mobile/`.
+> `wwwroot/.well-known/assetlinks.json` carries that app's signing fingerprint and also lets it share saved passwords with this
+> site (`get_login_creds`). A TWA built from this folder would need its own package name or the same signing key.
+
 This turns the already-live PWA at `https://gcpl.logivue.in/` into a real, sideloadable `.apk` -
 a Trusted Web Activity (TWA): a thin Android wrapper that launches the site full-screen with its
 own launcher icon, no browser address bar. It is **not** a native rewrite; it's the same web app,

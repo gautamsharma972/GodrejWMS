@@ -138,7 +138,7 @@ public class PulloutPickLocationChangeTests
             new StockBatch { MaterialId = material.Id, PalletPositionId = alternate.Id, MfgMonth = 202609, QuantityBoxes = 10 });
         await db.SaveChangesAsync();
 
-        var submit = new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new ChangeClock(), new ChangeUser());
+        var submit = new PostingSubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new ChangeClock(), new ChangeUser());
         var requestLines = new[] { new SubmitPulloutLine(material.MaterialNumber, 30) };
         var preview = await submit.Handle(new(requestLines, WarehouseId: 1, PreviewOnly: true), default);
         var originalPick = Assert.Single(Assert.Single(preview.Lines).Picks);

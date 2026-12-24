@@ -2,10 +2,15 @@ using System.Security.Cryptography;
 using GodrejWMS.Application.Common.Interfaces;
 using GodrejWMS.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GodrejWMS.Infrastructure.Services;
 
-public sealed class UserManagementService(UserManager<ApplicationUser> userManager) : IUserManagementService
+/// <summary>Every call gets its own scope, so its UserManager (and Identity's DbContext) reads the user fresh. On the web a scoped
+/// UserManager lives as long as the browser connection and keeps the first copy of each user it loaded; once anything else changed that
+/// user (a password reset, a login, the API) the stale copy's ConcurrencyStamp made the next save fail with
+/// "Optimistic concurrency failure, object has been modified".</summary>
+public sealed class UserManagementService(IServiceScopeFactory scopeFactory) : IUserManagementService
 {
     public async Task<IReadOnlyList<UserAccountDto>> ListUsersAsync(CancellationToken cancellationToken)
     {
@@ -18,6 +23,8 @@ public sealed class UserManagementService(UserManager<ApplicationUser> userManag
 
     public async Task<IReadOnlyList<UserAccountDto>> ListAllUsersAsync(CancellationToken cancellationToken)
     {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var users = userManager.Users.ToList();
         var result = new List<UserAccountDto>(users.Count);
         foreach (var user in users)
@@ -30,6 +37,8 @@ public sealed class UserManagementService(UserManager<ApplicationUser> userManag
 
     public async Task<UserAccountDto?> GetUserAsync(string userId, CancellationToken cancellationToken)
     {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var user = await userManager.FindByIdAsync(userId);
         if (user is null)
         {
@@ -42,6 +51,8 @@ public sealed class UserManagementService(UserManager<ApplicationUser> userManag
     public async Task<(string UserId, string TemporaryPassword)> CreateUserAsync(
         string email, string fullName, string role, CancellationToken cancellationToken)
     {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var user = new ApplicationUser
         {
             UserName = email,
@@ -69,6 +80,8 @@ public sealed class UserManagementService(UserManager<ApplicationUser> userManag
 
     public async Task SetActiveAsync(string userId, bool isActive, CancellationToken cancellationToken)
     {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var user = await userManager.FindByIdAsync(userId)
             ?? throw new InvalidOperationException("User not found.");
         user.IsActive = isActive;
@@ -89,6 +102,8 @@ public sealed class UserManagementService(UserManager<ApplicationUser> userManag
 
     public async Task UpdateUserAsync(string userId, string email, string fullName, CancellationToken cancellationToken)
     {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var user = await userManager.FindByIdAsync(userId)
             ?? throw new InvalidOperationException("User not found.");
 
@@ -106,6 +121,8 @@ public sealed class UserManagementService(UserManager<ApplicationUser> userManag
 
     public async Task DeleteUserAsync(string userId, CancellationToken cancellationToken)
     {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var user = await userManager.FindByIdAsync(userId)
             ?? throw new InvalidOperationException("User not found.");
         var result = await userManager.DeleteAsync(user);
@@ -117,6 +134,8 @@ public sealed class UserManagementService(UserManager<ApplicationUser> userManag
 
     public async Task SetRoleAsync(string userId, string role, CancellationToken cancellationToken)
     {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var user = await userManager.FindByIdAsync(userId)
             ?? throw new InvalidOperationException("User not found.");
         var currentRoles = await userManager.GetRolesAsync(user);
@@ -143,6 +162,8 @@ public sealed class UserManagementService(UserManager<ApplicationUser> userManag
 
     public async Task<string> ResetPasswordAsync(string userId, CancellationToken cancellationToken)
     {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var user = await userManager.FindByIdAsync(userId)
             ?? throw new InvalidOperationException("User not found.");
 

@@ -179,6 +179,7 @@ api.MapMaterialsEndpoints();
 api.MapInwardNoPkmEndpoints();
 api.MapRacksEndpoints();
 api.MapPulloutEndpoints();
+api.MapPendingOrderEndpoints();
 api.MapPickerPutawayEndpoints();
 api.MapCycleCountEndpoints();
 api.MapProductivityEndpoints();

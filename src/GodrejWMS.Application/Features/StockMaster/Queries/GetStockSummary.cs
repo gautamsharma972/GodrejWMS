@@ -97,26 +97,27 @@ public sealed class GetStockSummaryHandler(IApplicationDbContext db, IOptions<St
         var putawayQueueTransactions = await waitingPutaways.Select(p => p.InwardTransactionLine.InwardTransactionId).Distinct().CountAsync(cancellationToken);
 
         // GRNs awaiting confirmation: something still to put away, or everything submitted and waiting for the supervisor's Confirm.
+        // Pending = uploaded and not initiated yet + initiated + partly done (the uploaded ones have no put-away yet).
         var pendingPutawayTransactions = await db.InwardTransactions
-            .CountAsync(t => !t.IsRejected && t.Lines.SelectMany(l => l.Putaways).Any(p =>
+            .CountAsync(t => !t.IsRejected && (t.Status == GodrejWMS.Domain.Enums.OrderStatus.Draft || t.Lines.SelectMany(l => l.Putaways).Any(p =>
                 (!p.IsPickerPlaced && !p.IsExcludedLocked && p.ExcludedLocation == null && (t.PostedAt != null || !p.IsConfirmed))
-                || (p.IsPickerPlaced && !p.IsExcludedLocked && p.ExcludedLocation != label)), cancellationToken);
+                || (p.IsPickerPlaced && !p.IsExcludedLocked && p.ExcludedLocation != label))), cancellationToken);
 
         // Pullouts posted on upload whose Loading Completed has not been pressed yet - the same pick-lists the Picker Pick-list screen shows.
         // One with no pick at all (nothing could be allocated) has nothing to pick or confirm, so it is not counted.
         var pendingPulloutTransactions = await db.PulloutTransactions
-            .CountAsync(t => !t.IsRejected && t.IsConfirmed && t.ConfirmedAt == null && t.UploadHash != null
-                && t.Lines.Any(l => l.Picks.Any()), cancellationToken);
+            .CountAsync(t => !t.IsRejected && (t.Status == GodrejWMS.Domain.Enums.OrderStatus.Draft
+                || (t.IsConfirmed && t.ConfirmedAt == null && t.UploadHash != null && t.Lines.Any(l => l.Picks.Any()))), cancellationToken);
 
         // Exceptions of open work only, so the figure returns to zero once the work is dealt with: GRNs not confirmed yet (some location not
         // locked, or no location at all) and pullouts not loading-completed. Rejected ones are left out.
         var inwardExceptionLines = await db.InwardTransactionLines
-            .CountAsync(l => l.Status != AllocationStatus.Fulfilled && !l.InwardTransaction.IsRejected
+            .CountAsync(l => l.Status != AllocationStatus.Fulfilled && l.Status != AllocationStatus.Pending && !l.InwardTransaction.IsRejected
                 && (!l.InwardTransaction.Lines.SelectMany(x => x.Putaways).Any()
                     || l.InwardTransaction.Lines.SelectMany(x => x.Putaways).Any(p => !p.IsExcludedLocked)), cancellationToken);
 
         var pulloutExceptionLines = await db.PulloutTransactionLines
-            .CountAsync(l => l.Status != AllocationStatus.Fulfilled && !l.PulloutTransaction.IsRejected
+            .CountAsync(l => l.Status != AllocationStatus.Fulfilled && l.Status != AllocationStatus.Pending && !l.PulloutTransaction.IsRejected
                 && l.PulloutTransaction.IsConfirmed && l.PulloutTransaction.ConfirmedAt == null, cancellationToken);
 
         var todayInwardTransactions = await db.InwardTransactions

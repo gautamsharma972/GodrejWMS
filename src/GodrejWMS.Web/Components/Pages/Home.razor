@@ -66,6 +66,20 @@
                     </a>
                     </PermissionAuthorize>
                 </PermissionAuthorize>
+                <PermissionAuthorize Permission="@PermissionKeys.Inward.ViewPending">
+                    <a class="picker-action-card" href="pending-inward">
+                        @if (_pickerCounts.PendingInward > 0)
+                        {
+                            <span class="picker-action-badge" title="@_pickerCounts.PendingInward GRN(s) waiting for Initiate Unloading">@(_pickerCounts.PendingInward > 99 ? "99+" : _pickerCounts.PendingInward)</span>
+                        }
+                        <span class="picker-action-icon"><i class="bi bi-truck" aria-hidden="true"></i></span>
+                        <span class="picker-action-content">
+                            <strong>Pending Inward</strong>
+                            <small>Trucks waiting to unload. Initiate Unloading to start the put-away.</small>
+                        </span>
+                        <span class="picker-action-arrow" aria-hidden="true"><i class="bi bi-arrow-right"></i></span>
+                    </a>
+                </PermissionAuthorize>
                 <PermissionAuthorize Permission="@PermissionKeys.Inward.AssignPkm">
                     <a class="picker-action-card" href="inward-picker">
                         @if (_pickerCounts.PutawayGrns > 0)
@@ -76,6 +90,20 @@
                         <span class="picker-action-content">
                             <strong>Inward (Putaway)</strong>
                             <small>Confirm or change the location, quantity and PKM of each put-away.</small>
+                        </span>
+                        <span class="picker-action-arrow" aria-hidden="true"><i class="bi bi-arrow-right"></i></span>
+                    </a>
+                </PermissionAuthorize>
+                <PermissionAuthorize Permission="@PermissionKeys.Pullout.ViewPending">
+                    <a class="picker-action-card" href="pending-pullout">
+                        @if (_pickerCounts.PendingPullouts > 0)
+                        {
+                            <span class="picker-action-badge" title="@_pickerCounts.PendingPullouts pull-out(s) waiting for Initiate Loading">@(_pickerCounts.PendingPullouts > 99 ? "99+" : _pickerCounts.PendingPullouts)</span>
+                        }
+                        <span class="picker-action-icon"><i class="bi bi-truck-flatbed" aria-hidden="true"></i></span>
+                        <span class="picker-action-content">
+                            <strong>Pending Pull-out</strong>
+                            <small>Orders waiting to load. Initiate Loading to start picking.</small>
                         </span>
                         <span class="picker-action-arrow" aria-hidden="true"><i class="bi bi-arrow-right"></i></span>
                     </a>
@@ -327,7 +355,9 @@ else
         if (!_hasDashboardAccess)
         {
             if (await PermissionService.HasPermissionAsync(PermissionKeys.Inward.AssignPkm)
-                || await PermissionService.HasPermissionAsync(PermissionKeys.Pullout.Pick))
+                || await PermissionService.HasPermissionAsync(PermissionKeys.Pullout.Pick)
+                || await PermissionService.HasPermissionAsync(PermissionKeys.Inward.ViewPending)
+                || await PermissionService.HasPermissionAsync(PermissionKeys.Pullout.ViewPending))
             {
                 _pickerCounts = await Mediator.Send(new GetPickerPendingCountsQuery());
             }

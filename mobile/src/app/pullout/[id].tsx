@@ -1,8 +1,9 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { ApiError } from "../../api/client";
-import { changePulloutPickLocation, confirmPullout, confirmPulloutPicklist, getPulloutDetail } from "../../api/endpoints";
+import { changePulloutPickLocation, confirmPullout, confirmPulloutPicklist, getPulloutDetail, initiatePullout, refreshPulloutPick } from "../../api/endpoints";
+import { OrderLinksCard } from "../../components/OrderLinksCard";
 import { useAuth } from "../../auth/AuthContext";
 import {
   PulloutPickLocationChangeModal,
@@ -37,6 +38,8 @@ export default function PulloutDetailScreen() {
   const [confirmPick, setConfirmPick] = useState<ConfirmablePick | null>(null);
   const [isConfirmingPicklist, setIsConfirmingPicklist] = useState(false);
   const [picklistError, setPicklistError] = useState<string | null>(null);
+  const [isRefreshingPick, setIsRefreshingPick] = useState(false);
+  const [isInitiating, setIsInitiating] = useState(false);
 
   const load = useCallback(async () => {
     if (!token || !id) return;
@@ -143,6 +146,48 @@ export default function PulloutDetailScreen() {
     }
   };
 
+  const handleRefreshPick = async () => {
+    setIsRefreshingPick(true);
+    try {
+      const result = await refreshPulloutPick(token, detail.referenceNumber);
+      successPulse();
+      Alert.alert("Pick refreshed", result.stillShortBoxes > 0
+        ? `Picks re-chosen from the stock available now. ${result.stillShortBoxes} box(es) are still short.`
+        : "Picks re-chosen from the stock available now.");
+      await load();
+    } catch (err) {
+      errorPulse();
+      Alert.alert("Could not refresh the pick", err instanceof ApiError || err instanceof Error ? err.message : "Unexpected error.");
+    } finally {
+      setIsRefreshingPick(false);
+    }
+  };
+
+  const runInitiate = async () => {
+    setIsInitiating(true);
+    try {
+      const result = await initiatePullout(token, detail.id);
+      successPulse();
+      const picked = result.lines.reduce((sum, l) => sum + l.pickedQuantityBoxes, 0);
+      const requested = result.lines.reduce((sum, l) => sum + l.requestedQuantityBoxes, 0);
+      Alert.alert("Loading started", `${picked} of ${requested} box(es) have picks and show as GIT-OUT until picked.`);
+      await load();
+    } catch (err) {
+      errorPulse();
+      Alert.alert("Could not initiate loading", err instanceof ApiError || err instanceof Error ? err.message : "Unexpected error.");
+    } finally {
+      setIsInitiating(false);
+    }
+  };
+
+  const handleInitiate = () =>
+    Alert.alert("Initiate Loading?", `${detail.referenceNumber}: picks are given now (oldest PKM first) and the boxes are taken from stock.`, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Yes, start", onPress: () => void runInitiate() },
+    ]);
+
+  const canRefreshPick = permissions.includes("Pullout.RefreshPick") && posted && !picklistConfirmed && !!detail.canRefreshPick;
+
   const handlePickConfirmed = async (_result: ConfirmPickResult) => {
     setConfirmPick(null);
     // No confirmation dialog - the pick row itself already shows the outcome
@@ -163,6 +208,17 @@ export default function PulloutDetailScreen() {
               <Text style={styles.reference} numberOfLines={1}>{detail.referenceNumber}</Text>
               <Text style={styles.subtitle}>{formatDateTime(detail.createdAt)}</Text>
             </View>
+            {canRefreshPick && (
+              <TouchableOpacity
+                style={styles.iconAction}
+                onPress={handleRefreshPick}
+                disabled={isRefreshingPick}
+                accessibilityRole="button"
+                accessibilityLabel="Refresh Pick"
+              >
+                {isRefreshingPick ? <ActivityIndicator size="small" color={colors.primary} /> : <AppIcon name="refresh-outline" size={20} color={colors.primary} />}
+              </TouchableOpacity>
+            )}
           </View>
           <View style={styles.progressHeader}>
             <Text style={styles.progressLabel}>Picking progress</Text>
@@ -170,15 +226,25 @@ export default function PulloutDetailScreen() {
           </View>
           <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${progress}%` }]} /></View>
         </View>
+        <OrderLinksCard pulloutId={Number(id)} refreshKey={detail} />
         {pickerView && (
           <View style={styles.confirmedBanner}>
             <Text style={styles.confirmedBannerText}>
               {picklistConfirmed
                 ? "This pick-list is confirmed."
                 : posted
-                  ? "Stock for this pullout was deducted when it was uploaded. Confirm each pick as you take it, then press Loading Completed."
+                  ? "Stock for this pullout was deducted when loading was initiated. Confirm each pick as you take it, then press Loading Completed."
                   : "This legacy pullout has allocated picks. Confirm each pick as you take it; inventory will be posted when you press Loading Completed."}
             </Text>
+          </View>
+        )}
+        {detail.isPending && !detail.isRejected && (
+          <View style={styles.pendingBanner}>
+            <Text style={styles.pendingBannerTitle}>Pending Pull-out</Text>
+            <Text style={styles.pendingBannerText}>This pull-out is saved but not started. No stock is taken and no pick is given until Initiate Loading.</Text>
+            {permissions.includes("Pullout.InitiateLoading") && (
+              <Button title="Initiate Loading" onPress={handleInitiate} loading={isInitiating} style={{ marginTop: spacing.sm }} />
+            )}
           </View>
         )}
         {detail.isRejected && (
@@ -213,6 +279,7 @@ export default function PulloutDetailScreen() {
                   moveToPalletPositionId: pick.moveToPalletPositionId,
                   moveToLocationCode: pick.moveToLocationCode,
                   moveQuantityBoxes: pick.moveQuantityBoxes,
+                  moveApplied: pick.moveApplied,
                 });
                 return (
                   <TouchableOpacity
@@ -375,7 +442,7 @@ export default function PulloutDetailScreen() {
         )}
       </ScrollView>
 
-      {!pickerView && !detail.isConfirmed && !detail.isRejected && (
+      {!pickerView && !detail.isPending && !detail.isConfirmed && !detail.isRejected && (
         <View style={styles.actionBar}>
           <View style={styles.actionCopy}>
             <Text style={styles.actionLabel}>{totalPicked} / {totalRequested} boxes</Text>
@@ -464,6 +531,10 @@ const styles = themed(() => ({
   picklistHint: { ...typography.caption, color: colors.textSecondary, textAlign: "center", marginTop: spacing.sm },
   confirmedBanner: { backgroundColor: colors.successSoft, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.lg },
   confirmedBannerText: { color: colors.successText, fontWeight: "700", fontSize: 13 },
+  pendingBanner: { backgroundColor: colors.infoSoft, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.lg },
+  pendingBannerTitle: { color: colors.infoText, fontWeight: "800", fontSize: 14 },
+  pendingBannerText: { color: colors.infoText, fontSize: 13, marginTop: 2 },
+  iconAction: { width: 40, height: 40, borderRadius: radius.md, borderWidth: 1, borderColor: colors.primaryBorder, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
   rejectedBanner: { backgroundColor: colors.dangerSoft, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.lg },
   rejectedBannerText: { color: colors.dangerText, fontWeight: "700", fontSize: 13 },
   sectionHeading: { flexDirection: "row", alignItems: "center", marginBottom: spacing.sm, paddingHorizontal: 2 },

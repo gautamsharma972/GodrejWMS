@@ -49,7 +49,6 @@ public sealed class SubmitInwardWithoutPkmValidator : AbstractValidator<SubmitIn
 
 public sealed class SubmitInwardWithoutPkmHandler(
     IApplicationDbContext db,
-    IInwardPlacementService placement,
     IUnitOfWork uow,
     IDateTimeProvider clock,
     ICurrentUserService currentUser) : IRequestHandler<SubmitInwardWithoutPkmCommand, InwardResultDto>
@@ -77,7 +76,7 @@ public sealed class SubmitInwardWithoutPkmHandler(
             .Where(m => m.IsActive && materialCodes.Contains(m.MaterialNumber))
             .ToDictionaryAsync(m => m.MaterialNumber, cancellationToken);
 
-        // Re-uploading the same file must not create a second order.
+        // Re-uploading the same file must not create a second order (a pending order counts; a rejected one does not).
         var uploadHash = UploadFingerprint.Compute(
             request.WarehouseId,
             [request.VehicleNumber, request.LrNumber, request.ReceivedFrom, "NOPKM"],
@@ -89,7 +88,7 @@ public sealed class SubmitInwardWithoutPkmHandler(
         if (duplicate is not null)
         {
             throw new InvalidOperationException(
-                $"This file was already uploaded and posted as {duplicate} within the last 24 hours, so it was not posted again. Reject {duplicate} first if it must be uploaded again.");
+                $"This file was already uploaded as {duplicate} within the last 24 hours, so it was not saved again. Reject {duplicate} first if it must be uploaded again.");
         }
 
         var createdAt = clock.UtcNow;
@@ -103,22 +102,15 @@ public sealed class SubmitInwardWithoutPkmHandler(
             LrNumber = request.LrNumber,
             ReceivedFrom = request.ReceivedFrom,
             UploadHeaderJson = request.UploadHeaderJson,
-            UploadHash = uploadHash,
+            Status = Domain.Enums.OrderStatus.Draft,
+            UploadFingerprint = uploadHash,
             IsPkmless = true
         };
 
         db.InwardTransactions.Add(transaction);
         var resultLines = new List<InwardLineResultDto>();
 
-        // Same deterministic ordering rationale as SubmitInwardHandler - by material code, then
-        // design type, so a material's lines (and materials of one design) land together rather
-        // than scattering by entry order. No PKM to order by here.
-        var orderedLines = requestLines
-            .OrderBy(l => l.MaterialCode)
-            .ThenBy(l => materialsByCode.TryGetValue(l.MaterialCode, out var m) ? m.DesignType : string.Empty, StringComparer.Ordinal)
-            .ToList();
-
-        foreach (var line in orderedLines)
+        foreach (var line in requestLines)
         {
             if (!materialsByCode.TryGetValue(line.MaterialCode, out var material))
             {
@@ -136,30 +128,10 @@ public sealed class SubmitInwardWithoutPkmHandler(
                 continue;
             }
 
-            var placed = await placement.PlaceLineAsync(transaction, material, line.QuantityBoxes, mfgMonth: null, request.WarehouseId, cancellationToken);
-            var transactionLine = placed.Line;
-            var reservedRows = placed.Placed;
-            var allocation = placed.Allocation;
-
+            InwardSubmissionLogic.AddPendingLine(transaction, material, null, line.QuantityBoxes);
             resultLines.Add(new InwardLineResultDto(
-                material.MaterialNumber,
-                material.Description,
-                "No PKM",
-                line.QuantityBoxes,
-                allocation.AllocatedQuantityBoxes,
-                allocation.Status,
-                allocation.Remarks,
-                reservedRows
-                    .OrderBy(r => r.LocationCode)
-                    .Select(r => new InwardAllocationLineDto(
-                        r.LocationCode,
-                        r.Putaway.QuantityBoxes,
-                        r.Reason,
-                        IsConfirmed: r.Putaway.IsConfirmed,
-                        PutawayId: r.Putaway.Id,
-                        IsVirtual: r.IsVirtual))
-                    .ToList(),
-                IsConfirmed: transactionLine.Putaways.Count == 0));
+                material.MaterialNumber, material.Description, "No PKM", line.QuantityBoxes, 0,
+                Domain.Enums.AllocationStatus.Pending, InwardSubmissionLogic.PendingRemark, [], IsConfirmed: false));
         }
 
         // Sheet rows that could not even be read as a material line still carry boxes: record them against the
@@ -181,11 +153,12 @@ public sealed class SubmitInwardWithoutPkmHandler(
 
         return new InwardResultDto(
             transaction.Id, transaction.ReferenceNumber, transaction.CreatedAt, resultLines,
-            IsConfirmed: resultLines.All(l => l.IsConfirmed),
+            IsConfirmed: false,
             VehicleNumber: transaction.VehicleNumber,
             LrNumber: transaction.LrNumber,
             UploadHeaderJson: transaction.UploadHeaderJson,
             ReceivedFrom: transaction.ReceivedFrom,
-            UnsavedLines: InwardUnsavedLineMapper.From(transaction));
+            UnsavedLines: InwardUnsavedLineMapper.From(transaction),
+            IsPending: true);
     }
 }

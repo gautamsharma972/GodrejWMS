@@ -12,7 +12,8 @@ using System.Text.Json;
 
 namespace GodrejWMS.Application.Features.Pullout.Commands;
 
-/// <summary>Posts a new pullout on upload (the picks are allocated and deducted from inventory at once, with ledger entries),
+/// <summary>Saves a new pullout as a pending order (reference given, requested lines stored; no FIFO pick, reservation, GIT tag or
+/// deduction - Initiate Loading, <see cref="InitiatePulloutCommand"/>, does that exactly as this upload used to do it at once),
 /// or - only with <paramref name="PreviewOnly"/>, kept for orders still pending from before posting on upload - saves a
 /// pending preview, refreshes an existing draft, or confirms reviewed picks.
 /// <paramref name="HeaderFields"/> and <paramref name="WarehouseId"/> are only applied on the very
@@ -78,6 +79,8 @@ public sealed class SubmitPulloutHandler(
                 throw new InvalidOperationException("This pullout was rejected and can no longer be refreshed or confirmed.");
             if (transaction.IsConfirmed)
                 throw new InvalidOperationException("This pullout has already been confirmed.");
+            // A pending order is started only through Initiate Loading, never through the old saved-preview refresh/confirm.
+            OrderGuards.EnsureStarted(transaction);
             await CycleCountFreeze.EnsureNotFrozenAsync(db, clock, transaction.WarehouseId, cancellationToken);
             savedPreview = JsonSerializer.Deserialize<PulloutResultDto>(transaction.PreviewJson!)!;
             lines = savedPreview.Lines.Select(l => new SubmitPulloutLine(l.MaterialNumber, l.RequestedQuantityBoxes, l.PlantName, l.Priority, l.MaterialDescription)).ToList();
@@ -96,13 +99,13 @@ public sealed class SubmitPulloutHandler(
             {
                 var since = createdAt - UploadFingerprint.DuplicateWindow;
                 var duplicate = await db.PulloutTransactions.AsNoTracking()
-                    .Where(t => t.WarehouseId == request.WarehouseId.Value && t.UploadHash == uploadHash && !t.IsRejected && t.CreatedAt >= since)
+                    .Where(t => t.WarehouseId == request.WarehouseId.Value && t.UploadFingerprint == uploadHash && !t.IsRejected && t.CreatedAt >= since)
                     .Select(t => t.ReferenceNumber)
                     .FirstOrDefaultAsync(cancellationToken);
                 if (duplicate is not null)
                 {
                     throw new InvalidOperationException(
-                        $"This file was already uploaded and posted as {duplicate} within the last 24 hours, so it was not posted again. Reject {duplicate} first if it must be uploaded again.");
+                        $"This file was already uploaded as {duplicate} within the last 24 hours, so it was not saved again. Reject {duplicate} first if it must be uploaded again.");
                 }
             }
 
@@ -112,7 +115,10 @@ public sealed class SubmitPulloutHandler(
                 ReferenceNumber = await NextReferenceAsync(createdAt, cancellationToken), CreatedAt = createdAt,
                 CreatedByUserId = currentUser.UserId, IsConfirmed = false,
                 ClientIndentNumber = request.ClientIndentNumber,
-                UploadHash = uploadHash
+                UploadFingerprint = uploadHash,
+                // The old saved-preview path (PreviewOnly) still allocates at once; a normal upload is a pending order.
+                Status = request.PreviewOnly ? Domain.Enums.OrderStatus.Started : Domain.Enums.OrderStatus.Draft,
+                UploadHash = request.PreviewOnly ? uploadHash : null
             };
             if (request.HeaderFields is { } fields)
             {
@@ -129,6 +135,166 @@ public sealed class SubmitPulloutHandler(
             }
         }
 
+        if (reference is null && !request.PreviewOnly)
+        {
+            return await SaveDraftAsync(transaction, lines, cancellationToken);
+        }
+
+        var (resultLines, proposedLines, materials) = await PlanAsync(db, allocator, lines, transaction.WarehouseId,
+            reference is null ? null : transaction.Id, cancellationToken);
+        var headerFields = PulloutHeader(transaction);
+        var warehouseAddress = await db.Warehouses.AsNoTracking()
+            .Where(w => w.Id == transaction.WarehouseId)
+            .Select(w => w.Address)
+            .FirstOrDefaultAsync(cancellationToken);
+        var result = new PulloutResultDto(transaction.ReferenceNumber, transaction.CreatedAt, resultLines, headerFields, warehouseAddress);
+        if (request.ConfirmedPreview is not null)
+        {
+            if (!SamePicks(savedPreview!, request.ConfirmedPreview))
+                throw new InvalidOperationException("The saved picks have changed. Reload the pullout, review them, then confirm again.");
+            if (!savedPreview!.Lines.Any(l => l.PickedQuantityBoxes > 0))
+                throw new InvalidOperationException("No pickable stock is available. Refresh the picks when stock is available.");
+
+            result = savedPreview;
+        }
+
+        try
+        {
+            if (request.ConfirmedPreview is not null)
+            {
+                // The saved allocation may contain an audited operator location override. Apply the
+                // reviewed picks exactly as saved instead of silently recomputing FIFO locations.
+                foreach (var entry in db.ChangeTracker.Entries<StockBatch>().ToList())
+                    entry.State = EntityState.Detached;
+                await ApplySavedPicksAsync(result, materials, cancellationToken);
+                transaction.IsConfirmed = true;
+                transaction.ConfirmedAt = clock.UtcNow;
+                transaction.ConfirmedByUserId = currentUser.UserId;
+                transaction.ConfirmedByUserName = currentUser.UserName;
+            }
+            else
+            {
+                db.PulloutTransactionLines.RemoveRange(transaction.Lines);
+                transaction.Lines = proposedLines;
+                transaction.PreviewJson = JsonSerializer.Serialize(result);
+                if (reference is null) db.PulloutTransactions.Add(transaction);
+                await TouchReservedStockAsync(proposedLines, cancellationToken);
+            }
+            transaction.RowVersion++;
+            result = await SaveWithNewReferenceOnClashAsync(transaction, result, reference is null, cancellationToken);
+            return result;
+        }
+        catch
+        {
+            db.ChangeTracker.Clear();
+            throw;
+        }
+    }
+
+    /// <summary>The upload of a pending order: header and requested lines only. Unknown materials are listed in the result (as the
+    /// upload always did) but cannot be stored as lines.</summary>
+    private async Task<PulloutResultDto> SaveDraftAsync(PulloutTransaction transaction, IReadOnlyList<SubmitPulloutLine> lines, CancellationToken cancellationToken)
+    {
+        var materials = await db.Materials.AsNoTracking()
+            .Where(m => lines.Select(l => l.MaterialCode).Contains(m.MaterialNumber))
+            .ToDictionaryAsync(m => m.MaterialNumber, cancellationToken);
+        var resultLines = new List<PulloutLineResultDto>();
+        foreach (var line in MergePlantLines(lines))
+        {
+            if (!materials.TryGetValue(line.MaterialCode, out var material))
+            {
+                var description = string.IsNullOrWhiteSpace(line.MaterialDescription) ? "(unknown material)" : line.MaterialDescription;
+                resultLines.Add(new(line.MaterialCode, description, line.QuantityBoxes, 0,
+                    Domain.Enums.AllocationStatus.Failed, "Material code not found in Material Master.", [], line.PlantName, line.Priority));
+                continue;
+            }
+
+            transaction.Lines.Add(new PulloutTransactionLine
+            {
+                MaterialId = material.Id, RequestedQuantityBoxes = line.QuantityBoxes, PickedQuantityBoxes = 0,
+                Status = Domain.Enums.AllocationStatus.Pending, Remarks = PendingRemark,
+                PlantName = line.PlantName, Priority = line.Priority
+            });
+            resultLines.Add(new(material.MaterialNumber, material.Description, line.QuantityBoxes, 0,
+                Domain.Enums.AllocationStatus.Pending, PendingRemark, [], line.PlantName, line.Priority));
+        }
+
+        var warehouseAddress = await db.Warehouses.AsNoTracking()
+            .Where(w => w.Id == transaction.WarehouseId)
+            .Select(w => w.Address)
+            .FirstOrDefaultAsync(cancellationToken);
+        var result = new PulloutResultDto(transaction.ReferenceNumber, transaction.CreatedAt, resultLines, PulloutHeader(transaction), warehouseAddress)
+        {
+            IsPending = true
+        };
+        transaction.PreviewJson = JsonSerializer.Serialize(result);
+        db.PulloutTransactions.Add(transaction);
+        try
+        {
+            var saved = await SaveWithNewReferenceOnClashAsync(transaction, result, isNew: true, cancellationToken);
+            return saved with { Id = transaction.Id };
+        }
+        catch
+        {
+            db.ChangeTracker.Clear();
+            throw;
+        }
+    }
+
+    public const string PendingRemark = "Waiting for Initiate Loading.";
+
+    internal static PulloutLoadingSheetFieldsDto PulloutHeader(PulloutTransaction transaction) => new(
+        transaction.TransportName, transaction.VehicleNumber, transaction.GateNumber, transaction.DriverNumber,
+        transaction.PlanTime, transaction.DateText, transaction.StartTime, transaction.EndTime,
+        transaction.WeightText, transaction.VolumeText);
+
+    /// <summary>Saves; a clash on the unique reference (two uploads taking the same sequence number at once) gets the next free number
+    /// and is saved again. A concurrency conflict (stock taken by another order) is passed on, so the caller's retry runs the order again.</summary>
+    private async Task<PulloutResultDto> SaveWithNewReferenceOnClashAsync(
+        PulloutTransaction transaction, PulloutResultDto result, bool isNew, CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+                return result;
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                throw;
+            }
+            catch (DbUpdateException) when (isNew && attempt < 4)
+            {
+                // The unique reference index arbitrates simultaneous requests for the same sequence.
+                if (!await db.PulloutTransactions.AsNoTracking().AnyAsync(
+                    t => t.ReferenceNumber == transaction.ReferenceNumber, cancellationToken))
+                    throw;
+                foreach (var entry in db.ChangeTracker.Entries<ActivityLog>()
+                    .Where(e => e.State == EntityState.Added).ToList())
+                    entry.State = EntityState.Detached;
+                transaction.ReferenceNumber = await NextReferenceAsync(transaction.CreatedAt, cancellationToken);
+                result = result with { ReferenceNumber = transaction.ReferenceNumber };
+                transaction.PreviewJson = JsonSerializer.Serialize(result);
+            }
+        }
+    }
+
+    private static List<SubmitPulloutLine> MergePlantLines(IReadOnlyList<SubmitPulloutLine> lines) => lines
+        .GroupBy(l => new PlantLineKey(l.MaterialCode, NormalizePlantKey(l.PlantName)))
+        .Select(g => new SubmitPulloutLine(
+            g.Key.MaterialCode,
+            g.Sum(l => l.QuantityBoxes),
+            g.Select(l => l.PlantName?.Trim()).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)),
+            g.Select(l => l.Priority?.Trim()).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)),
+            g.Select(l => l.MaterialDescription?.Trim()).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n))))
+        .ToList();
+
+    /// <summary>FIFO for every requested line, exactly as the upload always planned it (shared by Initiate Loading).</summary>
+    internal static async Task<(List<PulloutLineResultDto> ResultLines, List<PulloutTransactionLine> ProposedLines, Dictionary<long, Material> Materials)> PlanAsync(
+        IApplicationDbContext db, IPulloutAllocationService allocator, IReadOnlyList<SubmitPulloutLine> lines, int warehouseId,
+        int? excludePulloutTransactionId, CancellationToken cancellationToken)
+    {
         var materials = await db.Materials.AsNoTracking()
             .Where(m => lines.Select(l => l.MaterialCode).Contains(m.MaterialNumber))
             .ToDictionaryAsync(m => m.MaterialNumber, cancellationToken);
@@ -166,8 +332,8 @@ public sealed class SubmitPulloutHandler(
             // lines in input order. Calling the preview allocator once per plant would allow the
             // same stock batch to be proposed more than once.
             var allocation = await allocator.AllocateAsync(
-                material.Id, materialLines.Sum(l => l.QuantityBoxes), transaction.WarehouseId, cancellationToken,
-                preview: true, excludePulloutTransactionId: reference is null ? null : transaction.Id);
+                material.Id, materialLines.Sum(l => l.QuantityBoxes), warehouseId, cancellationToken,
+                preview: true, excludePulloutTransactionId: excludePulloutTransactionId);
             var availablePicks = new Queue<RemainingPick>(allocation.Picks.Select(p => new RemainingPick(
                 p.LocationCode, p.MfgMonth, p.QuantityBoxes)));
 
@@ -205,98 +371,11 @@ public sealed class SubmitPulloutHandler(
                     line.PlantName, line.Priority));
             }
         }
-        var headerFields = new PulloutLoadingSheetFieldsDto(
-            transaction.TransportName, transaction.VehicleNumber, transaction.GateNumber, transaction.DriverNumber,
-            transaction.PlanTime, transaction.DateText, transaction.StartTime, transaction.EndTime,
-            transaction.WeightText, transaction.VolumeText);
-        var warehouseAddress = await db.Warehouses.AsNoTracking()
-            .Where(w => w.Id == transaction.WarehouseId)
-            .Select(w => w.Address)
-            .FirstOrDefaultAsync(cancellationToken);
-        var result = new PulloutResultDto(transaction.ReferenceNumber, transaction.CreatedAt, resultLines, headerFields, warehouseAddress);
-        if (request.ConfirmedPreview is not null)
-        {
-            if (!SamePicks(savedPreview!, request.ConfirmedPreview))
-                throw new InvalidOperationException("The saved picks have changed. Reload the pullout, review them, then confirm again.");
-            if (!savedPreview!.Lines.Any(l => l.PickedQuantityBoxes > 0))
-                throw new InvalidOperationException("No pickable stock is available. Refresh the picks when stock is available.");
-
-            result = savedPreview;
-        }
-
-        try
-        {
-            if (request.ConfirmedPreview is not null)
-            {
-                // The saved allocation may contain an audited operator location override. Apply the
-                // reviewed picks exactly as saved instead of silently recomputing FIFO locations.
-                foreach (var entry in db.ChangeTracker.Entries<StockBatch>().ToList())
-                    entry.State = EntityState.Detached;
-                await ApplySavedPicksAsync(result, materials, cancellationToken);
-                transaction.IsConfirmed = true;
-                transaction.ConfirmedAt = clock.UtcNow;
-                transaction.ConfirmedByUserId = currentUser.UserId;
-                transaction.ConfirmedByUserName = currentUser.UserName;
-            }
-            else
-            {
-                db.PulloutTransactionLines.RemoveRange(transaction.Lines);
-                transaction.Lines = proposedLines;
-                transaction.PreviewJson = JsonSerializer.Serialize(result);
-                if (reference is null) db.PulloutTransactions.Add(transaction);
-                if (reference is null && !request.PreviewOnly)
-                {
-                    // Boxes of inward put-aways the picker has not placed yet become PICK-RESERVED (read before the deduction).
-                    await PutawayPickReservation.ReserveAsync(db, transaction.ReferenceNumber, proposedLines, clock.UtcNow, cancellationToken);
-                    // Posted on upload: the picks are deducted from inventory right now, in this order's transaction.
-                    await DeductAsync(transaction, proposedLines, cancellationToken);
-                    // Posted, but the pick-list is only "confirmed" (ConfirmedAt) once the picker has confirmed every pick and
-                    // pressed Confirm on the pullout - see ConfirmPulloutPicklistCommand.
-                    transaction.IsConfirmed = true;
-                }
-                else
-                {
-                    await TouchReservedStockAsync(proposedLines, cancellationToken);
-                }
-            }
-            transaction.RowVersion++;
-            for (var attempt = 0; ; attempt++)
-            {
-                try
-                {
-                    await db.SaveChangesAsync(cancellationToken);
-                    break;
-                }
-                catch (DbUpdateConcurrencyException)
-                {
-                    throw new InvalidOperationException(
-                        "Stock was reserved by another pullout while this order was being uploaded. Upload or refresh the order again to allocate the remaining available stock.");
-                }
-                catch (DbUpdateException) when (reference is null && attempt < 4)
-                {
-                    // The unique reference index arbitrates simultaneous requests for the same sequence.
-                    if (!await db.PulloutTransactions.AsNoTracking().AnyAsync(
-                        t => t.ReferenceNumber == transaction.ReferenceNumber, cancellationToken))
-                        throw;
-                    foreach (var entry in db.ChangeTracker.Entries<ActivityLog>()
-                        .Where(e => e.State == EntityState.Added).ToList())
-                        entry.State = EntityState.Detached;
-                    transaction.ReferenceNumber = await NextReferenceAsync(transaction.CreatedAt, cancellationToken);
-                    result = result with { ReferenceNumber = transaction.ReferenceNumber };
-                    transaction.PreviewJson = JsonSerializer.Serialize(result);
-                }
-            }
-            return result;
-        }
-        catch
-        {
-            db.ChangeTracker.Clear();
-            throw;
-        }
+        return (resultLines, proposedLines, materials);
     }
 
     /// <summary>Deducts every pick of a newly uploaded order from inventory through the shared posting service.</summary>
-    private async Task DeductAsync(PulloutTransaction transaction, IReadOnlyList<PulloutTransactionLine> lines, CancellationToken cancellationToken)
+    internal static async Task DeductAsync(IApplicationDbContext db, IStockPostingService posting, PulloutTransaction transaction, IReadOnlyList<PulloutTransactionLine> lines, CancellationToken cancellationToken)
     {
         var positionIds = lines.SelectMany(l => l.Picks).Select(p => p.PalletPositionId).Distinct().ToList();
         if (positionIds.Count == 0)
@@ -368,7 +447,9 @@ public sealed class SubmitPulloutHandler(
         }
     }
 
-    private async Task<string> NextReferenceAsync(DateTimeOffset createdAt, CancellationToken cancellationToken)
+    private Task<string> NextReferenceAsync(DateTimeOffset createdAt, CancellationToken cancellationToken) => NextReferenceAsync(db, createdAt, cancellationToken);
+
+    internal static async Task<string> NextReferenceAsync(IApplicationDbContext db, DateTimeOffset createdAt, CancellationToken cancellationToken)
     {
         var prefix = $"PICK-{createdAt:yyyyMMdd}-";
         var references = await db.PulloutTransactions.AsNoTracking()

@@ -49,7 +49,10 @@ public sealed class GetPulloutDetailHandler(IApplicationDbContext db)
                 preview.Lines.Select(l => new PulloutDetailLineDto(l.MaterialNumber, l.MaterialDescription,
                     l.RequestedQuantityBoxes, l.PickedQuantityBoxes, l.Status, l.Remarks, MergePicks(l.Picks), l.PlantName, l.Priority)).ToList(), false,
                 transaction.IsRejected, transaction.RejectedAt, transaction.RejectedByUserName, transaction.RejectionReason,
-                preview.HeaderFields, warehouseAddress);
+                preview.HeaderFields, warehouseAddress)
+            {
+                IsPending = transaction.Status == Domain.Enums.OrderStatus.Draft
+            };
         }
 
         // Boxes of this pullout's picks that sit on inward put-aways reserved for it (the GRN is still being unloaded / put away).
@@ -108,7 +111,8 @@ public sealed class GetPulloutDetailHandler(IApplicationDbContext db)
                         p.MoveToPalletPositionId,
                         p.MoveToPalletPosition != null ? p.MoveToPalletPosition.LocationCode : null,
                         p.MoveQuantityBoxes,
-                        TakeOnVehicle(l.MaterialId, p.MfgMonth, p.PalletPositionId, p.QuantityBoxes)))
+                        TakeOnVehicle(l.MaterialId, p.MfgMonth, p.PalletPositionId, p.QuantityBoxes),
+                        p.MoveAppliedAt != null))
                     .ToList(),
                 l.PlantName,
                 l.Priority))
@@ -130,7 +134,12 @@ public sealed class GetPulloutDetailHandler(IApplicationDbContext db)
 
         return new PulloutDetailDto(transaction.Id, transaction.ReferenceNumber, transaction.CreatedAt, lines, transaction.IsConfirmed,
             transaction.IsRejected, transaction.RejectedAt, transaction.RejectedByUserName, transaction.RejectionReason,
-            headerFields, warehouseAddress, pickingConfirmed, transaction.ConfirmedAt, transaction.ConfirmedByUserName, canRefreshPick);
+            headerFields, warehouseAddress, pickingConfirmed, transaction.ConfirmedAt, transaction.ConfirmedByUserName, canRefreshPick)
+        {
+            IsPending = transaction.Status == Domain.Enums.OrderStatus.Draft,
+            InitiatedAt = transaction.InitiatedAt,
+            InitiatedByUserName = transaction.InitiatedByUserName
+        };
     }
 
     private static IReadOnlyList<PulloutPickDto> MergePicks(IEnumerable<PulloutPickDto> picks) =>
@@ -152,7 +161,8 @@ public sealed class GetPulloutDetailHandler(IApplicationDbContext db)
                 group.All(pick => pick.PickedQuantityBoxes is not null) ? group.Sum(pick => pick.PickedQuantityBoxes) : null,
                 group.First().MoveToPalletPositionId,
                 group.First().MoveToLocationCode,
-                group.First().MoveQuantityBoxes))
+                group.First().MoveQuantityBoxes,
+                MoveApplied: group.First().MoveApplied))
             .OrderBy(pick => pick.MfgMonthLabel)
             .ThenBy(pick => pick.LocationCode)
             .ToList();

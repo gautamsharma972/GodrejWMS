@@ -226,6 +226,7 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 app.MapAdditionalIdentityEndpoints();
+GodrejWMS.Web.AppLinksEndpoints.MapAppLinks(app); // iOS Password AutoFill (apple-app-site-association)
 
 // Apply pending database schema/table migrations. No application, demo-data, reference-data,
 // role, or user seeders run during startup.

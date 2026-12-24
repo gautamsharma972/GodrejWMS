@@ -114,6 +114,33 @@ public sealed class GetPendingConfirmationReportHandler(IApplicationDbContext db
                     : "All picks submitted - waiting for the supervisor to confirm"));
         }
 
+        // Uploaded orders not initiated yet: nothing is posted, so no stock is ahead of or behind the shelf - listed so pending work is complete.
+        var pendingQuery = db.InwardTransactions.AsNoTracking().Where(t => !t.IsRejected && t.Status == GodrejWMS.Domain.Enums.OrderStatus.Draft);
+        var pendingPulloutQuery = db.PulloutTransactions.AsNoTracking().Where(t => !t.IsRejected && t.Status == GodrejWMS.Domain.Enums.OrderStatus.Draft);
+        if (request.WarehouseId is { } wh3)
+        {
+            pendingQuery = pendingQuery.Where(t => t.WarehouseId == wh3);
+            pendingPulloutQuery = pendingPulloutQuery.Where(t => t.WarehouseId == wh3);
+        }
+
+        foreach (var d in await pendingQuery.Select(t => new { t.Id, t.ReferenceNumber, t.CreatedAt,
+                     WarehouseCode = db.Warehouses.Where(w => w.Id == t.WarehouseId).Select(w => w.Code).FirstOrDefault(),
+                     Boxes = t.Lines.Sum(l => (decimal?)l.RequestedQuantityBoxes) ?? 0m }).ToListAsync(cancellationToken))
+        {
+            var age = (now - d.CreatedAt).TotalHours;
+            rows.Add(new PendingConfirmationRowDto("GRN", d.Id, d.ReferenceNumber, d.CreatedAt, age, age >= overdueHours, d.WarehouseCode ?? "-",
+                0, 0m, 0, 0m, $"Pending Inward - waiting for Initiate Unloading ({d.Boxes:0.###} box(es), nothing posted yet)"));
+        }
+
+        foreach (var d in await pendingPulloutQuery.Select(t => new { t.Id, t.ReferenceNumber, t.CreatedAt,
+                     WarehouseCode = db.Warehouses.Where(w => w.Id == t.WarehouseId).Select(w => w.Code).FirstOrDefault(),
+                     Boxes = t.Lines.Sum(l => (decimal?)l.RequestedQuantityBoxes) ?? 0m }).ToListAsync(cancellationToken))
+        {
+            var age = (now - d.CreatedAt).TotalHours;
+            rows.Add(new PendingConfirmationRowDto("Pullout", d.Id, d.ReferenceNumber, d.CreatedAt, age, age >= overdueHours, d.WarehouseCode ?? "-",
+                0, 0m, 0, 0m, $"Pending Pull-out - waiting for Initiate Loading ({d.Boxes:0.###} box(es), nothing deducted yet)"));
+        }
+
         rows = rows.OrderByDescending(r => r.AgeHours).ToList();
         return new PendingConfirmationReportDto(
             rows,

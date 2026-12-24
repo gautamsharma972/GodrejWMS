@@ -10,9 +10,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GodrejWMS.Application.Features.Pullout.Commands;
 
-/// <summary>Where the boxes left at the pick location after a partial pick should go (e.g. 45 of 50 picked from a top-level bin, the
-/// other 5 moved to a ground-level location). Only the choice is recorded with the pick: nothing moves until the picker confirms the
-/// whole pick-list, and it is optional.</summary>
+/// <summary>Where the boxes left at the pick location after a partial pick should go (e.g. 38 of 40 picked from a top-level bin, the
+/// other 2 moved to a ground-level location). On a posted pullout the boxes are moved in stock the moment the picker submits, and that
+/// move is final. Optional.</summary>
 public sealed record PulloutRemainderMove(int DestinationPalletPositionId, decimal QuantityBoxes);
 
 /// <summary>The Picker's confirmation of one pick of a posted pullout: the quantity really picked - fewer or more than the system
@@ -20,7 +20,13 @@ public sealed record PulloutRemainderMove(int DestinationPalletPositionId, decim
 /// at that location should go. It can be changed again until the pick-list is confirmed. Stock only changes when the pick-list is
 /// confirmed (<see cref="ConfirmPulloutPicklistCommand"/>): a shortfall - up to the whole allocation when 0 is entered - goes back to stock, extra boxes are deducted and the chosen
 /// remainder move is carried out then.</summary>
-public sealed record ConfirmPulloutPickCommand(int PickId, decimal PickedQuantityBoxes, PulloutRemainderMove? MoveRemaining = null)
+/// <param name="AcknowledgeWarning">Submit again after a storage warning on the move (over capacity, other material / PKM, level): the
+/// move is then made anyway, with <paramref name="OverrideReason"/> recorded.</param>
+/// <param name="MoveIsNew"><paramref name="MoveRemaining"/> is a new move of boxes standing at the pick location now - also when an
+/// earlier move of this pick was already made (that one stays as it is; the two add up). Sent by the current web and mobile apps.
+/// Without it (older app versions) a move equal to the one already made is read as that same move sent again.</param>
+public sealed record ConfirmPulloutPickCommand(int PickId, decimal PickedQuantityBoxes, PulloutRemainderMove? MoveRemaining = null,
+    bool AcknowledgeWarning = false, string? OverrideReason = null, bool MoveIsNew = false)
     : IRequest<ConfirmPulloutPickResult>;
 
 /// <param name="ReturnedToStockBoxes">Boxes not found, which go back to stock when the pick-list is confirmed.</param>
@@ -33,7 +39,9 @@ public sealed record ConfirmPulloutPickResult(
     decimal MovedBoxes,
     decimal RemainingAtSourceBoxes,
     string? DestinationLocationCode,
-    decimal AdditionalBoxes = 0);
+    decimal AdditionalBoxes = 0,
+    /// <summary>Set when nothing was saved: the move goes against a storage rule. Submit again with a reason to move the boxes anyway.</summary>
+    string? Warning = null);
 
 public sealed class ConfirmPulloutPickValidator : AbstractValidator<ConfirmPulloutPickCommand>
 {
@@ -127,8 +135,31 @@ public sealed class ConfirmPulloutPickHandler(
         var moved = 0m;
         string? destinationCode = null;
         int? destinationId = null;
+        PalletPosition? destination = null;
+        // An applied move is final: the boxes are already standing in the other location, and nothing moves them back.
+        var moveAlreadyApplied = pick.MoveAppliedAt is not null;
+        var requestedMove = request.MoveRemaining;
+        if (moveAlreadyApplied && requestedMove is not null && !request.MoveIsNew)
+        {
+            // An older app re-sends the move it shows from the last submit. That is the same move again, never a second one - but when
+            // this submit also hands boxes back, the picker most likely meant to move those too, so say so instead of ignoring it.
+            var sameAsApplied = requestedMove.DestinationPalletPositionId == pick.MoveToPalletPositionId
+                && requestedMove.QuantityBoxes == pick.MoveQuantityBoxes;
+            if (!sameAsApplied || shortfall > 0)
+            {
+                var movedTo = pick.MoveToPalletPositionId is int movedToId
+                    ? await db.PalletPositions.AsNoTracking().Where(p => p.Id == movedToId).Select(p => p.LocationCode).FirstOrDefaultAsync(cancellationToken)
+                    : null;
+                throw new InvalidOperationException(
+                    $"{pick.MoveQuantityBoxes:0.###} box(es) of this pick were already moved to {movedTo ?? "another location"}, and that move is final. " +
+                    "Update the app to move more boxes from this pick, or submit the pick without a move.");
+            }
+
+            requestedMove = null;
+        }
+
         // Nothing picked means nothing to carry out of the bin: a remainder move only makes sense after a real pick.
-        if (request.MoveRemaining is { } move && request.PickedQuantityBoxes > 0)
+        if (requestedMove is { } move && request.PickedQuantityBoxes > 0)
         {
             if (move.QuantityBoxes > remaining)
             {
@@ -136,13 +167,27 @@ public sealed class ConfirmPulloutPickHandler(
                     $"Only {remaining:0.###} box(es) remain at {source.LocationCode}; {move.QuantityBoxes:0.###} cannot be moved.");
             }
 
-            var destination = await db.PalletPositions.Include(p => p.Rack)
+            destination = await db.PalletPositions.Include(p => p.Rack)
                 .FirstOrDefaultAsync(p => p.Id == move.DestinationPalletPositionId, cancellationToken);
-            var problem = await RelocationRules.ValidateDestinationAsync(
-                db, destination, line.MaterialId, source.Id, transaction.WarehouseId, move.QuantityBoxes, cancellationToken, permissions);
-            if (problem is not null)
+            var check = await RelocationRules.CheckDestinationAsync(
+                db, destination, line.MaterialId, pick.MfgMonth, source.Id, transaction.WarehouseId, move.QuantityBoxes, cancellationToken);
+            if (check.Error is not null)
             {
-                throw new InvalidOperationException(problem);
+                throw new InvalidOperationException(check.Error);
+            }
+
+            if (check.Warning is not null)
+            {
+                if (!request.AcknowledgeWarning)
+                {
+                    return new ConfirmPulloutPickResult(transaction.ReferenceNumber, request.PickedQuantityBoxes, 0, 0, remaining, destination!.LocationCode,
+                        Warning: check.Warning + " Enter a reason and submit again to move the boxes there anyway.");
+                }
+
+                if (string.IsNullOrWhiteSpace(request.OverrideReason))
+                {
+                    throw new InvalidOperationException("Enter a reason to move the boxes there anyway.");
+                }
             }
 
             moved = move.QuantityBoxes;
@@ -150,16 +195,24 @@ public sealed class ConfirmPulloutPickHandler(
             destinationId = destination.Id;
         }
 
+        var now = clock.UtcNow;
         if (transaction.IsConfirmed)
         {
             // Boxes the picker is now taking beyond what is already counted for this pick (also: raising the quantity again after a
-            // shortfall was settled): the GRN's put-away rows tagged for this pullout are reserved again; stock for them is taken at Loading Completed.
+            // shortfall was settled): the GRN's put-away rows tagged for this pullout are reserved, and the boxes are deducted from stock
+            // NOW, so the books match the shelf at once. The pick's quantity becomes what was picked, so Loading Completed deducts nothing more.
             var extraNow = request.PickedQuantityBoxes - planned;
             if (extraNow > 0)
             {
                 var probe = new PulloutTransactionLine { MaterialId = line.MaterialId };
                 probe.Picks.Add(new PulloutPick { PalletPositionId = source.Id, MfgMonth = pick.MfgMonth, QuantityBoxes = extraNow });
-                await PutawayPickReservation.ReserveAsync(db, transaction.ReferenceNumber, [probe], clock.UtcNow, cancellationToken);
+                await PutawayPickReservation.ReserveAsync(db, transaction.ReferenceNumber, [probe], now, cancellationToken);
+                await posting.ApplyAsync(
+                    new StockPostingContext(StockLedgerEntryTypes.PickChange, "PICK", transaction.ReferenceNumber, "Extra boxes picked"),
+                    [new StockChange(line.MaterialId, pick.MfgMonth, LocationSubtypeIds.Good, source, -extraNow)], cancellationToken);
+                pick.QuantityBoxes = request.PickedQuantityBoxes;
+                line.PickedQuantityBoxes += extraNow;
+                SetLineStatus(line);
             }
 
             // Boxes the picker did not find (up to all of them): they are still on the inward vehicle, or simply not there. They go back to
@@ -175,26 +228,62 @@ public sealed class ConfirmPulloutPickHandler(
                 // The allocation now stands at what was really picked, as it does once the pick-list is confirmed.
                 pick.QuantityBoxes = request.PickedQuantityBoxes;
                 line.PickedQuantityBoxes -= shortfall;
-                line.Status = line.PickedQuantityBoxes >= line.RequestedQuantityBoxes
-                    ? AllocationStatus.Fulfilled
-                    : line.PickedQuantityBoxes > 0 ? AllocationStatus.Partial : AllocationStatus.Failed;
-                line.Remarks = line.Status == AllocationStatus.Fulfilled
-                    ? null
-                    : $"Picker picked {line.PickedQuantityBoxes:0.###} of {line.RequestedQuantityBoxes:0.###} box(es).";
+                SetLineStatus(line);
+            }
+
+            // The remainder move happens in stock right now, in the same save as the pick (final: nothing ever moves it back).
+            if (moved > 0)
+            {
+                await posting.ApplyAsync(
+                    new StockPostingContext(StockLedgerEntryTypes.PickRelocate, "PICK", transaction.ReferenceNumber,
+                        $"Remainder moved from {source.LocationCode}" + (string.IsNullOrWhiteSpace(request.OverrideReason) ? "" : $" - {request.OverrideReason!.Trim()}")),
+                    [
+                        new StockChange(line.MaterialId, pick.MfgMonth, LocationSubtypeIds.Good, source, -moved),
+                        new StockChange(line.MaterialId, pick.MfgMonth, LocationSubtypeIds.Good, destination!, moved)
+                    ],
+                    cancellationToken);
+                pick.MoveAppliedAt = now;
             }
         }
 
-        // Only the picker's decision is recorded; stock does not change until the pick-list is confirmed.
-        pick.PickedAt = clock.UtcNow;
+        // Only the picker's decision is recorded (an older unposted pullout moves stock when its pick-list is confirmed).
+        pick.PickedAt = now;
         pick.PickedByUserId = currentUser.UserId;
         pick.PickedByUserName = currentUser.UserName;
         pick.PickedQuantityBoxes = request.PickedQuantityBoxes;
-        pick.MoveToPalletPositionId = destinationId;
-        pick.MoveQuantityBoxes = destinationId is null ? null : moved;
+        if (moveAlreadyApplied)
+        {
+            // A further move adds to the one already made; the pick shows the total and the latest destination (each move is in the ledger).
+            if (moved > 0)
+            {
+                pick.MoveToPalletPositionId = destinationId;
+                pick.MoveQuantityBoxes = (pick.MoveQuantityBoxes ?? 0m) + moved;
+                if (!string.IsNullOrWhiteSpace(request.OverrideReason))
+                {
+                    pick.MoveOverrideReason = request.OverrideReason.Trim();
+                }
+            }
+        }
+        else
+        {
+            pick.MoveToPalletPositionId = destinationId;
+            pick.MoveQuantityBoxes = destinationId is null ? null : moved;
+            pick.MoveOverrideReason = destinationId is null || string.IsNullOrWhiteSpace(request.OverrideReason) ? null : request.OverrideReason.Trim();
+        }
 
         transaction.RowVersion++;
         await db.SaveChangesAsync(cancellationToken);
         return new ConfirmPulloutPickResult(
             transaction.ReferenceNumber, request.PickedQuantityBoxes, shortfall, moved, remaining - moved, destinationCode, extra);
+    }
+
+    private static void SetLineStatus(PulloutTransactionLine line)
+    {
+        line.Status = line.PickedQuantityBoxes >= line.RequestedQuantityBoxes
+            ? AllocationStatus.Fulfilled
+            : line.PickedQuantityBoxes > 0 ? AllocationStatus.Partial : AllocationStatus.Failed;
+        line.Remarks = line.Status == AllocationStatus.Fulfilled
+            ? null
+            : $"Picker picked {line.PickedQuantityBoxes:0.###} of {line.RequestedQuantityBoxes:0.###} box(es).";
     }
 }

@@ -116,7 +116,13 @@ public sealed class GetMaterialsHandler(IApplicationDbContext db)
                 db.StoragePalletSizes.Where(s => s.MaterialId == m.Id && s.LocationTypeId == LocationTypeIds.Floor).Select(s => (int?)s.PalletCapacityBoxes).FirstOrDefault(),
                 m.AopDescription == null ? null : m.AopDescription.StorageMode,
                 m.AopDescription == null ? null : m.AopDescription.MaxRackLevel,
-                db.StoragePalletSizes.Where(s => s.AopDescriptionId == m.AopDescriptionId && s.LocationTypeId == LocationTypeIds.Floor).Select(s => (int?)s.PalletCapacityBoxes).FirstOrDefault()));
+                // Only when the material has an AOP Code: a null-safe comparison would match every material-level row (and scan the whole
+                // table once per material without an AOP Code, which timed out the Excel export).
+                m.AopDescriptionId == null
+                    ? null
+                    : db.StoragePalletSizes.Where(s => s.AopDescriptionId != null && s.AopDescriptionId == m.AopDescriptionId && s.LocationTypeId == LocationTypeIds.Floor)
+                        .Select(s => (int?)s.PalletCapacityBoxes).FirstOrDefault(),
+                m.StackNorm));
 
         return PaginatedList<MaterialDto>.CreateAsync(projected, request.PageNumber, request.PageSize);
     }

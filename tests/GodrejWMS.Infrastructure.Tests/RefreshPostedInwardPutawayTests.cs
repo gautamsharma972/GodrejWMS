@@ -29,7 +29,7 @@ public class RefreshPostedInwardPutawayTests
         db.Materials.Add(material);
         await db.SaveChangesAsync();
 
-        var submit = new SubmitInwardHandler(
+        var submit = new PostingSubmitInwardHandler(
             db, TestServices.Placement(db, new PalletAllocationService(db, new SvcClock())), TestServices.Uow(db), new SvcClock(), new SvcUser());
         await submit.Handle(new SubmitInwardCommand([new SubmitInwardLine(material.MaterialNumber, 130, "OCT|2026")], WarehouseId: 1), default);
         return (db, material, db.InwardTransactions.AsNoTracking().Single().Id);
@@ -157,7 +157,7 @@ public class RefreshPostedInwardPutawayTests
         }
 
         await db.SaveChangesAsync();
-        var submit = new SubmitInwardHandler(
+        var submit = new PostingSubmitInwardHandler(
             db, TestServices.Placement(db, new PalletAllocationService(db, new SvcClock())), TestServices.Uow(db), new SvcClock(), new SvcUser());
         await submit.Handle(new SubmitInwardCommand(
             [new SubmitInwardLine(40000001, 80, "OCT|2026"), new SubmitInwardLine(40000002, 80, "OCT|2026")], WarehouseId: 1), default);

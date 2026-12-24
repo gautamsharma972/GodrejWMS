@@ -10,7 +10,7 @@ namespace GodrejWMS.Infrastructure.Tests;
 
 public class RejectPulloutTests
 {
-    private static async Task<(AppDbContext Db, SubmitPulloutHandler Submit, string Reference)> SeedPendingPulloutAsync()
+    private static async Task<(AppDbContext Db, PostingSubmitPulloutHandler Submit, string Reference)> SeedPendingPulloutAsync()
     {
         var db = TestDbContextFactory.Create();
         var rack = new Rack { Code = "A", Columns = 1, Levels = 1 };
@@ -23,7 +23,7 @@ public class RejectPulloutTests
         db.StockBatches.Add(new StockBatch { MaterialId = material.Id, PalletPositionId = position.Id, MfgMonth = 202601, QuantityBoxes = 10 });
         await db.SaveChangesAsync();
 
-        var submit = new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new TestClock(), new TestCurrentUser());
+        var submit = new PostingSubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new TestClock(), new TestCurrentUser());
         var preview = await submit.Handle(new([new SubmitPulloutLine(123, 4)], WarehouseId: 1, PreviewOnly: true), CancellationToken.None);
         return (db, submit, preview.ReferenceNumber);
     }
@@ -81,17 +81,19 @@ public class RejectPulloutTests
     }
 
     [Fact]
-    public async Task Reject_OfAConfirmedPullout_PutsTheStockBack()
+    public async Task Reject_OfAFullyConfirmedPullout_IsRefused_AndTheStockStaysDeducted()
     {
         var (db, submit, reference) = await SeedPendingPulloutAsync();
         var saved = GetSavedPreview(db, reference);
         await submit.Handle(new([new SubmitPulloutLine(123, 4)], saved), CancellationToken.None); // legacy confirm: ConfirmedAt is set
         Assert.Equal(6, db.StockBatches.Single().QuantityBoxes);
 
-        await Reject(db).Handle(new RejectPulloutCommand(reference, "Wrong request"), CancellationToken.None);
+        var blocked = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Reject(db).Handle(new RejectPulloutCommand(reference, "Wrong request"), CancellationToken.None));
 
-        Assert.True(db.PulloutTransactions.Single().IsRejected);
-        Assert.Equal(10, db.StockBatches.Single().QuantityBoxes);
+        Assert.Contains("Loading Completed", blocked.Message);
+        Assert.False(db.PulloutTransactions.Single().IsRejected);
+        Assert.Equal(6, db.StockBatches.Single().QuantityBoxes);
     }
 
     [Fact]

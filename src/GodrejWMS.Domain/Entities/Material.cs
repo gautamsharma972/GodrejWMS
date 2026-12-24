@@ -45,6 +45,9 @@ public class Material : AuditableEntity
     /// <summary>Boxes that fit on one pallet for this material (warehouse standard is 40).</summary>
     public int PalletCapacityBoxes { get; set; } = 40;
 
+    /// <summary>Number of box layers the material may be stacked, as given by the business. 0 = not given.</summary>
+    public int StackNorm { get; set; }
+
     public int MovementTypeId { get; set; } = SkuMovementTypeIds.SlowMoving;
     public SkuMovementType MovementType { get; set; } = null!;
 

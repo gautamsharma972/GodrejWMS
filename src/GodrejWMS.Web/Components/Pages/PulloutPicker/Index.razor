@@ -192,7 +192,7 @@
                                             <br /><span class="small text-warning-emphasis">@row.Pick.OnVehicleBoxes.ToString("0.###") box(es) may still be on the inward vehicle - not yet put away at @row.Pick.LocationCode. @(row.Done ? $"Picked {(row.Pick.PickedQuantityBoxes ?? row.Pick.QuantityBoxes):0.###}." : "To pick.")</span>
                                         }
                                     </span>
-                                    <span class="status-pill @(row.Done ? "success" : "warning")" title="@(row.Pick.MoveToLocationCode is null ? null : $"{row.Pick.MoveQuantityBoxes:0.###} box(es) will move to {row.Pick.MoveToLocationCode} when the pick-list is confirmed")">@(row.Pick.OnVehicleBoxes > 0 ? row.Pick.LocationCode : row.Done ? $"Picked {(row.Pick.PickedQuantityBoxes ?? row.Pick.QuantityBoxes):0.###}" + (row.Pick.MoveToLocationCode is null ? "" : $" · move {row.Pick.MoveQuantityBoxes:0.###} to {row.Pick.MoveToLocationCode}") : "To pick")</span>
+                                    <span class="status-pill @(row.Done ? "success" : "warning")" title="@(row.Pick.MoveToLocationCode is null ? null : $"{row.Pick.MoveQuantityBoxes:0.###} box(es) moved to {row.Pick.MoveToLocationCode}")">@(row.Pick.OnVehicleBoxes > 0 ? row.Pick.LocationCode : row.Done ? $"Picked {(row.Pick.PickedQuantityBoxes ?? row.Pick.QuantityBoxes):0.###}" + (row.Pick.MoveToLocationCode is null ? "" : $" · move {row.Pick.MoveQuantityBoxes:0.###} to {row.Pick.MoveToLocationCode}") : "To pick")</span>
                                 </button>
                             }
                         </div>
@@ -253,6 +253,25 @@
                             {
                                 <div class="alert alert-danger" role="alert"><i class="bi bi-x-octagon" aria-hidden="true"></i> @_formError</div>
                             }
+                            @if (_pickWarning is not null)
+                            {
+                                <div class="alert alert-warning" role="alert">
+                                    <div><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> <strong>Check before you move:</strong> @_pickWarning</div>
+                                    <label class="form-label mt-2 mb-1" for="move-override-reason">Reason for moving anyway</label>
+                                    <select id="move-override-reason" class="form-select mb-2" @bind="_overrideReasonChoice">
+                                        <option value="">Choose a reason...</option>
+                                        <option>Location has room physically</option>
+                                        <option>Boxes are smaller than the master size</option>
+                                        <option>Supervisor approved</option>
+                                        <option value="other">Other</option>
+                                    </select>
+                                    @if (_overrideReasonChoice == "other")
+                                    {
+                                        <input class="form-control" placeholder="Type the reason" maxlength="200" @bind="_overrideReasonText" @bind:event="oninput" />
+                                    }
+                                    <div class="small text-muted mt-1">Press Submit again to move the boxes with this reason, or choose another location.</div>
+                                </div>
+                            }
 
                             <div class="btn-group pullout-pick-mode" role="group" aria-label="What to do with this pick">
                                 <button type="button" class="btn @(_changing ? "btn-outline-primary" : "btn-primary")" @onclick="() => _changing = false">Confirm pick</button>
@@ -274,25 +293,29 @@
                                            @bind="_qty" @bind:event="oninput" @bind:after="OnQtyChangedAsync" />
                                     @if (_qty > pick.QuantityBoxes)
                                     {
-                                        <div class="pullout-inline-note"><i class="bi bi-info-circle" aria-hidden="true"></i><span>@((_qty - pick.QuantityBoxes).ToString("0.###")) extra box(es) are taken from the stock still at @pick.LocationCode when you confirm the pick-list (up to @MaxPickable.ToString("0.###") here). Use Change location to take more from another location.</span></div>
+                                        <div class="pullout-inline-note"><i class="bi bi-info-circle" aria-hidden="true"></i><span>@((_qty - pick.QuantityBoxes).ToString("0.###")) extra box(es) are taken from the stock still at @pick.LocationCode as soon as you confirm this pick (up to @MaxPickable.ToString("0.###") here). Use Change location to take more from another location.</span></div>
                                     }
                                     else if (_qty == 0)
                                     {
-                                        <div class="pullout-inline-note"><i class="bi bi-info-circle" aria-hidden="true"></i><span>Nothing picked - all @pick.QuantityBoxes.ToString("0.###") box(es) go back to stock at @pick.LocationCode when you confirm the pick-list. Use this when the material is not available yet (for example still on the inward vehicle) so it can be skipped for loading.</span></div>
+                                        <div class="pullout-inline-note"><i class="bi bi-info-circle" aria-hidden="true"></i><span>Nothing picked - all @pick.QuantityBoxes.ToString("0.###") box(es) go back to stock at @pick.LocationCode as soon as you confirm this pick. Use this when the material is not available yet (for example still on the inward vehicle) so it can be skipped for loading.</span></div>
                                     }
                                     else if (_qty > 0 && _qty < pick.QuantityBoxes)
                                     {
-                                        <div class="pullout-inline-note"><i class="bi bi-info-circle" aria-hidden="true"></i><span>@((pick.QuantityBoxes - _qty).ToString("0.###")) box(es) not found go back to stock at @pick.LocationCode when you confirm the pick-list.</span></div>
+                                        <div class="pullout-inline-note"><i class="bi bi-info-circle" aria-hidden="true"></i><span>@((pick.QuantityBoxes - _qty).ToString("0.###")) box(es) not found go back to stock at @pick.LocationCode as soon as you confirm this pick.</span></div>
                                     }
                                 </section>
 
+                                @if (pick.MoveApplied && pick.MoveToLocationCode is not null && pick.MoveQuantityBoxes is > 0)
+                                {
+                                    <div class="pullout-inline-note"><i class="bi bi-check2-circle" aria-hidden="true"></i><span>Already moved: @pick.MoveQuantityBoxes.Value.ToString("0.###") box(es) to @pick.MoveToLocationCode. That move is done and stays as it is.</span></div>
+                                }
                                 @if (RemainingAfter > 0)
                                 {
                                     <section class="pullout-pick-card pullout-remainder-card" aria-labelledby="remaining-boxes-heading">
                                         <div class="pullout-section-heading">
                                             <div>
                                                 <h3 id="remaining-boxes-heading">Move the remaining @RemainingAfter.ToString("0.###") box(es)?</h3>
-                                                <p>@(_moveSwitchOn ? "Choose a destination. Stock moves only when the pick-list is confirmed." : $"Off: they stay at {pick.LocationCode}. Turn on to move them.")</p>
+                                                <p>@(_moveSwitchOn ? "Choose a destination. The boxes move as soon as you confirm this pick, and the move is final." : $"Off: they stay at {pick.LocationCode}. Turn on to move them.")</p>
                                             </div>
                                             <div class="d-flex align-items-center gap-2">
                                                 <span class="pullout-step-badge optional">Optional</span>
@@ -334,13 +357,14 @@
                                 <div class="pullout-pick-actions">
                                     <button type="button" class="btn btn-outline-secondary btn-lg" @onclick="BackToList">Cancel</button>
                                     <div>
-                                        <button type="button" class="btn btn-primary btn-lg pullout-confirm-button" disabled="@(_submitting || _qty < 0)" @onclick="ConfirmPickAsync">
-                                            <i class="bi bi-check2-circle" aria-hidden="true"></i>
-                                            @(_submitting ? "Saving..." : _qty == 0 ? "Confirm - nothing picked (skip)" : $"Confirm pick of {_qty:0.###}")
+                                        <button type="button" class="btn @(_pickWarning is null ? "btn-primary" : "btn-warning") btn-lg pullout-confirm-button"
+                                                disabled="@(_submitting || _qty < 0 || (_pickWarning is not null && string.IsNullOrWhiteSpace(OverrideReason)))" @onclick="ConfirmPickAsync">
+                                            <i class="bi @(_pickWarning is null ? "bi-check2-circle" : "bi-exclamation-triangle")" aria-hidden="true"></i>
+                                            @(_submitting ? "Saving..." : _pickWarning is not null ? "Submit again" : _qty == 0 ? "Confirm - nothing picked (skip)" : $"Confirm pick of {_qty:0.###}")
                                         </button>
                                         @if (_moveEnabled && _destinationId > 0 && RemainingAfter > 0)
                                         {
-                                            <div class="pullout-action-note">@_moveQty.ToString("0.###") box(es) will move to @DestinationCode when you confirm the pick-list.</div>
+                                            <div class="pullout-action-note">@_moveQty.ToString("0.###") box(es) move to @DestinationCode as soon as you confirm this pick. The move is final.</div>
                                         }
                                     </div>
                                 </div>
@@ -557,6 +581,18 @@
     private string? _detailError;
     private PickRow? _selected;
     private string? _formError;
+    private string? _pickWarning;
+    private string _overrideReasonChoice = string.Empty;
+    private string? _overrideReasonText;
+
+    private string? OverrideReason => _overrideReasonChoice == "other" ? _overrideReasonText?.Trim() : _overrideReasonChoice;
+
+    private void ClearPickWarning()
+    {
+        _pickWarning = null;
+        _overrideReasonChoice = string.Empty;
+        _overrideReasonText = null;
+    }
     private bool _submitting;
     private bool _changing;
     private string? _confirmError;
@@ -686,13 +722,15 @@
     {
         _selected = row;
         _formError = null;
+        ClearPickWarning();
         _changing = false;
         // A pick that was already confirmed opens with what the picker chose (it stays editable until the pick-list is confirmed).
         _qty = row.Pick.PickedQuantityBoxes ?? row.Pick.QuantityBoxes;
-        _moveEnabled = row.Pick.MoveToPalletPositionId is > 0;
+        // A move already made is done, not a choice to repeat: the switch starts off and only offers a new move for the boxes left now.
+        _moveEnabled = !row.Pick.MoveApplied && row.Pick.MoveToPalletPositionId is > 0;
         _moveSwitchOn = _moveEnabled;
-        _destinationId = row.Pick.MoveToPalletPositionId ?? 0;
-        if (row.Pick.MoveToPalletPositionId is int chosenId && row.Pick.MoveToLocationCode is not null)
+        _destinationId = _moveEnabled ? row.Pick.MoveToPalletPositionId ?? 0 : 0;
+        if (_moveEnabled && row.Pick.MoveToPalletPositionId is int chosenId && row.Pick.MoveToLocationCode is not null)
         {
             _destinationCodes[chosenId] = row.Pick.MoveToLocationCode;
         }
@@ -748,6 +786,7 @@
         _destinationId = positionId;
         _moveEnabled = true;
         _formError = null;
+        ClearPickWarning();
     }
 
     private void OnOtherDestinationChanged()
@@ -770,18 +809,29 @@
             var quantity = _qty;
             var move = _moveEnabled && _destinationId > 0 && _moveQty > 0 && quantity > 0 ? new PulloutRemainderMove(_destinationId, _moveQty) : null;
             var pulloutId = _detail.Id;
+            var acknowledge = _pickWarning is not null && move is not null;
+            var reason = OverrideReason;
             var update = await RunDbOperationAsync(async () =>
             {
-                var result = await Mediator.Send(new ConfirmPulloutPickCommand(selected.Pick.PickId, quantity, move));
+                var result = await Mediator.Send(new ConfirmPulloutPickCommand(selected.Pick.PickId, quantity, move,
+                    AcknowledgeWarning: acknowledge, OverrideReason: acknowledge ? reason : null, MoveIsNew: move is not null));
                 var detail = await Mediator.Send(new GetPulloutDetailQuery(pulloutId));
                 return (Result: result, Detail: detail);
             });
-            ApplyChangedDetail(update.Detail);
             var result = update.Result;
+            if (result.Warning is not null)
+            {
+                // Nothing was saved: show the warning, ask for a reason, then Submit again.
+                _pickWarning = result.Warning;
+                return;
+            }
+
+            ClearPickWarning();
+            ApplyChangedDetail(update.Detail);
             var message = result.MovedBoxes > 0
-                ? $"Pick confirmed. {result.MovedBoxes:0.###} box(es) will move to {result.DestinationLocationCode} when you confirm the pick-list."
-                : result.ReturnedToStockBoxes > 0 ? $"Pick confirmed. The {result.ReturnedToStockBoxes:0.###} box(es) not found go back to stock when you confirm the pick-list."
-                : result.AdditionalBoxes > 0 ? $"Pick confirmed. {result.AdditionalBoxes:0.###} extra box(es) are taken from the stock at this location when you confirm the pick-list."
+                ? $"Pick confirmed. {result.MovedBoxes:0.###} box(es) moved to {result.DestinationLocationCode}."
+                : result.ReturnedToStockBoxes > 0 ? $"Pick confirmed. The {result.ReturnedToStockBoxes:0.###} box(es) not found went back to stock."
+                : result.AdditionalBoxes > 0 ? $"Pick confirmed. {result.AdditionalBoxes:0.###} extra box(es) were taken from the stock at this location."
                 : "Pick confirmed.";
             await JsRuntime.InvokeVoidAsync("godrejWms.showToast", message, "success");
         }

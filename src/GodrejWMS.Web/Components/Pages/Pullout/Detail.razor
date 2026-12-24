@@ -8,6 +8,7 @@
 @inject IMediator Mediator
 @inject IExcelService ExcelService
 @inject IJSRuntime JsRuntime
+@inject GodrejWMS.Application.Common.Permissions.IPermissionService PermissionService
 
 <PageTitle>Pullout Detail - Godrej WMS</PageTitle>
 
@@ -48,7 +49,7 @@
                 <i class="bi @(_detail.IsRejected ? "bi-x-circle" : _detail.IsConfirmed ? "bi-check2-circle" : "bi-clock-history")" aria-hidden="true"></i>
             </div>
             <div class="info-bar-content">
-                <h2>@(_detail.IsRejected ? "Pullout rejected" : _detail.PickingConfirmed ? "Pullout confirmed" : _detail.IsConfirmed ? "Picking in progress" : "Confirmation pending")</h2>
+                <h2>@(_detail.IsRejected ? "Pullout rejected" : _detail.IsPending ? "Pending Pull-out" : _detail.PickingConfirmed ? "Pullout confirmed" : _detail.IsConfirmed ? "Picking in progress" : "Confirmation pending")</h2>
                 @if (_detail.IsRejected)
                 {
                     <p>
@@ -61,10 +62,10 @@
                 }
                 else
                 {
-                    <p>@(_detail.PickingConfirmed && _detail.PickingConfirmedAt.HasValue ? $"Picking was confirmed{(string.IsNullOrWhiteSpace(_detail.PickingConfirmedByUserName) ? "" : " by " + _detail.PickingConfirmedByUserName)} on {_detail.PickingConfirmedAt.Value.ToLocalTime():dd MMM yyyy, hh:mm tt}. Inventory is updated." : _detail.IsConfirmed ? PostedMessage() : "This pullout is saved for later. Inventory will update only after confirmation.")</p>
+                    <p>@(_detail.IsPending ? "This pull-out is saved but not started. No stock is taken and no pick is given until Initiate Loading." : _detail.PickingConfirmed && _detail.PickingConfirmedAt.HasValue ? $"Picking was confirmed{(string.IsNullOrWhiteSpace(_detail.PickingConfirmedByUserName) ? "" : " by " + _detail.PickingConfirmedByUserName)} on {_detail.PickingConfirmedAt.Value.ToLocalTime():dd MMM yyyy, hh:mm tt}. Inventory is updated." : _detail.IsConfirmed ? PostedMessage() : "This pullout is saved for later. Inventory will update only after confirmation.")</p>
                 }
             </div>
-            <span class="status-pill @(_detail.IsRejected ? "danger" : _detail.IsConfirmed ? "success" : "warning")">@(_detail.IsRejected ? "Rejected" : _detail.PickingConfirmed ? "Confirmed" : _detail.IsConfirmed ? "Picking in progress" : "Not confirmed")</span>
+            <span class="status-pill @(_detail.IsRejected ? "danger" : _detail.IsPending ? "info" : _detail.IsConfirmed ? "success" : "warning")">@(_detail.IsRejected ? "Rejected" : _detail.IsPending ? "Pending Pull-out" : _detail.PickingConfirmed ? "Confirmed" : _detail.IsConfirmed ? "Picking in progress" : "Not confirmed")</span>
         </div>
         @if (!string.IsNullOrEmpty(_error))
         {
@@ -73,7 +74,22 @@
         @if (!_detail.IsRejected)
         {
             <div class="toolbar-group mb-4">
-                @if (!_detail.IsConfirmed)
+                @if (_detail.IsPending)
+                {
+                    @if (_canInitiateLoading)
+                    {
+                        <button type="button" class="btn btn-success" @onclick="InitiateLoadingAsync" disabled="@(_initiating || _rejecting)"
+                                title="Give picks (oldest PKM first) and take the boxes from stock (GIT-OUT until they are picked)">
+                            <i class="bi bi-truck-flatbed" aria-hidden="true"></i>
+                            @(_initiating ? "Starting..." : "Initiate Loading")
+                        </button>
+                    }
+                    <button type="button" class="btn btn-outline-danger" @onclick="ToggleRejectPanel" disabled="@(_initiating || _rejecting)">
+                        <i class="bi bi-x-circle" aria-hidden="true"></i>
+                        Reject Pullout
+                    </button>
+                }
+                else if (!_detail.IsConfirmed)
                 {
                     <button class="btn btn-outline-primary" @onclick="() => SaveAsync(false)" disabled="@(_saving || _rejecting)">Refresh Picks</button>
                     <button class="btn btn-primary" @onclick="() => SaveAsync(true)" disabled="@(_saving || _rejecting || !_detail.Lines.Any(l => l.PickedQuantityBoxes > 0))">@(_saving ? "Saving…" : "Confirm Pullout")</button>
@@ -82,15 +98,15 @@
                         Reject Pullout
                     </button>
                 }
-                @if (_detail.IsConfirmed && !_detail.PickingConfirmed && _detail.CanRefreshPick)
+                @if (_detail.IsConfirmed && !_detail.PickingConfirmed && _detail.CanRefreshPick && _canRefreshPickPermission)
                 {
-                    <button type="button" class="btn btn-outline-primary" @onclick="RefreshPicksAsync" disabled="@(_saving || _rejecting || _refreshingPicks)"
-                            title="Re-chooses the locations of picks the picker has not submitted yet (and picks on boxes of a rejected GRN, and any shortfall) from the stock available now">
-                        <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
-                        @(_refreshingPicks ? "Refreshing..." : "Refresh Pick")
+                    <button type="button" class="btn btn-sm btn-outline-primary icon-action" @onclick="RefreshPicksAsync" disabled="@(_saving || _rejecting || _refreshingPicks)"
+                            title="Refresh Pick: re-chooses the locations of picks the picker has not submitted yet (and picks on boxes of a rejected GRN, and any shortfall) from the stock available now"
+                            aria-label="Refresh Pick">
+                        @if (_refreshingPicks) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> } else { <i class="bi bi-arrow-repeat" aria-hidden="true"></i> }
                     </button>
                 }
-                @if (_detail.IsConfirmed)
+                @if (_detail.IsConfirmed && !_detail.PickingConfirmed)
                 {
                     <button type="button" class="btn btn-outline-danger" @onclick="ToggleRejectPanel" disabled="@(_saving || _rejecting)"
                             title="Puts the picked-out stock back into the locations it was picked from">
@@ -110,6 +126,8 @@
                 </button>
             </div>
         }
+
+        <GodrejWMS.Web.Components.Shared.OrderLinksPanel PulloutId="@TransactionId" Version="@System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_detail)" />
 
         @if (_showRejectPanel && !_detail.IsRejected)
         {
@@ -416,10 +434,38 @@
         finally { _saving = false; }
     }
 
+    private bool _canRefreshPickPermission;
+    private bool _canInitiateLoading;
+    private bool _initiating;
+
+    private async Task InitiateLoadingAsync()
+    {
+        if (_detail is null || !_detail.IsPending || _initiating) return;
+        _initiating = true;
+        _error = null;
+        try
+        {
+            var result = await Mediator.Send(new InitiatePulloutCommand(_detail.Id));
+            _detail = await Mediator.Send(new GetPulloutDetailQuery(TransactionId));
+            await JsRuntime.InvokeVoidAsync("godrejWms.showToast",
+                $"Loading started: {result.Lines.Sum(l => l.PickedQuantityBoxes):N0} of {result.Lines.Sum(l => l.RequestedQuantityBoxes):N0} box(es) have picks.");
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _initiating = false;
+        }
+    }
+
     protected override async Task OnParametersSetAsync()
     {
         _loading = true;
         _error = null;
+        _canRefreshPickPermission = await PermissionService.HasPermissionAsync(GodrejWMS.Application.Common.Permissions.PermissionKeys.Pullout.RefreshPick);
+        _canInitiateLoading = await PermissionService.HasPermissionAsync(GodrejWMS.Application.Common.Permissions.PermissionKeys.Pullout.InitiateLoading);
         try
         {
             _detail = await Mediator.Send(new GetPulloutDetailQuery(TransactionId));
@@ -441,6 +487,7 @@
     {
         AllocationStatus.Fulfilled => "success",
         AllocationStatus.Partial => "warning",
+        AllocationStatus.Pending => "info",
         _ => "danger"
     };
 }

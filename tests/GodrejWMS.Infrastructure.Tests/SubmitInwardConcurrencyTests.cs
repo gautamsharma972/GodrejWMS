@@ -7,7 +7,7 @@ namespace GodrejWMS.Infrastructure.Tests;
 
 /// <summary>
 /// Covers §25's concurrency requirement at the point it was previously unguarded: two inward
-/// submissions racing for the same freshly-empty pallet position. <see cref="SubmitInwardHandler"/>
+/// submissions racing for the same freshly-empty pallet position. <see cref="PostingSubmitInwardHandler"/>
 /// now increments <see cref="PalletPosition.RowVersion"/> for every position it reserves against
 /// and retries on <see cref="DbUpdateConcurrencyException"/> (see the retry loop's own comments
 /// in SubmitInward.cs for why the full retry-recovers-cleanly path isn't also asserted here: it

@@ -37,7 +37,7 @@ public class AddPulloutPickTests
             new StockBatch { MaterialId = m1.Id, PalletPositionId = positions[1].Id, MfgMonth = 202610, QuantityBoxes = 30 },
             new StockBatch { MaterialId = m2.Id, PalletPositionId = positions[2].Id, MfgMonth = 202610, QuantityBoxes = 40 });
         await db.SaveChangesAsync();
-        await new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
+        await new PostingSubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
             .Handle(new SubmitPulloutCommand([new SubmitPulloutLine(m1.MaterialNumber, 10)], WarehouseId: 1), default);
         return (db, positions, m1, m2);
     }

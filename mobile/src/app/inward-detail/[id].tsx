@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Alert, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { ApiError } from "../../api/client";
 import { assignInwardPutawayPkm, downloadInwardDetail, getInwardDetail } from "../../api/endpoints";
+import { OrderLinksCard } from "../../components/OrderLinksCard";
 import { useAuth } from "../../auth/AuthContext";
 import { BottomSheet } from "../../components/ui/BottomSheet";
 import { AppIcon } from "../../components/ui/AppIcon";
@@ -150,6 +151,8 @@ export default function InwardDetailScreen() {
             </View>
           </View>
         </View>
+
+        <OrderLinksCard inwardId={Number(id)} refreshKey={detail} />
 
         <View style={styles.sectionHeading}>
           <Text style={styles.sectionTitle}>Put-away allocations</Text>

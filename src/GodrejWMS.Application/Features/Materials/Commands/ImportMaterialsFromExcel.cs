@@ -6,6 +6,7 @@ using GodrejWMS.Domain.Entities;
 using GodrejWMS.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace GodrejWMS.Application.Features.Materials.Commands;
 
@@ -13,7 +14,12 @@ namespace GodrejWMS.Application.Features.Materials.Commands;
 [RequiresPermission(PermissionKeys.Masters.Create, PermissionKeys.Masters.Edit)]
 public sealed record ImportMaterialsFromExcelCommand(Stream FileStream) : IRequest<ImportMaterialsResult>;
 
-public sealed record ImportMaterialsResult(int Created, int Updated, IReadOnlyList<string> Errors);
+public sealed record ImportMaterialsResult(int Created, int Updated, IReadOnlyList<string> Errors)
+{
+    public int Skipped { get; init; }
+    public IReadOnlyList<string> SkippedRows { get; init; } = [];
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+}
 
 public sealed class ImportMaterialsFromExcelValidator : AbstractValidator<ImportMaterialsFromExcelCommand>
 {
@@ -27,10 +33,18 @@ public sealed class ImportMaterialsFromExcelHandler(
     IApplicationDbContext db,
     IExcelService excel,
     IDateTimeProvider clock,
-    ICurrentUserService currentUser) : IRequestHandler<ImportMaterialsFromExcelCommand, ImportMaterialsResult>
+    ICurrentUserService currentUser,
+    IUnitOfWork unitOfWork,
+    IOptions<PalletizationOptions> palletization) : IRequestHandler<ImportMaterialsFromExcelCommand, ImportMaterialsResult>
 {
     public async Task<ImportMaterialsResult> Handle(ImportMaterialsFromExcelCommand request, CancellationToken cancellationToken)
     {
+        if (excel.TryReadSapMaterialMaster(request.FileStream) is { } sapRows)
+        {
+            return await new SapMaterialImport(db, unitOfWork, clock, currentUser, palletization.Value).RunAsync(sapRows, cancellationToken);
+        }
+
+        request.FileStream.Position = 0;
         var rows = excel.ReadMaterialMaster(request.FileStream);
         var errors = new List<string>();
         int created = 0, updated = 0;

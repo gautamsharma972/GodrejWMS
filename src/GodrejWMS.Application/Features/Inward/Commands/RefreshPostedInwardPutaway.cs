@@ -16,7 +16,7 @@ namespace GodrejWMS.Application.Features.Inward.Commands;
 /// out of their locations and the same boxes are allocated again with the current rules, for instance after a material's
 /// pallet size changed, and posted to the new locations. Boxes picked or moved since the upload are not re-created.
 /// </summary>
-[RequiresPermission(PermissionKeys.Inward.Edit, PermissionKeys.Inward.Putaway, PermissionKeys.Inward.Reallocate)]
+[RequiresPermission(PermissionKeys.Inward.RefreshPutaway)]
 public sealed record RefreshPostedInwardPutawayCommand(int TransactionId) : IRequest<InwardResultDto>;
 
 public sealed class RefreshPostedInwardPutawayValidator : AbstractValidator<RefreshPostedInwardPutawayCommand>
@@ -55,6 +55,7 @@ public sealed class RefreshPostedInwardPutawayHandler(
         {
             throw new InvalidOperationException("This GRN has been rejected and its put-away cannot be refreshed.");
         }
+        GodrejWMS.Application.Common.OrderGuards.EnsureStarted(transaction);
         if (transaction.PostedAt is null)
         {
             throw new InvalidOperationException("This GRN has not been posted to inventory; use the normal put-away refresh.");

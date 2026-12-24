@@ -47,10 +47,43 @@ internal static class InwardSubmissionLogic
             {
                 break;
             }
+            catch (DbUpdateException ex) when (IsReferenceClash(ex) && attempt < MaxAllocationAttempts)
+            {
+                // Two orders created at the same moment took the same date+sequence reference: the unique index refused the second.
+                // Run it again: it reads the day's references afresh and takes the next free number.
+                await Task.Delay(Random.Shared.Next(10, 60) * attempt, cancellationToken);
+            }
         }
 
         throw new InvalidOperationException(
             "Unable to place this order because of high concurrent demand on the same location(s). Please retry.");
+    }
+
+    public const string PendingRemark = "Waiting for Initiate Unloading.";
+
+    /// <summary>A requested line of a pending GRN: material, PKM and boxes only - no allocation, put-away or posting yet.</summary>
+    public static InwardTransactionLine AddPendingLine(InwardTransaction transaction, Material material, int? mfgMonth, decimal quantityBoxes)
+    {
+        var line = new InwardTransactionLine
+        {
+            MaterialId = material.Id,
+            Material = material,
+            MfgMonth = mfgMonth,
+            RequestedQuantityBoxes = quantityBoxes,
+            AllocatedQuantityBoxes = 0,
+            Status = Domain.Enums.AllocationStatus.Pending,
+            Remarks = PendingRemark
+        };
+        transaction.Lines.Add(line);
+        return line;
+    }
+
+    /// <summary>A save refused by the unique reference-number index of an inward or pullout order.</summary>
+    public static bool IsReferenceClash(DbUpdateException ex)
+    {
+        var message = ex.InnerException?.Message ?? ex.Message;
+        return message.Contains("Duplicate entry", StringComparison.OrdinalIgnoreCase)
+            && message.Contains("ReferenceNumber", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>The reference of a non-rejected inward order of the same warehouse with the same upload fingerprint inside the duplicate window, if any.</summary>
@@ -59,7 +92,7 @@ internal static class InwardSubmissionLogic
     {
         var since = now - UploadFingerprint.DuplicateWindow;
         return await db.InwardTransactions.AsNoTracking()
-            .Where(t => t.WarehouseId == warehouseId && t.UploadHash == hash && !t.IsRejected && t.CreatedAt >= since)
+            .Where(t => t.WarehouseId == warehouseId && t.UploadFingerprint == hash && !t.IsRejected && t.CreatedAt >= since)
             .Select(t => t.ReferenceNumber)
             .FirstOrDefaultAsync(cancellationToken);
     }

@@ -36,8 +36,8 @@ public sealed class ImportInwardWorkbookHandler(IExcelService excel, IMediator m
         var sheets = excel.ReadInwardWorkbook(request.FileStream);
         var outcomes = new List<InwardSheetImportOutcome>();
 
-        var todayStart = clock.UtcNow.Date;
-        var todayEnd = todayStart.AddDays(1);
+        // "Today" is the Indian Standard Time day.
+        var (todayStart, todayEnd) = GodrejWMS.Application.Common.IstDay.RangeUtc(clock.UtcNow);
 
         foreach (var sheet in sheets)
         {
@@ -111,8 +111,10 @@ public sealed class ImportInwardWorkbookHandler(IExcelService excel, IMediator m
 
                 var skipped = InwardSkippedLineMapper.From(result.Lines);
                 var message = skipped.Count == 0
-                    ? $"GRN {result.ReferenceNumber} created with {sheet.Rows.Count} line(s)."
-                    : $"GRN {result.ReferenceNumber} created, but {skipped.Count} of {sheet.Rows.Count} line(s) were skipped or only partly allocated - see below.";
+                    ? result.IsPending
+                        ? $"GRN {result.ReferenceNumber} saved as Pending Inward with {sheet.Rows.Count} line(s). Initiate Unloading when the truck is at the dock."
+                        : $"GRN {result.ReferenceNumber} created with {sheet.Rows.Count} line(s)."
+                    : $"GRN {result.ReferenceNumber} {(result.IsPending ? "saved as Pending Inward" : "created")}, but {skipped.Count} of {sheet.Rows.Count} line(s) were skipped or only partly allocated - see below.";
                 if (sheet.UnreadableRows is { Count: > 0 } unreadable)
                 {
                     message += $" {unreadable.Count} sheet row(s) with {unreadable.Sum(r => r.QuantityBoxes):N0} box(es) have a material code that is not a valid number " +

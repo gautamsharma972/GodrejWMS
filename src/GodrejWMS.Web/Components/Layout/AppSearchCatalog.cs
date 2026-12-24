@@ -35,8 +35,10 @@ public static class AppSearchCatalog
         new("Seasons", "seasons", "Master Data", "bi-cloud-sun", ["rainy", "summer", "winter"]),
         new("Audit Trail", "audit-trail", "Master Data", "bi-clipboard-data", ["log", "activity", "history"], ["Superadmin", "Supervisor", "Office Staff"]),
 
+        new("Pending Inward", "pending-inward", "Transactions", "bi-truck", ["pending", "initiate unloading", "truck", "draft grn"], ["Superadmin", "Supervisor", "Head Supervisor", "Floor Supervisor", "Logistic Manager", "Pickers"]),
         new("Inward Entry", "inward", "Transactions", "bi-pencil-square", ["grn", "goods receipt", "receive", "receiving"], ["Superadmin", "Office Staff", "Supervisor"]),
         new("Inward History", "inward/history", "Transactions", "bi-clock-history", ["grn history"], ["Superadmin", "Office Staff", "Supervisor"]),
+        new("Pending Pull-out", "pending-pullout", "Transactions", "bi-truck-flatbed", ["pending", "initiate loading", "draft pullout"], ["Superadmin", "Supervisor", "Head Supervisor", "Floor Supervisor", "Logistic Manager", "Pickers", "Office Staff"]),
         new("Pullout Entry", "pullout", "Transactions", "bi-pencil-square", ["outward", "pick", "picking", "dispatch"], ["Superadmin", "Office Staff", "Supervisor"]),
         new("Pullout History", "pullout/history", "Transactions", "bi-clock-history", ["outward history"], ["Superadmin", "Office Staff", "Supervisor"]),
         new("Move by Location", "inventory-movement/by-location", "Transactions", "bi-geo-alt", ["relocate", "transfer", "movement"], ["Superadmin", "Supervisor", "Office Staff"]),

@@ -15,7 +15,7 @@ namespace GodrejWMS.Application.Features.Inward.Commands;
 /// Confirmed stock is immutable. Lines are refreshed sequentially so each saved line reserves
 /// capacity before the next line is allocated.
 /// </summary>
-[RequiresPermission(PermissionKeys.Inward.Edit, PermissionKeys.Inward.Putaway, PermissionKeys.Inward.Reallocate)]
+[RequiresPermission(PermissionKeys.Inward.RefreshPutaway)]
 public sealed record RefreshInwardPutawayCommand(int TransactionId) : IRequest<InwardResultDto>;
 
 public sealed class RefreshInwardPutawayValidator : AbstractValidator<RefreshInwardPutawayCommand>
@@ -44,6 +44,7 @@ public sealed class RefreshInwardPutawayHandler(
         {
             throw new InvalidOperationException("This GRN has been rejected and its put-away cannot be refreshed.");
         }
+        GodrejWMS.Application.Common.OrderGuards.EnsureStarted(transaction);
         if (transaction.Lines.SelectMany(x => x.Putaways).Any()
             && transaction.Lines.SelectMany(x => x.Putaways).All(x => x.IsConfirmed)
             && transaction.Lines.All(x => x.AllocatedQuantityBoxes >= x.RequestedQuantityBoxes))

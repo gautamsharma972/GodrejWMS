@@ -16,6 +16,7 @@ import {
 } from "react-native";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
+import { forgetEmail, getRecentEmails, rememberEmail } from "../auth/recentAccounts";
 import { AppIcon } from "../components/ui/AppIcon";
 import { Button } from "../components/ui/Button";
 import { FadeInUp } from "../components/ui/FadeInUp";
@@ -32,6 +33,26 @@ export default function LoginScreen() {
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [shake] = useState(() => new Animated.Value(0));
+  const [recentEmails, setRecentEmails] = useState<string[]>([]);
+  const [emailFocused, setEmailFocused] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    getRecentEmails().then((list) => live && setRecentEmails(list));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  // Accounts used before on this phone that match what is typed (all of them while the field is empty).
+  const typed = email.trim().toLowerCase();
+  const suggestions = recentEmails.filter((e) => e.toLowerCase() !== typed && e.toLowerCase().includes(typed));
+  const pickEmail = (value: string) => {
+    setEmail(value);
+    setError(null);
+    // The phone's password manager offers the saved password for this account on the password field.
+    passwordRef.current?.focus();
+  };
 
   useEffect(() => {
     if (!error) return;
@@ -75,6 +96,8 @@ export default function LoginScreen() {
     try {
       const coords = await getCoords();
       await login(email.trim(), password, coords);
+      // Remembered only after a successful sign-in, so a mistyped email never lands in the list.
+      rememberEmail(email).catch(() => undefined);
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) {
         setError(err.message);
@@ -146,7 +169,11 @@ export default function LoginScreen() {
                   autoCapitalize="none"
                   autoCorrect={false}
                   autoComplete="username"
+                  textContentType="username"
+                  importantForAutofill="yes"
                   keyboardType="email-address"
+                  onFocus={() => setEmailFocused(true)}
+                  onBlur={() => setEmailFocused(false)}
                   placeholder="name@company.com"
                   placeholderTextColor={colors.textMuted}
                   showSoftInputOnFocus
@@ -154,6 +181,32 @@ export default function LoginScreen() {
                   onSubmitEditing={() => passwordRef.current?.focus()}
                 />
               </Pressable>
+
+              {suggestions.length > 0 && (emailFocused || !email) ? (
+                <View style={styles.recentList} accessibilityLabel="Previously used accounts">
+                  {suggestions.map((value) => (
+                    <View key={value} style={styles.recentRow}>
+                      <Pressable
+                        style={styles.recentPick}
+                        onPress={() => pickEmail(value)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Sign in as ${value}`}
+                      >
+                        <AppIcon name="person-circle-outline" size={22} color={colors.primary} />
+                        <Text style={styles.recentEmail} numberOfLines={1}>{value}</Text>
+                      </Pressable>
+                      <Pressable
+                        hitSlop={10}
+                        onPress={() => forgetEmail(value).then(setRecentEmails)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remove ${value} from this list`}
+                      >
+                        <AppIcon name="close" size={18} color={colors.textMuted} />
+                      </Pressable>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
 
               <Text style={[styles.label, styles.passwordLabel]}>Password</Text>
               <View style={styles.inputShell}>
@@ -166,6 +219,8 @@ export default function LoginScreen() {
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
                   autoComplete="password"
+                  textContentType="password"
+                  importantForAutofill="yes"
                   placeholder="Enter your password"
                   placeholderTextColor={colors.textMuted}
                   showSoftInputOnFocus
@@ -302,6 +357,17 @@ const styles = themed(() => ({
   },
   input: { flex: 1, minWidth: 0, paddingHorizontal: spacing.md, paddingVertical: 13, fontSize: 16, color: colors.textPrimary },
   visibilityButton: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
+  recentList: {
+    marginTop: spacing.xs,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    overflow: "hidden",
+  },
+  recentRow: { flexDirection: "row", alignItems: "center", paddingRight: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border },
+  recentPick: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: 12 },
+  recentEmail: { flex: 1, minWidth: 0, fontSize: 15, color: colors.textPrimary },
   errorBanner: {
     flexDirection: "row",
     alignItems: "flex-start",

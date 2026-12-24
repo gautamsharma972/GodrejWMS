@@ -110,7 +110,14 @@
                                     }
                                     else
                                     {
-                                        <span class="status-pill @(item.IsConfirmed ? "success" : "warning")">@(item.IsConfirmed ? "Confirmed" : "Reserved")</span>
+                                        @if (item.Status == GodrejWMS.Domain.Enums.AllocationStatus.Pending)
+                                        {
+                                            <span class="status-pill neutral" title="Waiting for Initiate Unloading - no locations reserved yet">Not started</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="status-pill @(item.IsConfirmed ? "success" : "warning")">@(item.IsConfirmed ? "Confirmed" : "Reserved")</span>
+                                        }
                                     }
                                     @if (item.IsPkmless && !item.IsConfirmed && !item.IsRejected)
                                     {
@@ -118,7 +125,15 @@
                                     }
                                 </td>
                                 <td class="text-end history-number-column history-col-lines">@item.LineCount</td>
-                                <td class="text-end fw-semibold history-number-column history-col-quantity">@item.TotalQuantityBoxes.ToString("N0")</td>
+                                <td class="text-end fw-semibold history-number-column history-col-quantity">@if (item.Status == GodrejWMS.Domain.Enums.AllocationStatus.Pending)
+                                    {
+                                        <span class="text-muted" title="Nothing is allocated until the GRN is initiated">&ndash;</span>
+                                        @if (!item.IsRejected) { <div class="small text-muted fw-normal">@item.InboundBoxes.ToString("N0") to unload</div> }
+                                    }
+                                    else
+                                    {
+                                        @item.TotalQuantityBoxes.ToString("N0")
+                                    }</td>
                                 <td class="table-actions history-actions-column">
                                     <div class="history-row-actions">
                                         <a class="btn btn-sm btn-outline-primary table-action-btn" title="@($"View {item.ReferenceNumber}")" aria-label="@($"View {item.ReferenceNumber}")" href="@(global::GodrejWMS.Application.Common.LocalReturnUrl.Append($"/inward/{item.Id}", "/inward/history"))">
@@ -276,7 +291,7 @@
             Csv(h.ReferenceNumber),
             Csv(h.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")),
             Csv(h.Status.ToString()),
-            Csv(h.IsRejected ? "Rejected" : h.IsConfirmed ? "Confirmed" : "Reserved"),
+            Csv(h.IsRejected ? "Rejected" : h.IsConfirmed ? "Confirmed" : h.Status == GodrejWMS.Domain.Enums.AllocationStatus.Pending ? "Not started" : "Reserved"),
             h.LineCount.ToString(),
             h.TotalQuantityBoxes.ToString("0.###")));
         var csv = "Reference,Created,Status,Put-away,Lines,Allocated Boxes\r\n" + string.Join("\r\n", rows);
@@ -312,6 +327,7 @@
     {
         AllocationStatus.Fulfilled => "success",
         AllocationStatus.Partial => "warning",
+        AllocationStatus.Pending => "info",
         _ => "danger"
     };
 }

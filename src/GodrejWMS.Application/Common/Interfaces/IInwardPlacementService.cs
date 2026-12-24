@@ -15,4 +15,10 @@ public interface IInwardPlacementService
     Task<InwardPlacementResult> PlaceLineAsync(
         InwardTransaction transaction, Material material, decimal quantityBoxes, int? mfgMonth, int warehouseId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Allocates and (for a line with a PKM) posts an existing line of the GRN - a line stored by the upload of a pending
+    /// order, placed when Initiate Unloading runs. Same rules as <see cref="PlaceLineAsync"/>.</summary>
+    Task<InwardPlacementResult> PlaceExistingLineAsync(
+        InwardTransaction transaction, InwardTransactionLine line, Material material, int warehouseId,
+        CancellationToken cancellationToken = default);
 }

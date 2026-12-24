@@ -48,14 +48,14 @@ public class PendingAndReconciliationReportTests
             LengthMm = 100, WidthMm = 100, HeightMm = 100, PalletCapacityBoxes = 50, SeasonId = SeasonIds.Rainy
         });
         await db.SaveChangesAsync();
-        await new SubmitInwardHandler(
+        await new PostingSubmitInwardHandler(
                 db, TestServices.Placement(db, new PalletAllocationService(db, new SvcClock())), TestServices.Uow(db), new SvcClock(), new SvcUser())
             .Handle(new SubmitInwardCommand([new SubmitInwardLine(40000001, 30, "OCT|2026")], WarehouseId: 1), default);
         return db;
     }
 
     private static Task PullOutAsync(AppDbContext db, decimal quantity) =>
-        new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
+        new PostingSubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
             .Handle(new SubmitPulloutCommand([new SubmitPulloutLine(40000001, quantity)], WarehouseId: 1), default);
 
     private static GetPendingConfirmationReportHandler Pending(AppDbContext db, TimeSpan? later = null) =>

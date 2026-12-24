@@ -37,7 +37,7 @@ public class SupervisorFailureScenarioTests
         var inactive = New(40000003, active: false);
         db.Materials.AddRange(m1, m2, inactive);
         await db.SaveChangesAsync();
-        await new SubmitInwardHandler(
+        await new PostingSubmitInwardHandler(
                 db, TestServices.Placement(db, new PalletAllocationService(db, new SvcClock())), TestServices.Uow(db), new SvcClock(), new SvcUser())
             .Handle(new SubmitInwardCommand([new SubmitInwardLine(m1.MaterialNumber, 30, "OCT|2026")], WarehouseId: 1), default);
         return new Seed(db, rack.PalletPositions.OrderBy(p => p.Column).ToList(), m1, m2, db.InwardTransactions.AsNoTracking().Single().Id);
@@ -221,7 +221,7 @@ public class SupervisorFailureScenarioTests
         using var _ = s.Db;
         s.Db.StockBatches.Add(new StockBatch { MaterialId = s.M2.Id, PalletPositionId = s.Positions[3].Id, MfgMonth = 202610, QuantityBoxes = 40 });
         await s.Db.SaveChangesAsync();
-        await new SubmitPulloutHandler(s.Db, new PulloutAllocationService(s.Db), TestServices.Posting(s.Db), TestServices.Uow(s.Db), new SvcClock(), new SvcUser())
+        await new PostingSubmitPulloutHandler(s.Db, new PulloutAllocationService(s.Db), TestServices.Posting(s.Db), TestServices.Uow(s.Db), new SvcClock(), new SvcUser())
             .Handle(new SubmitPulloutCommand([new SubmitPulloutLine(s.M1.MaterialNumber, 5)], WarehouseId: 1), default);
         var pulloutId = s.Db.PulloutTransactions.AsNoTracking().Single().Id;
         var handler = new AddPulloutPickHandler(s.Db, TestServices.Posting(s.Db), TestServices.Uow(s.Db), new SvcClock());
@@ -245,7 +245,7 @@ public class SupervisorFailureScenarioTests
             new StockBatch { MaterialId = s.M2.Id, PalletPositionId = cell.Id, MfgMonth = 202609, QuantityBoxes = 6 },
             new StockBatch { MaterialId = s.M2.Id, PalletPositionId = cell.Id, MfgMonth = 202610, QuantityBoxes = 10 });
         await s.Db.SaveChangesAsync();
-        await new SubmitPulloutHandler(s.Db, new PulloutAllocationService(s.Db), TestServices.Posting(s.Db), TestServices.Uow(s.Db), new SvcClock(), new SvcUser())
+        await new PostingSubmitPulloutHandler(s.Db, new PulloutAllocationService(s.Db), TestServices.Posting(s.Db), TestServices.Uow(s.Db), new SvcClock(), new SvcUser())
             .Handle(new SubmitPulloutCommand([new SubmitPulloutLine(s.M1.MaterialNumber, 5)], WarehouseId: 1), default);
         var pulloutId = s.Db.PulloutTransactions.AsNoTracking().Single().Id;
         var handler = new AddPulloutPickHandler(s.Db, TestServices.Posting(s.Db), TestServices.Uow(s.Db), new SvcClock());

@@ -3,7 +3,7 @@ import { StatusBar } from "expo-status-bar";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Image, ScrollView, Text, TouchableOpacity, View } from "react-native";
-import { getInwardHistory, getPickerPulloutQueue, getPickerPutawayQueue, getPulloutQueue } from "../../api/endpoints";
+import { getInwardHistory, getPendingInward, getPendingPullouts, getPickerPulloutQueue, getPickerPutawayQueue, getPulloutQueue } from "../../api/endpoints";
 import { useAuth } from "../../auth/AuthContext";
 import { AdminHome } from "../../components/AdminHome";
 import { AppIcon } from "../../components/ui/AppIcon";
@@ -77,9 +77,26 @@ function WorkerHome() {
   // Someone with reports access but no dashboard still gets a Reports shortcut.
   const canReports = permissions.includes("Menu.ViewReports");
 
+  const canPendingInward = permissions.includes("Inward.ViewPending");
+  const canPendingPullout = permissions.includes("Pullout.ViewPending");
+
   const [counts, setCounts] = useState<Record<string, number | null>>({});
 
   const statTiles: StatTile[] = [
+    canPendingInward && {
+      key: "pending-inward",
+      icon: "bus-outline",
+      label: "Pending Inward",
+      route: "/pending-inward",
+      fetchCount: async (token: string) => (await getPendingInward(token)).length,
+    },
+    canPendingPullout && {
+      key: "pending-pullout",
+      icon: "car-outline",
+      label: "Pending Pull-out",
+      route: "/pending-pullout",
+      fetchCount: async (token: string) => (await getPendingPullouts(token)).length,
+    },
     canPick && {
       key: "inward",
       icon: "document-text-outline",
@@ -106,6 +123,24 @@ function WorkerHome() {
   ].filter(Boolean) as StatTile[];
 
   const actionTiles: ActionTile[] = [
+    canPendingInward && {
+      key: "pending-inward-action",
+      icon: "bus-outline",
+      color: accent("#b45309"),
+      softColor: tint("#fef3c7"),
+      title: "Pending Inward",
+      subtitle: "Trucks waiting - Initiate Unloading",
+      route: "/pending-inward",
+    },
+    canPendingPullout && {
+      key: "pending-pullout-action",
+      icon: "car-outline",
+      color: accent("#be123c"),
+      softColor: tint("#ffe4e6"),
+      title: "Pending Pull-out",
+      subtitle: "Orders waiting - Initiate Loading",
+      route: "/pending-pullout",
+    },
     canReports && {
       key: "reports",
       icon: "bar-chart-outline",

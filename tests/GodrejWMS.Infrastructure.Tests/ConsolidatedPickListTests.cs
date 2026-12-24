@@ -283,10 +283,10 @@ public class ConsolidatedPickListTests
     {
         using var db = TestDbContextFactory.Create();
         var seed = await SeedAsync(db);
-        var submit = new SubmitInwardHandler(
+        var submit = new PostingSubmitInwardHandler(
             db, TestServices.Placement(db, new PalletAllocationService(db, new SvcClock())), TestServices.Uow(db), new SvcClock(), new SvcUser());
         await submit.Handle(new SubmitInwardCommand([new SubmitInwardLine(40000001, 30, "OCT|2026")], WarehouseId: 1), default);
-        await new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
+        await new PostingSubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
             .Handle(new SubmitPulloutCommand([new SubmitPulloutLine(40000001, 20)], WarehouseId: 1), default);
 
         // 10 reserved boxes; the order's 20 boxes at the cell are two picks of 10, the first already confirmed.
@@ -310,10 +310,10 @@ public class ConsolidatedPickListTests
     {
         using var db = TestDbContextFactory.Create();
         var seed = await SeedAsync(db);
-        var submit = new SubmitInwardHandler(
+        var submit = new PostingSubmitInwardHandler(
             db, TestServices.Placement(db, new PalletAllocationService(db, new SvcClock())), TestServices.Uow(db), new SvcClock(), new SvcUser());
         await submit.Handle(new SubmitInwardCommand([new SubmitInwardLine(40000001, 30, "OCT|2026")], WarehouseId: 1), default);
-        await new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
+        await new PostingSubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
             .Handle(new SubmitPulloutCommand([new SubmitPulloutLine(40000001, 20)], WarehouseId: 1), default);
         var ledger = await db.StockLedgerEntries.CountAsync();
         var stock = db.StockBatches.AsNoTracking().Sum(b => b.QuantityBoxes);

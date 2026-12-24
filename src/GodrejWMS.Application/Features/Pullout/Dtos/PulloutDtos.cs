@@ -103,7 +103,10 @@ public sealed record PulloutPickDto(
     decimal? MoveQuantityBoxes = null,
     /// <summary>Of <see cref="QuantityBoxes"/>, the boxes taken from an inward GRN that is still being unloaded / put away (the put-away rows are reserved for this
     /// pullout and show as GIT): they may not be on the shelf at <see cref="LocationCode"/> yet.</summary>
-    decimal OnVehicleBoxes = 0);
+    decimal OnVehicleBoxes = 0,
+    /// <summary>The remainder move (<see cref="MoveQuantityBoxes"/> to <see cref="MoveToLocationCode"/>) has already been made in stock and is
+    /// final. A later submit can move more boxes, but never undoes it.</summary>
+    bool MoveApplied = false);
 
 public sealed record PulloutPickChangeOptionDto(
     int PalletPositionId,
@@ -131,7 +134,14 @@ public sealed record PulloutResultDto(
     DateTimeOffset CreatedAt,
     IReadOnlyList<PulloutLineResultDto> Lines,
     PulloutLoadingSheetFieldsDto? HeaderFields = null,
-    string? WarehouseAddress = null);
+    string? WarehouseAddress = null)
+{
+    /// <summary>True for the result of an upload: the order is pending (no pick yet) until Initiate Loading.</summary>
+    public bool IsPending { get; init; }
+
+    /// <summary>The pullout's id (set on the result of an upload and of Initiate Loading), for the Initiate action and links.</summary>
+    public int Id { get; init; }
+}
 
 public sealed record PulloutHistoryDto(
     int Id,
@@ -174,4 +184,10 @@ public sealed record PulloutDetailDto(
     DateTimeOffset? PickingConfirmedAt = null,
     string? PickingConfirmedByUserName = null,
     /// <summary>The pick-list is still open and some picks sit on boxes of a rejected GRN, or a line is short: Refresh Pick can re-allocate.</summary>
-    bool CanRefreshPick = false);
+    bool CanRefreshPick = false)
+{
+    /// <summary>Uploaded but not initiated: no pick yet (shown to users as "Pending - waiting for Initiate Loading").</summary>
+    public bool IsPending { get; init; }
+    public DateTimeOffset? InitiatedAt { get; init; }
+    public string? InitiatedByUserName { get; init; }
+}

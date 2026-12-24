@@ -36,11 +36,11 @@ public class StockFlowStatusTests
     }
 
     private static Task UploadInwardAsync(AppDbContext db, decimal quantity, string pkm = "SEP|2026") =>
-        new SubmitInwardHandler(db, TestServices.Placement(db, new PalletAllocationService(db, new SvcClock())), TestServices.Uow(db), new SvcClock(), new SvcUser())
+        new PostingSubmitInwardHandler(db, TestServices.Placement(db, new PalletAllocationService(db, new SvcClock())), TestServices.Uow(db), new SvcClock(), new SvcUser())
             .Handle(new SubmitInwardCommand([new SubmitInwardLine(40000001, quantity, pkm)], WarehouseId: 1), default);
 
     private static Task UploadPulloutAsync(AppDbContext db, decimal quantity) =>
-        new SubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
+        new PostingSubmitPulloutHandler(db, new PulloutAllocationService(db), TestServices.Posting(db), TestServices.Uow(db), new SvcClock(), new SvcUser())
             .Handle(new SubmitPulloutCommand([new SubmitPulloutLine(40000001, quantity)], WarehouseId: 1), default);
 
     private static async Task<List<StockFlowRow>> FlowAsync(AppDbContext db, string? status = null) =>

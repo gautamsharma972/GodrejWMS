@@ -1,5 +1,7 @@
 import { apiDownload, apiRequest, apiUpload } from "./client";
 import type {
+  InwardLinkLineDto,
+  PulloutLinkLineDto,
   StockAgingRowDto,
   AssistantAnswerDto,
   AiImportResultDto,
@@ -52,6 +54,10 @@ import type {
   RelocationSuggestionDto,
   SubmitInwardWithoutPkmRequest,
   WarehouseOption,
+  PendingInwardDto,
+  PendingPulloutDto,
+  PickerPendingCountsDto,
+  RefreshPulloutPicksResult,
 } from "../types/api";
 
 export function login(email: string, password: string, coords?: { latitude: number; longitude: number }): Promise<LoginResponse> {
@@ -450,4 +456,49 @@ export function cancelAssistantAction(token: string, id: string): Promise<void> 
 
 export function downloadAssistantFile(token: string, id: string) {
   return apiDownload(`/api/assistant/download/${id}`, token);
+}
+
+// --- Pending Inward / Pending Pull-out: uploaded orders waiting for Initiate Unloading / Initiate Loading ---
+
+export function getPendingInward(token: string, search?: string): Promise<PendingInwardDto[]> {
+  return apiRequest<PendingInwardDto[]>("/api/inward/pending", { token, query: { search } });
+}
+
+/** Initiate Unloading: put-away locations are given and the boxes are added to stock (GIT-IN until put away). */
+export function initiateInward(token: string, id: number): Promise<InwardResultDto> {
+  return apiRequest<InwardResultDto>(`/api/inward/${id}/initiate`, { token, method: "POST" });
+}
+
+/** The pull-outs waiting for this GRN's materials (while it is pending or still being put away). */
+export function getInwardLinks(token: string, inwardId: number): Promise<InwardLinkLineDto[]> {
+  return apiRequest<InwardLinkLineDto[]>(`/api/inward/${inwardId}/links`, { token });
+}
+
+/** The inward trucks (GRN, vehicle, LR) this pull-out waits for, per material stock cannot cover. */
+export function getPulloutLinks(token: string, pulloutId: number): Promise<PulloutLinkLineDto[]> {
+  return apiRequest<PulloutLinkLineDto[]>(`/api/pullout/${pulloutId}/links`, { token });
+}
+
+export function getPendingPullouts(token: string, search?: string): Promise<PendingPulloutDto[]> {
+  return apiRequest<PendingPulloutDto[]>("/api/pullout/pending", { token, query: { search } });
+}
+
+/** Initiate Loading: picks are given (oldest PKM first) and the boxes are taken from stock (GIT-OUT until picked). */
+export function initiatePullout(token: string, id: number): Promise<PulloutResultDto> {
+  return apiRequest<PulloutResultDto>(`/api/pullout/${id}/initiate`, { token, method: "POST" });
+}
+
+/** Badge counts for the Picker Workspace: pending orders and open work. */
+export function getPickerPendingCounts(token: string): Promise<PickerPendingCountsDto> {
+  return apiRequest<PickerPendingCountsDto>("/api/picker/pending-counts", { token });
+}
+
+/** Refresh Pick: re-chooses the picks the picker has not submitted yet from the stock available now. */
+export function refreshPulloutPick(token: string, referenceNumber: string): Promise<RefreshPulloutPicksResult> {
+  return apiRequest<RefreshPulloutPicksResult>(`/api/pullout/${encodeURIComponent(referenceNumber)}/refresh-pick`, { token, method: "POST" });
+}
+
+/** Refresh Put-away: re-allocates the put-aways the picker has not acted on. */
+export function refreshInwardPutaway(token: string, id: number): Promise<InwardResultDto> {
+  return apiRequest<InwardResultDto>(`/api/inward/${id}/refresh-putaway`, { token, method: "POST" });
 }

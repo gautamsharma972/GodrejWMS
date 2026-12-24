@@ -54,6 +54,7 @@ public sealed class ConfirmPulloutPicklistHandler(
         {
             throw new InvalidOperationException("This pullout has been rejected.");
         }
+        GodrejWMS.Application.Common.OrderGuards.EnsureStarted(transaction);
 
         var wasPosted = transaction.IsConfirmed;
         if (wasPosted && (transaction.ConfirmedAt is not null || transaction.UploadHash is null))
@@ -147,7 +148,8 @@ public sealed class ConfirmPulloutPicklistHandler(
         // 2. The remainders the picker chose to move, validated against the stock as it is now (one at a time, so two moves into the
         //    same location are checked together).
         var moved = 0m;
-        foreach (var (line, pick) in picks.Where(x => x.Pick is { MoveToPalletPositionId: not null, MoveQuantityBoxes: > 0 }))
+        // A move already applied when the picker submitted the pick is final and is never made again here.
+        foreach (var (line, pick) in picks.Where(x => x.Pick is { MoveToPalletPositionId: not null, MoveQuantityBoxes: > 0, MoveAppliedAt: null }))
         {
             var quantity = pick.MoveQuantityBoxes!.Value;
             var source = pick.PalletPosition;
@@ -161,11 +163,12 @@ public sealed class ConfirmPulloutPicklistHandler(
                     $"Only {onHand:0.###} box(es) remain at {source.LocationCode} now; the {quantity:0.###} you chose to move to {destination.LocationCode} are not all there. Edit the pick and confirm again.");
             }
 
-            var problem = await RelocationRules.ValidateDestinationAsync(
-                db, destination, line.MaterialId, source.Id, transaction.WarehouseId, quantity, cancellationToken, permissions);
-            if (problem is not null)
+            // Only a hard problem stops it here: storage warnings were the picker's call when the move was chosen.
+            var check = await RelocationRules.CheckDestinationAsync(
+                db, destination, line.MaterialId, pick.MfgMonth, source.Id, transaction.WarehouseId, quantity, cancellationToken);
+            if (check.Error is not null)
             {
-                throw new InvalidOperationException($"{problem} Edit the pick and choose another location.");
+                throw new InvalidOperationException($"{check.Error} Edit the pick and choose another location.");
             }
 
             await posting.ApplyAsync(
@@ -175,6 +178,7 @@ public sealed class ConfirmPulloutPicklistHandler(
                     new StockChange(line.MaterialId, pick.MfgMonth, LocationSubtypeIds.Good, destination, quantity)
                 ],
                 cancellationToken);
+            pick.MoveAppliedAt = clock.UtcNow;
             await db.SaveChangesAsync(cancellationToken);
             moved += quantity;
         }

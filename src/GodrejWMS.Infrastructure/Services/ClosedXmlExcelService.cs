@@ -258,6 +258,119 @@ public class ClosedXmlExcelService : IExcelService
         return rows;
     }
 
+    // Headers of the SAP-style material upload ("Hight" is spelled as in the source file). Matched by name, in any order.
+    private static readonly string[] SapMaterialHeaders =
+    [
+        "Material Number", "Material Description", "MRP Price", "Each", "Characteristic Value", "Net Weight", "Gross Weight",
+        "Length", "Width", "Hight", "Volume", "Mother Brand/Level 2", "AOP Track Code Description", "Stack Norm"
+    ];
+
+    // Any of these marks a sheet as the SAP-style layout; the older MaterialMaster layout has none of them.
+    private static readonly string[] SapOnlyMaterialHeaders = ["Mother Brand/Level 2", "AOP Track Code Description", "Stack Norm"];
+
+    public IReadOnlyList<SapMaterialRow>? TryReadSapMaterialMaster(Stream fileStream)
+    {
+        using var workbook = LoadWorkbook(fileStream);
+        var ws = workbook.Worksheets.First();
+
+        var columns = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var headerRow = 0;
+        for (var r = 1; r <= 10 && headerRow == 0; r++)
+        {
+            columns.Clear();
+            foreach (var cell in ws.Row(r).CellsUsed())
+            {
+                var name = string.Join(' ', cell.GetFormattedString().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+                columns.TryAdd(name, cell.Address.ColumnNumber);
+            }
+
+            if (SapOnlyMaterialHeaders.Any(columns.ContainsKey)) headerRow = r;
+        }
+
+        if (headerRow == 0) return null;
+
+        // Volume is not read: it is always worked out from the three dimensions.
+        var missing = SapMaterialHeaders.Where(h => h != "Volume" && !columns.ContainsKey(h)).ToList();
+        if (missing.Count > 0)
+        {
+            throw new InvalidOperationException($"The sheet is missing these columns: {string.Join(", ", missing)}.");
+        }
+
+        IXLCell Cell(IXLRow row, string header) => row.Cell(columns[header]);
+        string Text(IXLRow row, string header)
+        {
+            var cell = Cell(row, header);
+            return cell.Value.IsError ? string.Empty : cell.GetFormattedString().Trim().ToUpperInvariant();
+        }
+
+        decimal Number(IXLRow row, string header)
+        {
+            var value = Cell(row, header).Value;
+            decimal n;
+            if (value.IsNumber) n = (decimal)value.GetNumber();
+            else if (!decimal.TryParse(Text(row, header), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out n)) n = 0m;
+            return Math.Round(Math.Clamp(n, 0m, 10_000_000m), 4);
+        }
+
+        int Whole(IXLRow row, string header) => (int)Math.Min(Number(row, header), 1_000_000m);
+
+        var rows = new List<SapMaterialRow>();
+        foreach (var row in ws.RowsUsed().Where(x => x.RowNumber() > headerRow))
+        {
+            var numberValue = Cell(row, "Material Number").Value;
+            var numberText = numberValue.IsNumber
+                ? ((decimal)numberValue.GetNumber()).ToString("0", System.Globalization.CultureInfo.InvariantCulture)
+                : Text(row, "Material Number");
+            var description = Text(row, "Material Description");
+            if (numberText.Length == 0 && description.Length == 0) continue;
+
+            // The material code is the last 8 characters of the 18-character material number.
+            var code = numberText.Length > 8 ? numberText[^8..] : numberText;
+            rows.Add(new SapMaterialRow(
+                RowNumber: row.RowNumber(),
+                MaterialNumberText: numberText,
+                MaterialNumber: long.TryParse(code, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number) ? number : 0,
+                Description: description,
+                MrpPrice: Number(row, "MRP Price"),
+                PackSize: Whole(row, "Each"),
+                CharacteristicValue: Text(row, "Characteristic Value"),
+                NetWeightKg: Number(row, "Net Weight"),
+                GrossWeightKg: Number(row, "Gross Weight"),
+                LengthMm: Number(row, "Length") * 10,   // the sheet is in cm
+                WidthMm: Number(row, "Width") * 10,
+                HeightMm: Number(row, "Hight") * 10,
+                BrandCode: Text(row, "Mother Brand/Level 2"),
+                AopText: Text(row, "AOP Track Code Description"),
+                StackNorm: Whole(row, "Stack Norm")));
+        }
+
+        return rows;
+    }
+
+    public byte[] WriteSapMaterialTemplate()
+    {
+        using var workbook = new XLWorkbook();
+        var ws = workbook.Worksheets.Add("MaterialMaster");
+        for (var c = 0; c < SapMaterialHeaders.Length; c++)
+        {
+            ws.Cell(1, c + 1).Value = SapMaterialHeaders[c];
+            ws.Cell(1, c + 1).Style.Font.Bold = true;
+        }
+
+        object[] sample =
+        [
+            "000000000040019311", "GK ADV FAST CARD PO10 P480 M10 CSD", 10, 480, "GGAF1", 0.08, 0.152,
+            40, 20, 22.4, 17920, "GK", "FAST CARD", 6
+        ];
+        ws.Column(1).Style.NumberFormat.Format = "@";
+        for (var c = 0; c < sample.Length; c++) ws.Cell(2, c + 1).Value = XLCellValue.FromObject(sample[c]);
+        ws.Columns().AdjustToContents();
+
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        return stream.ToArray();
+    }
+
     public byte[] WriteMaterialMasterTemplate()
     {
         string[] headers =
@@ -329,7 +442,7 @@ public class ClosedXmlExcelService : IExcelService
             "Net Weight (kg)", "Gross Weight (kg)", "Box Weight (kg)", "Pallet Size",
             "Pallet Weight (kg)", "Preferred Zone", "Season", "Status",
             "Storage Rule", "Highest Rack Level", "Floor Pallet Size",
-            "Storage Rule (applied)", "Highest Rack Level (applied)", "Floor Pallet Size (applied)"
+            "Storage Rule (applied)", "Highest Rack Level (applied)", "Floor Pallet Size (applied)", "Stack Norm"
         ];
 
         using var workbook = new XLWorkbook();
@@ -369,6 +482,7 @@ public class ClosedXmlExcelService : IExcelService
             ws.Cell(rowNumber, 25).Value = StorageRuleFields.ModeText(item.EffectiveStorageMode);
             ws.Cell(rowNumber, 26).Value = StorageRuleFields.LevelText(item.EffectiveMaxRackLevel) ?? "No limit";
             ws.Cell(rowNumber, 27).Value = item.EffectiveFloorPalletCapacityBoxes is { } floor ? floor : "Material pallet size";
+            ws.Cell(rowNumber, 28).Value = item.StackNorm;
             rowNumber++;
         }
 

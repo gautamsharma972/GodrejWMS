@@ -19,7 +19,7 @@ namespace GodrejWMS.Application.Features.Pullout.Commands;
 /// NOT submitted yet are also handed back (their boxes return to the pick cells) and the whole quantity is allocated again, so the locations
 /// are re-chosen with today's stock and rules. Picks the picker already submitted, and picks a user chose by hand (Add material / Change
 /// location), are left alone.</summary>
-[RequiresPermission(PermissionKeys.Pullout.Edit)]
+[RequiresPermission(PermissionKeys.Pullout.RefreshPick)]
 public sealed record RefreshPulloutPicksCommand(string ReferenceNumber) : IRequest<RefreshPulloutPicksResult>;
 
 /// <param name="RechosenBoxes">Boxes of picks the picker had not submitted yet that were handed back and allocated again with the current rules.</param>
@@ -95,6 +95,7 @@ public sealed class RefreshPulloutPicksHandler(
         {
             throw new InvalidOperationException("This pullout was rejected and cannot be refreshed.");
         }
+        GodrejWMS.Application.Common.OrderGuards.EnsureStarted(transaction);
 
         if (!transaction.IsConfirmed || transaction.UploadHash is null || transaction.ConfirmedAt is not null)
         {
@@ -130,8 +131,12 @@ public sealed class RefreshPulloutPicksHandler(
                     pick.PickedByUserId = null;
                     pick.PickedByUserName = null;
                     pick.PickedQuantityBoxes = null;
-                    pick.MoveToPalletPositionId = null;
-                    pick.MoveQuantityBoxes = null;
+                    // A remainder move already made in stock is final (the boxes stand in the other location): it stays on record.
+                    if (pick.MoveAppliedAt is null)
+                    {
+                        pick.MoveToPalletPositionId = null;
+                        pick.MoveQuantityBoxes = null;
+                    }
                 }
             }
         }

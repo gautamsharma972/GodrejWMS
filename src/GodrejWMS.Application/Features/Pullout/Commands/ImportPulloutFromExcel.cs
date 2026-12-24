@@ -18,7 +18,7 @@ public sealed class ImportPulloutFromExcelValidator : AbstractValidator<ImportPu
     }
 }
 
-public sealed class ImportPulloutFromExcelHandler(IExcelService excel, IMediator mediator, IApplicationDbContext db)
+public sealed class ImportPulloutFromExcelHandler(IExcelService excel, IMediator mediator, IApplicationDbContext db, IDateTimeProvider clock)
     : IRequestHandler<ImportPulloutFromExcelCommand, PulloutResultDto>
 {
     public async Task<PulloutResultDto> Handle(ImportPulloutFromExcelCommand request, CancellationToken cancellationToken)
@@ -26,6 +26,8 @@ public sealed class ImportPulloutFromExcelHandler(IExcelService excel, IMediator
         var (rows, headerFields, indentText) = excel.ReadPulloutUpload(request.FileStream);
 
         var clientIndentNumber = await PulloutIndentDuplicateGuard.CheckAsync(db, indentText, cancellationToken);
+        // Same vehicle + destination already today (IST) -> duplicate, nothing is created.
+        await PulloutVehicleDuplicateGuard.EnsureNotDuplicateAsync(db, clock, headerFields?.VehicleNumber, rows.Select(r => r.PlantName), cancellationToken);
 
         var lines = rows
             .Select(r => new SubmitPulloutLine(r.MaterialCode, r.QuantityBoxes, r.PlantName, r.Priority, r.MaterialDescription))

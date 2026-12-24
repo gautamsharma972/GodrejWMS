@@ -145,7 +145,13 @@ public sealed class GetInwardDetailHandler(IApplicationDbContext db)
             UnsavedLines: unsavedLines,
             IsPkmless: transaction.IsPkmless,
             PostedAt: transaction.PostedAt,
-            Variances: variances);
+            Variances: variances)
+        {
+            IsPending = transaction.Status == Domain.Enums.OrderStatus.Draft,
+            UnloadingCompleted = transaction.UnloadingCompletedAt != null,
+            InitiatedAt = transaction.InitiatedAt,
+            InitiatedByUserName = transaction.InitiatedByUserName
+        };
     }
 }
 

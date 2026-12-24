@@ -277,6 +277,8 @@ public sealed class AiImportService(ISender mediator, IUnitOfWork unitOfWork, IA
                 lines.Add($"{(preview ? "Would add" : "Added")} {materials.Created} and {(preview ? "update" : "updated")} {materials.Updated} material(s).");
                 lines.AddRange(materials.Errors.Take(15));
                 if (materials.Errors.Count > 15) lines.Add($"...and {materials.Errors.Count - 15} more problem(s).");
+                if (materials.Skipped > 0) lines.Add($"{materials.Skipped} row(s) skipped.");
+                lines.AddRange(materials.Warnings.Take(15).Select(w => "Note: " + w));
                 break;
 
             default:

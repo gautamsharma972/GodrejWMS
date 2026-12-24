@@ -10,6 +10,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "in.logivue.gcpl.wms.pickers",
+      "associatedDomains": ["webcredentials:gcpl.logivue.in"],
       "infoPlist": {
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true

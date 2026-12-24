@@ -12,5 +12,8 @@ public enum AllocationStatus
     Partial = 1,
 
     /// <summary>None of the requested quantity could be allocated.</summary>
-    Failed = 2
+    Failed = 2,
+
+    /// <summary>A line of an order that is still pending (not initiated): nothing has been allocated yet.</summary>
+    Pending = 3
 }

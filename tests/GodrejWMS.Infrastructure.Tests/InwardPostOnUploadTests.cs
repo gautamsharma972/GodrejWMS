@@ -34,7 +34,7 @@ public class InwardPostOnUploadTests
         LengthMm = 100, WidthMm = 100, HeightMm = 100, PalletCapacityBoxes = 50, SeasonId = SeasonIds.Rainy
     };
 
-    private static SubmitInwardHandler Handler(AppDbContext db) =>
+    private static PostingSubmitInwardHandler Handler(AppDbContext db) =>
         new(db, TestServices.Placement(db, new PalletAllocationService(db, new SvcClock())), TestServices.Uow(db), new SvcClock(), new SvcUser());
 
     private static Task<GodrejWMS.Application.Features.Inward.Dtos.InwardResultDto> SubmitAsync(
@@ -164,7 +164,7 @@ public class InwardPostOnUploadTests
         var (db, material, positions) = await SeedAsync(physicalPositions: 1);
         using var _ = db;
         await FillWithOtherMaterialAsync(db, positions);
-        var handler = new SubmitInwardWithoutPkmHandler(
+        var handler = new PostingSubmitInwardWithoutPkmHandler(
             db, TestServices.Placement(db, new PalletAllocationService(db, new SvcClock())), TestServices.Uow(db), new SvcClock(), new SvcUser());
 
         var result = await handler.Handle(
