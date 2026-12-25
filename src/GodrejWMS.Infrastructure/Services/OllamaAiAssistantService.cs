@@ -22,6 +22,12 @@ public sealed class AiOptions
     public string Provider { get; set; } = "Ollama";
     public string OllamaBaseUrl { get; set; } = "http://localhost:11434";
     public string Model { get; set; } = "llama3.2:3b";
+    /// <summary>The local model behind AI Chat (Provider = Ollama). It must support tool calling; a 7-8B model is the practical minimum.</summary>
+    public string OllamaChatModel { get; set; } = "qwen2.5:7b";
+    /// <summary>Reads photos for AI Chat (it only transcribes them). Empty turns photos off.</summary>
+    public string OllamaVisionModel { get; set; } = "qwen2.5vl:7b";
+    /// <summary>Context window (tokens) for chat: the instructions and tool list take about 4.5k, report rows and earlier turns the rest.</summary>
+    public int OllamaChatContext { get; set; } = 16384;
 
     // ---- Claude (Provider = "Claude") ----
     /// <summary>Prefer the ANTHROPIC_API_KEY environment variable; never commit a key.</summary>
@@ -36,7 +42,7 @@ public sealed class AiOptions
     /// <summary>Identical questions from the same role/permission set reuse the earlier routing (no API call).</summary>
     public int PlanCacheMinutes { get; set; } = 15;
 
-    // ---- Chat (needs Provider = "Claude") ----
+    // ---- Chat (Provider = "Claude", "OpenAI" or "Ollama") ----
     /// <summary>The chat reasons over several tools and tables, so it uses the stronger model.</summary>
     public string ClaudeChatModel { get; set; } = "claude-sonnet-5-5";
     /// <summary>low | medium | high - how hard the chat model thinks. Lower = cheaper and faster.</summary>

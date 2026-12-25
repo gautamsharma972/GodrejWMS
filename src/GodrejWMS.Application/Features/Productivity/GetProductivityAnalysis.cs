@@ -6,10 +6,11 @@ using Microsoft.EntityFrameworkCore;
 namespace GodrejWMS.Application.Features.Productivity;
 
 /// <summary>Turnaround from order upload to "Unloading Completed" (Inward) / "Loading Completed" (Outward), with the figures per
-/// user, for the orders uploaded in the period (default: the last 30 days).</summary>
+/// user, for the orders uploaded in the period (default: the last 30 days). <c>PickerRoleOnly</c> leaves everyone without the Pickers role out of the
+/// picker figures and makes each share a share of what all pickers picked (used by Nexa; the Productivity screen shows whoever picked).</summary>
 [RequiresPermission(PermissionKeys.Reports.Productivity)]
 public sealed record GetProductivityAnalysisQuery(
-    ProductivityDirection Direction, DateOnly? From = null, DateOnly? To = null, int? WarehouseId = null, string? UserName = null)
+    ProductivityDirection Direction, DateOnly? From = null, DateOnly? To = null, int? WarehouseId = null, string? UserName = null, bool PickerRoleOnly = false)
     : IRequest<ProductivityAnalysisDto>;
 
 /// <summary>The order-wise detail behind the analysis, with the same filters.</summary>
@@ -77,11 +78,14 @@ public sealed class GetProductivityAnalysisHandler(IApplicationDbContext db, IUs
         }).ToList();
 
         // ---- pickers: each is credited with their own rows / picks only
+        bool Counts(string name) => !request.PickerRoleOnly || data.HasRole(name, Pullout.BrandPickers.BrandPickers.PickerRole);
         var work = orders.Where(o => o.State != OrderState.Rejected)
             .SelectMany(o => o.Work.Select(w => (Order: o, Work: w)))
-            .Where(x => Shown(x.Work.UserName))
+            .Where(x => Shown(x.Work.UserName) && Counts(x.Work.UserName))
             .ToList();
-        var totalSubmitted = orders.Where(o => o.State != OrderState.Rejected).SelectMany(o => o.Work).Sum(w => w.Boxes);
+        // For pickers only, one person's share is of everything all pickers did, not just of the orders that person touched.
+        var totalSubmitted = (request.PickerRoleOnly ? data.Orders : orders).Where(o => o.State != OrderState.Rejected).SelectMany(o => o.Work)
+            .Where(w => Counts(w.UserName)).Sum(w => w.Boxes);
         var pickers = work.GroupBy(x => x.Work.UserName, StringComparer.OrdinalIgnoreCase).Select(g =>
         {
             var perOrder = g.GroupBy(x => x.Order.Id).Select(o => (Order: o.First().Order, Times: o.Select(x => x.Work.At).OrderBy(t => t).ToList())).ToList();

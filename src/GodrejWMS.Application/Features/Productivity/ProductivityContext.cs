@@ -60,6 +60,8 @@ internal sealed class ProductivityContext
         return shared ? $"{u.FullName} ({u.Email})" : u.FullName;
     }
 
+    public bool HasRole(string userName, string role) => _byName.TryGetValue(userName, out var u) && u.Roles.Contains(role, StringComparer.OrdinalIgnoreCase);
+
     public string Role(string userName) => _byName.TryGetValue(userName, out var u) ? string.Join(", ", u.Roles) : string.Empty;
 
     public string LocalText(DateTimeOffset instant) => Calendar.ToLocal(instant).ToString("dd MMM yyyy, hh:mm tt", CultureInfo.InvariantCulture);

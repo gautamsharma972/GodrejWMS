@@ -1,6 +1,6 @@
 import Constants from "expo-constants";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Alert, Text, TouchableOpacity, View } from "react-native";
+import { Alert, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { useAuth } from "../../auth/AuthContext";
 import { AppIcon } from "../../components/ui/AppIcon";
 import { Button } from "../../components/ui/Button";
@@ -32,7 +32,8 @@ export default function AccountScreen() {
   const appVersion = Constants.expoConfig?.version;
 
   return (
-    <Screen edges={["top", "bottom"]} padded>
+    <Screen edges={["top", "bottom"]}>
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
       <View style={styles.headerRow}>
         {back ? (
           <TouchableOpacity
@@ -114,11 +115,13 @@ export default function AccountScreen() {
       />
 
       <Text style={styles.copyright}>© {new Date().getFullYear()} Nexspire Tech</Text>
+      </ScrollView>
     </Screen>
   );
 }
 
 const styles = themed(() => ({
+  scrollContent: { padding: 16, paddingBottom: 32 },
   headerRow: { flexDirection: "row", alignItems: "center", marginBottom: spacing.lg },
   backButton: {
     width: 34,
