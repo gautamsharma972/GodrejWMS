@@ -216,8 +216,7 @@ export default function PulloutDetailScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Refresh Pick"
               >
-                {isRefreshingPick ? <ActivityIndicator size="small" color={colors.primary} /> : <AppIcon name="refresh-outline" size={16} color={colors.primary} />}
-                <Text style={styles.refreshActionText}>{isRefreshingPick ? "Refreshing..." : "Refresh Pick"}</Text>
+                {isRefreshingPick ? <ActivityIndicator size="small" color={colors.primary} /> : <AppIcon name="refresh-outline" size={20} color={colors.primary} />}
               </TouchableOpacity>
             )}
           </View>
@@ -536,9 +535,8 @@ const styles = themed(() => ({
   pendingBanner: { backgroundColor: colors.infoSoft, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.lg },
   pendingBannerTitle: { color: colors.infoText, fontWeight: "800", fontSize: 14 },
   pendingBannerText: { color: colors.infoText, fontSize: 13, marginTop: 2 },
-  // Small labelled refresh button (icon + text, so it reads as Refresh Pick / Refresh Put-away, like the web button).
-  refreshAction: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 36, paddingHorizontal: spacing.sm, borderRadius: radius.md, borderWidth: 1, borderColor: colors.primaryBorder, backgroundColor: colors.primarySoft },
-  refreshActionText: { ...typography.caption, color: colors.primaryText, fontWeight: "800" },
+  // Small icon-only refresh button (accessibilityLabel names it Refresh Pick / Refresh Put-away).
+  refreshAction: { alignItems: "center", justifyContent: "center", width: 36, height: 36, borderRadius: radius.md, borderWidth: 1, borderColor: colors.primaryBorder, backgroundColor: colors.primarySoft },
   rejectedBanner: { backgroundColor: colors.dangerSoft, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.lg },
   rejectedBannerText: { color: colors.dangerText, fontWeight: "700", fontSize: 13 },
   sectionHeading: { flexDirection: "row", alignItems: "center", marginBottom: spacing.sm, paddingHorizontal: 2 },
