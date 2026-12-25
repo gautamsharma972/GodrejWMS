@@ -32,7 +32,7 @@ Fill the `<...>` placeholders before pasting. Declarations in Play Console must 
   Accounts are created by your organization's administrator. You need a login to use the app.
 - **Category:** Business. **Tags:** Business tools, Productivity.
 - **Contact:** <support email>, <website>, <phone optional>
-- **Privacy policy URL:** <host the draft below and paste the URL>
+- **Privacy policy URL:** <publish docs/app-store/PRIVACY_POLICY.md and paste the URL>
 
 ## Graphics (in this folder)
 - `app-icon-512.png` (512x512), `feature-graphic-1024x500.png`
@@ -52,27 +52,17 @@ Data encrypted in transit: **Yes** (HTTPS only; release builds refuse non-https)
 | Name, email (account) | Yes | No | App functionality, account management |
 | Precise / approximate location | Yes (login geofence check, when the warehouse enables it) | No | App functionality / security |
 | Audio (voice) | Processed on-device speech recognition for Ask Nexa input; not stored by us | No | App functionality |
-| Photos / camera | Camera used for scanning only; images not collected | No | - |
-| Other user content: chat messages to Ask Nexa | Yes | **Yes, processed by Anthropic** as a service provider | App functionality |
+| Photos | Yes, only photos a user attaches to an Ask Nexa question; read and discarded, not stored | Only if Ask Nexa runs on Anthropic | App functionality |
+| Other user content: chat messages to Ask Nexa | Yes | Only if Ask Nexa runs on Anthropic (`Ai__Provider=Claude`); no with Ollama | App functionality |
 | App activity / warehouse transactions | Yes | No | App functionality |
 
 Confirm the voice row with your legal owner: on Android, speech recognition may be performed by Google's service.
 
 ## Permissions to justify (declared in app.json)
-CAMERA (barcode/QR scan), ACCESS_FINE/COARSE_LOCATION (geofenced login), RECORD_AUDIO (voice questions), INTERNET, VIBRATE, READ/WRITE_EXTERNAL_STORAGE (maxSdk 32, saving exports). No background location.
+CAMERA (barcode/QR scan, photos for Ask Nexa), ACCESS_FINE/COARSE_LOCATION (geofenced login), RECORD_AUDIO (voice questions), INTERNET, VIBRATE, READ/WRITE_EXTERNAL_STORAGE (maxSdk 32, saving exports). No background location.
 
-## Privacy policy draft
-**Godrej WMS - Privacy Policy** (<company name>, <address>, <contact email>; effective <date>)
-
-1. **Who we are.** The app is provided to employees and contractors of organizations that use Godrej WMS. The organization controls its accounts and data.
-2. **What we collect.** Account details (name, email, role); warehouse transactions you perform; your device location at login when your warehouse enables geofencing; questions you send to Ask Nexa and the answers; technical logs.
-3. **Camera and microphone.** The camera is used only to scan codes. The microphone is used only when you tap the voice button; audio is converted to text by the device's speech service and is not stored by us.
-4. **AI assistant.** Your question and the data needed to answer it are sent to our AI provider (Anthropic) to produce the reply. Access follows your role. We do not use your data to train models.
-5. **Sharing.** We do not sell data. We share it only with service providers that run the app (hosting, AI provider) and as required by law.
-6. **Security.** Data is encrypted in transit. Sign-in tokens are stored in the device's secure storage.
-7. **Retention and deletion.** Data is kept while the account is active and as your organization requires. Ask your administrator or <contact email> to delete an account.
-8. **Children.** Not intended for anyone under 18.
-9. **Changes.** We will post updates here.
+## Privacy policy
+Use `docs/app-store/PRIVACY_POLICY.md` for both stores.
 
 ## Release notes (first release)
 Dashboard and reports for admins, Ask Nexa AI assistant with saved chats, faster inward and putaway.
