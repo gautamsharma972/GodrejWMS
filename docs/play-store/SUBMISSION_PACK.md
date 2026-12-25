@@ -32,7 +32,7 @@ Fill the `<...>` placeholders before pasting. Declarations in Play Console must 
   Accounts are created by your organization's administrator. You need a login to use the app.
 - **Category:** Business. **Tags:** Business tools, Productivity.
 - **Contact:** <support email>, <website>, <phone optional>
-- **Privacy policy URL:** <publish docs/app-store/PRIVACY_POLICY.md and paste the URL>
+- **Privacy policy URL:** https://gcpl.logivue.in/privacy
 
 ## Graphics (in this folder)
 - `app-icon-512.png` (512x512), `feature-graphic-1024x500.png`

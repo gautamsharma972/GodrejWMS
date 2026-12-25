@@ -61,6 +61,11 @@ and sends a notification; results are on the Scheduled reports page. They call n
 `AiDryRunOnMySqlTests` runs the real preview/commit against a scratch MySQL database: set `GODREJWMS_TEST_MYSQL` to a connection string for a throwaway database
 (it is migrated and written to) and run `dotnet test --filter AiDryRunOnMySqlTests`. Without the variable it is skipped.
 
+## Permission in the mobile app
+`GET /api/assistant/provider` names the outside company chat data goes to (`AiOptions.OutsideCompany`), or null when the AI runs on our server. For an outside
+company the app asks each user first and mounts no chat until they allow it (`mobile/src/chat/aiConsent.ts`); a different company later means asking again. Add a new
+hosted provider to `OutsideCompany` too, or users will not be asked. The web app does not ask.
+
 ## Local model (`Ai:Provider = Ollama`)
 The weights are not fine-tuned. `LocalModelTasks` teaches the model the portal's tasks at run time and checks what it does:
 - **Guide per task.** Only the fields and rules of the change being asked for are added to the user's message. Every step in `AiPlanSteps.All`

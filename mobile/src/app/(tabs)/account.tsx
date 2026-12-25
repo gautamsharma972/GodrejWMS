@@ -1,7 +1,9 @@
 import Constants from "expo-constants";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback } from "react";
 import { Alert, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { useAuth } from "../../auth/AuthContext";
+import { useAiConsent } from "../../chat/aiConsent";
 import { AppIcon } from "../../components/ui/AppIcon";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
@@ -9,6 +11,7 @@ import { Screen } from "../../components/ui/Screen";
 import { colors, radius, spacing, typography, themed } from "../../theme";
 import { useTheme, type ThemeMode } from "../../theme/ThemeContext";
 import { lightTap } from "../../utils/haptics";
+import { openPrivacyPolicy } from "../../utils/privacy";
 
 const THEME_OPTIONS: { value: ThemeMode; label: string; icon: "sunny-outline" | "moon-outline" | "phone-portrait-outline" }[] = [
   { value: "light", label: "Light", icon: "sunny-outline" },
@@ -17,7 +20,12 @@ const THEME_OPTIONS: { value: ThemeMode; label: string; icon: "sunny-outline" | 
 ];
 
 export default function AccountScreen() {
-  const { user, logout } = useAuth();
+  const { token, user, permissions, logout } = useAuth();
+  const canChat = permissions.includes("Ai.Chat");
+  const ai = useAiConsent(token, user?.userId, canChat);
+  // The answer may have been given on the Nexa screen since this tab was last shown.
+  const { refresh: refreshAi } = ai;
+  useFocusEffect(useCallback(() => refreshAi(), [refreshAi]));
   const { mode, setMode } = useTheme();
   const router = useRouter();
   const { back } = useLocalSearchParams<{ back?: string }>();
@@ -93,6 +101,41 @@ export default function AccountScreen() {
         <Text style={styles.themeHint}>{mode === "system" ? "Follows your phone's light or dark setting." : mode === "dark" ? "Easier on the eyes in low light." : "Bright and clear in daylight."}</Text>
       </Card>
 
+      {canChat && ai.company && (ai.status === "allowed" || ai.status === "ask") ? (
+        <Card style={styles.infoCard}>
+          <Text style={styles.sectionLabel}>Ask Nexa and your data</Text>
+          <Text style={styles.aiText}>
+            {ai.status === "allowed"
+              ? `You allowed Nexa to send your questions, photos and the data needed to answer to ${ai.company}.`
+              : `Nexa may not send anything to ${ai.company}. It will ask you when you open it.`}
+          </Text>
+          {ai.status === "allowed" ? (
+            <Button
+              title="Withdraw permission"
+              variant="outline"
+              style={styles.aiButton}
+              onPress={() =>
+                Alert.alert("Withdraw permission?", "Ask Nexa stops working for you until you allow it again. The rest of the app is not affected.", [
+                  { text: "Cancel", style: "cancel" },
+                  {
+                    text: "Withdraw",
+                    style: "destructive",
+                    onPress: () => ai.withdraw().catch(() => Alert.alert("Could not withdraw", "Nothing was changed. Please try again.")),
+                  },
+                ])
+              }
+            />
+          ) : null}
+        </Card>
+      ) : null}
+
+      <Card style={styles.infoCard}>
+        <TouchableOpacity style={styles.linkRow} activeOpacity={0.72} accessibilityRole="link" onPress={openPrivacyPolicy}>
+          <Text style={styles.infoLabel}>Privacy policy</Text>
+          <AppIcon name="open-outline" size={18} color={colors.primaryLink} />
+        </TouchableOpacity>
+      </Card>
+
       {appVersion && (
         <Card style={styles.infoCard}>
           <View style={styles.infoRow}>
@@ -156,6 +199,9 @@ const styles = themed(() => ({
   themeText: { ...typography.label, color: colors.textSecondary },
   themeTextOn: { color: colors.textOnPrimary },
   themeHint: { ...typography.caption, color: colors.textMuted, marginTop: spacing.sm },
+  aiText: { ...typography.body, color: colors.textSecondary },
+  aiButton: { marginTop: spacing.md },
+  linkRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   infoRow: { flexDirection: "row", justifyContent: "space-between" },
   infoLabel: { ...typography.body, color: colors.textSecondary },
   infoValue: { ...typography.bodyStrong, color: colors.textPrimary },

@@ -15,5 +15,10 @@ public static class AppLinksEndpoints
                 : Results.Json(new { webcredentials = new { apps = appleAppIds } }))
             .AllowAnonymous()
             .ExcludeFromDescription();
+
+        // Public: both app stores and the mobile app link here, so it must open without signing in.
+        app.MapGet("/privacy", (IWebHostEnvironment env) => Results.File(Path.Combine(env.WebRootPath, "privacy.html"), "text/html; charset=utf-8"))
+            .AllowAnonymous()
+            .ExcludeFromDescription();
     }
 }

@@ -1,14 +1,18 @@
 # Godrej WMS - Privacy Policy
 
-Effective date: [DATE]
+Effective date: 25 December 2026
 
 Godrej WMS is a warehouse app for people who work at, or for, an organisation that uses it. This policy explains what the app and its website collect, why, and what choices you have.
 
 ## Who is responsible
 
-Your organisation (your employer or the company you work for) decides who gets an account and how warehouse data is used. **Nexspire Tech LLP**, [REGISTERED ADDRESS], makes and runs the app on its behalf.
+Your organisation (your employer or the company you work for) decides who gets an account and how warehouse data is used. **Nexspire Tech LLP** makes and runs the app on its behalf:
 
-Questions or requests: [PRIVACY EMAIL]
+Nexspire Tech LLP\
+Flat No 1504, Risland Icon Madison 2, Shrirangnagar\
+Thane - 400608, India
+
+Questions or requests: shruti@nexspiretech.in
 
 ## What we collect and why
 
@@ -37,7 +41,7 @@ Ask Nexa uses artificial intelligence. It can only see data your role already al
 Depending on how your organisation has set it up, the AI runs in one of two ways:
 
 - **On servers we manage.** Your question, photos and the data needed to answer stay on those servers.
-- **Through Anthropic, an AI company in the United States.** Your question, any photo you attach and the warehouse data needed to answer are sent to Anthropic, which processes them for us.
+- **Through Anthropic, an AI company in the United States.** Your question, any photo you attach and the warehouse data needed to answer are sent to Anthropic, which processes them for us. The app asks for your permission before anything is sent, and you can withdraw it at any time on the Account screen.
 
 Your administrator can tell you which one applies. We do not use your data to train AI models. You can use the rest of the app without using Nexa.
 
@@ -59,7 +63,7 @@ We do not sell your data, show advertising, or track you across other apps or we
 ## How long we keep it
 
 - **Account and warehouse records:** for as long as your organisation needs them or the law requires
-- **Technical logs:** up to [30 DAYS]
+- **Technical logs:** up to 30 days
 - **Sign-in location:** not kept
 
 ## How we protect it
@@ -68,8 +72,9 @@ Data is encrypted while it travels between the app and our servers. Access depen
 
 ## Your choices and rights
 
+- Allow or stop sharing with an outside AI company, on the Account screen. You can use the rest of the app without Ask Nexa.
 - Turn location, camera, photos or microphone access on or off in your phone's settings. Without location, sign-in may not work at warehouses that check it.
-- Ask to see, correct or delete your personal data, or to close your account. Contact your administrator or [PRIVACY EMAIL]. Some work records may have to be kept, for example for stock audits.
+- Ask to see, correct or delete your personal data, or to close your account. Contact your administrator or shruti@nexspiretech.in. Some work records may have to be kept, for example for stock audits.
 - If you are not satisfied with our answer, you can complain to your local data protection authority.
 
 ## Children

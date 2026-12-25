@@ -441,6 +441,11 @@ export function askAssistant(token: string, question: string): Promise<Assistant
   return apiRequest<AssistantAnswerDto>("/api/assistant/ask", { method: "POST", token, body: { question } });
 }
 
+/** The outside AI company chat data goes to, or null when the AI runs on our own server. */
+export function getAssistantProvider(token: string): Promise<{ company: string | null }> {
+  return apiRequest<{ company: string | null }>("/api/assistant/provider", { token });
+}
+
 export function chatWithAssistant(token: string, messages: ChatMessageDto[]): Promise<ChatReplyDto> {
   return apiRequest<ChatReplyDto>("/api/assistant/chat", { method: "POST", token, body: { messages } });
 }

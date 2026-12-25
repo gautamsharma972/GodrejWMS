@@ -4,10 +4,8 @@ Seller: Nexspire Tech LLP. Version 1.3.0.
 
 ## Before you submit
 1. **Production server** (`gcplapi.logivue.in`) runs the latest `feature/floor-locations`. The reviewer uses it.
-2. **Which AI does production use?** Check `Ai__Provider` on the server.
-   - `Ollama` (or not set): Nexa stays on our servers. Nothing more to do.
-   - `Claude`: the app must first ask each user for permission to send data to Anthropic (Guideline 5.1.2(i)). **The app does not do this yet.** Add it, or use Ollama, before submitting.
-3. **Privacy policy** is online: fill the `[...]` fields in `PRIVACY_POLICY.md`, have it reviewed by a lawyer, publish it, and use its link below.
+2. **Which AI does production use?** Check `Ai__Provider` on the server. Both work: the app asks the server, and asks the user for permission only when an outside company (Anthropic or OpenAI) is used (Guideline 5.1.2(i)). The answer changes two rows under App Privacy below.
+3. **Privacy policy** opens at https://gcpl.logivue.in/privacy once the website is updated. Have a lawyer review it. To change it, edit `PRIVACY_POLICY.md` and `src/GodrejWMS.Web/wwwroot/privacy.html` together.
 4. **Reviewer account** works from anywhere: a test user in a test warehouse with the location check off, and no real client data.
 5. Letter from Godrej that Nexspire may use its name and brand.
 
@@ -19,8 +17,8 @@ Seller: Nexspire Tech LLP. Version 1.3.0.
 | Category | Business (second: Productivity) |
 | Age rating | Answer No / None to every content question. The AI assistant answers warehouse questions only. |
 | Price | Free, no in-app purchases |
-| Privacy policy | [LINK] |
-| Support link | [LINK to a page with a contact email or phone] |
+| Privacy policy | https://gcpl.logivue.in/privacy |
+| Support link | https://gcpl.logivue.in/privacy#who-is-responsible (has the contact email) |
 | Copyright | 2026 Nexspire Tech LLP |
 
 **Promotional text (170)**
@@ -88,6 +86,8 @@ Tracking: **No**. Everything below is **linked to the user** and used for **App 
 > Location: asked once at sign-in, only to confirm that floor staff are at their warehouse. The check is off for the test account, so you can choose Don't Allow.
 > Camera: scans location barcodes and QR codes, and takes photos of loading sheets for the assistant.
 > Microphone and speech: optional voice questions to the assistant.
+>
+> AI: if the server uses an outside AI company, the app names it and asks for permission before anything is sent. Permission can be withdrawn on the Account screen, which also links to the privacy policy.
 >
 > To try the assistant, tap the round button in the middle of the bottom bar and ask: Show stock by brand as a bar chart.
 
