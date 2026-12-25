@@ -68,13 +68,13 @@ public class WorkingCalendarTests
 
 public class ProductivityAnalysisTests
 {
-    private sealed class Accounts : IUserManagementService
+    private sealed class Accounts(string p2Role = "Pickers") : IUserManagementService
     {
-        private static readonly UserAccountDto[] All =
+        private readonly UserAccountDto[] All =
         [
             new("u-up", "upload@x.com", "Uma Uploader", true, ["Supervisor"]),
             new("u-p1", "p1@x.com", "Pia One", true, ["Pickers"]),
-            new("u-p2", "p2@x.com", "Pat Two", true, ["Pickers"]),
+            new("u-p2", "p2@x.com", "Pat Two", true, [p2Role]),
             new("u-s", "sup@x.com", "Sam Super", true, ["Supervisor"])
         ];
 
@@ -213,6 +213,13 @@ public class ProductivityAnalysisTests
         Assert.Equal(2, onlyP2.Kpis.Uploaded);
         Assert.Equal("p2@x.com", Assert.Single(onlyP2.Pickers).UserName);
         Assert.Empty(onlyP2.Completers);
+
+        // Pickers only: a supervisor who also picked drops out, and the shares are of what the pickers picked.
+        Task<ProductivityAnalysisDto> PickersOnly(string p2Role, string? user = null) => new GetProductivityAnalysisHandler(db, new Accounts(p2Role), Now)
+            .Handle(new GetProductivityAnalysisQuery(ProductivityDirection.Outward, new DateOnly(2026, 8, 1), new DateOnly(2026, 11, 30), null, user, PickerRoleOnly: true), default);
+        var only = Assert.Single((await PickersOnly("Floor Supervisor")).Pickers);
+        Assert.Equal(("p1@x.com", 17m, 100m), (only.UserName, only.Boxes, only.SharePercent));
+        Assert.Equal(45.9m, Assert.Single((await PickersOnly("Pickers", "p1@x.com")).Pickers).SharePercent);   // 17 of 37, not of p1's orders only
     }
 
     [Fact]

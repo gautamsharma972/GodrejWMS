@@ -389,10 +389,10 @@ public static class AnalyticsToolCatalog
 
         // ---- Productivity analysis (a separately enabled feature; the same data as the Productivity analysis screen) ----
         new("PickerProductivity",
-            "Productivity of each PICKER on outward (pullout) orders: orders, items and boxes picked, active days, boxes per active day, average response time, short and skipped picks, share of the work. " +
+            "Productivity of each PICKER (people with the Pickers role only) on outward (pullout) orders: orders, items and boxes picked, active days, boxes per active day, average response time, short and skipped picks, share of the work. " +
             "Optional date range (default: last 30 days); put a picker's user name in the search to see one person.",
             AnalyticsParamShape.DateRange,
-            (from, to, search) => new GetProductivityAnalysisQuery(ProductivityDirection.Outward, ToDate(from), ToDate(to?.AddDays(-1)), null, search),
+            (from, to, search) => new GetProductivityAnalysisQuery(ProductivityDirection.Outward, ToDate(from), ToDate(to?.AddDays(-1)), null, search, PickerRoleOnly: true),
             raw => [.. ((ProductivityAnalysisDto)raw).Pickers.Select(x => (object)new
             {
                 x.UserName, x.FullName, x.Orders, x.Items, x.Boxes, x.Locations, x.ActiveDays, x.BoxesPerActiveDay,

@@ -104,7 +104,13 @@ public static class DependencyInjection
                 client.BaseAddress = new Uri(baseUrl.EndsWith('/') ? baseUrl : baseUrl + "/");
                 client.Timeout = TimeSpan.FromSeconds(60);
             });
-            services.AddScoped<IAiChatService, UnavailableChatService>();
+            // AI Chat runs on the same local server, through the identical toolbox (permissions, previews, Confirm).
+            services.AddHttpClient<IAiChatService, OllamaChatService>((sp, client) =>
+            {
+                var baseUrl = sp.GetRequiredService<IOptions<AiOptions>>().Value.OllamaBaseUrl;
+                client.BaseAddress = new Uri(baseUrl.EndsWith('/') ? baseUrl : baseUrl + "/");
+                client.Timeout = TimeSpan.FromSeconds(300);
+            });
         }
 
         services.AddSingleton<IAiDownloadStore, AiDownloadStore>();

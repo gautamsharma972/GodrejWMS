@@ -10,7 +10,9 @@ re-checks its choice against that list before anything runs. A question outside 
 declined answer written by our code, not the model. Warehouse scoping still applies through the normal query filters.
 
 ## Providers (`Ai:Provider`)
-- `Ollama` (default): local model, nothing leaves the server, no key.
+- `Ollama` (default): local model, nothing leaves the server, no key. AI Chat runs on `Ai:OllamaChatModel` (default
+  `qwen2.5:7b`, install with `ollama pull qwen2.5:7b`) through the same tools, permissions and Confirm step as Claude.
+  Photos are read by `Ai:OllamaVisionModel` (default `qwen2.5vl:7b`, `ollama pull qwen2.5vl:7b`; empty = off). See "Local model" below.
 - `Claude`: hosted. Routing uses `Ai:ClaudeRouteModel` (default `claude-sonnet-5-5`), the summary uses
   `Ai:ClaudeSummaryModel` (default `claude-haiku-5-5`). Set the key in the `ANTHROPIC_API_KEY` environment
   variable (never commit it).
@@ -33,8 +35,8 @@ permissions itself (`export_file` also needs `Reports.Export`). Results can be s
 exported to .xlsx/.csv (kept in memory for 15 minutes, only the requesting user can fetch them). Text drafts
 (handover notes, emails) are written by the model from rows it fetched.
 
-- Requires `Ai:Provider = Claude`; with Ollama the chat reports that it is unavailable.
-- Rows (first 40 per result) are sent to the hosted model so it can answer; the full result stays on the server
+- Works with `Claude`, `OpenAI` or `Ollama`. With Ollama, rows stay on the server.
+- With a hosted provider, rows (first 40 per result) are sent to the model so it can answer; the full result stays on the server
   for tables, charts and exports.
 - Cost: one stronger-model call per tool round (max `Ai:ChatMaxToolRounds` = 6), the conversation is prompt-cached
   across rounds, history is trimmed to the last 12 messages, and `Ai:DailyChatLimitPerUser` (60) caps each user.
@@ -58,3 +60,21 @@ and sends a notification; results are on the Scheduled reports page. They call n
 ## Proof that a preview saves nothing
 `AiDryRunOnMySqlTests` runs the real preview/commit against a scratch MySQL database: set `GODREJWMS_TEST_MYSQL` to a connection string for a throwaway database
 (it is migrated and written to) and run `dotnet test --filter AiDryRunOnMySqlTests`. Without the variable it is skipped.
+
+## Local model (`Ai:Provider = Ollama`)
+The weights are not fine-tuned. `LocalModelTasks` teaches the model the portal's tasks at run time and checks what it does:
+- **Guide per task.** Only the fields and rules of the change being asked for are added to the user's message. Every step in `AiPlanSteps.All`
+  must have an entry there (`EveryPlanStep_HasAGuide` fails otherwise). When the wording matches no entry, the model names the kind of change from
+  the user's own allowed list.
+- **Form first.** For a change the model fills in a JSON form from the user's words; the server only accepts that shape.
+- **Nothing invented.** Which record, how much, where to, when and why must be in the conversation; codes may come from fetched data. Otherwise
+  the chat asks. Permissions, preview and Confirm are unchanged and still enforced by the toolbox.
+- **Answers are checked.** Codes and figures (100 and above) that are not in the data are rejected; the portal's own totals and table are shown instead.
+- **Charts and reports.** `LocalReports` handles charts, "report by X", performance of a person and "show this as ..." in code: it runs the report, draws the
+  chart and writes the text from the drawn points. The last report request (never data) is remembered for an hour so a follow-up keeps its subject, and is run
+  again with the user's own permissions. Usual columns per report are in `Shapes`.
+- **Photos.** The vision model only writes out the text it sees; `LocalPhotos` finds the rows. The rows, with numbers missing from the Material Master
+  marked, are always shown to the user first, and a change is prepared only on their next message. Text in a picture can fill an inward, an outward order or a
+  new material, never name a record to reject, confirm or move. On a 16 GB machine the two models take turns in memory, so the message after a photo is slower.
+- **Test set.** `tools/ai-eval/ChatTasks` (photos: `make_photos.py`, `photos.json`): `python3 make_cases.py`, then `dotnet run -- blind.json results.json`. Real tool list, canned data, nothing saved.
+  Add new wording that failed in real use to `make_cases.py` before changing a rule.

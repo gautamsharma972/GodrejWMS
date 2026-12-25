@@ -100,6 +100,8 @@ public sealed class GetOperationalReportHandler(
         return q;
     }
 
+    // Every projection below assigns every text column Apply() can filter on, even when it has no value there: MySQL cannot translate a
+    // search on a column the projection leaves out ("could not be translated"), and the ledger's Concat needs identical column sets.
     private IQueryable<ReportRow> Stock() => db.StockBatches.AsNoTracking().Where(b => b.QuantityBoxes > 0).Select(b => new ReportRow
     {
         Id = b.Id, WarehouseId = b.PalletPosition.Rack.WarehouseId, Warehouse = b.PalletPosition.Rack.Warehouse.Code,
@@ -107,7 +109,7 @@ public sealed class GetOperationalReportHandler(
         Pkm = b.MfgMonth, Quantity = b.QuantityBoxes, Location = b.PalletPosition.LocationCode,
         Zone = b.PalletPosition.ZoneType.Code, Rack = b.PalletPosition.Rack.Code, Column = b.PalletPosition.Column,
         Level = b.PalletPosition.Level, PalletSize = b.Material.PalletCapacityBoxes, Date = b.UpdatedAt ?? b.CreatedAt,
-        Status = b.StockSubtype.Code
+        Status = b.StockSubtype.Code, Reference = "", Source = "", Destination = "", User = ""
     });
 
     // Capacity is driven entirely by whichever material occupies a position (a position only
@@ -126,7 +128,8 @@ public sealed class GetOperationalReportHandler(
             (db.InwardPutaways.Where(a => a.PalletPositionId == p.Id && !a.IsConfirmed && !a.InwardTransactionLine.InwardTransaction.IsRejected).Sum(a => (decimal?)a.QuantityBoxes) ?? 0),
         Status = "Active", Locations = 1,
         OccupiedLocations = p.StockBatches.Any(b => b.QuantityBoxes > 0) ? 1 : 0,
-        SkuCount = p.StockBatches.Select(b => b.MaterialId).Distinct().Count()
+        SkuCount = p.StockBatches.Select(b => b.MaterialId).Distinct().Count(),
+        Sku = null, Pkm = null, Date = null, Description = "", Design = "", Reference = "", Source = "", Destination = "", User = ""
     });
 
     // Keep the empty-location predicate on the entity query. Filtering on ReportRow.Available
@@ -150,7 +153,8 @@ public sealed class GetOperationalReportHandler(
             Level = p.Level,
             Status = "Empty",
             Locations = 1,
-            OccupiedLocations = 0
+            OccupiedLocations = 0,
+            Sku = null, Pkm = null, Date = null, Description = "", Design = "", Reference = "", Source = "", Destination = "", User = ""
         });
 
     private IQueryable<ReportRow> Inward() => db.InwardTransactionLines.AsNoTracking().Select(l => new ReportRow
@@ -162,7 +166,8 @@ public sealed class GetOperationalReportHandler(
         Completed = l.Putaways.Where(p => p.IsConfirmed).Sum(p => (decimal?)p.QuantityBoxes) ?? 0,
         Pending = l.RequestedQuantityBoxes - (l.Putaways.Where(p => p.IsConfirmed).Sum(p => (decimal?)p.QuantityBoxes) ?? 0),
         Status = l.InwardTransaction.IsRejected ? "Rejected" : l.Status == Domain.Enums.AllocationStatus.Fulfilled ? "Allocated" : l.Status == Domain.Enums.AllocationStatus.Partial ? "Partial" : "Failed",
-        UserId = l.InwardTransaction.CreatedByUserId ?? "", Reason = l.Remarks ?? ""
+        UserId = l.InwardTransaction.CreatedByUserId ?? "", Reason = l.Remarks ?? "",
+        Location = "", Source = "", Destination = "", Zone = "", Rack = "", Column = null, Level = null, User = ""
     });
 
     private IQueryable<ReportRow> Putaways() => db.InwardPutaways.AsNoTracking().Select(p => new ReportRow
@@ -173,7 +178,7 @@ public sealed class GetOperationalReportHandler(
         Design = p.InwardTransactionLine.Material.DesignType, Pkm = p.InwardTransactionLine.MfgMonth,
         Location = p.PalletPosition.LocationCode, Destination = p.PalletPosition.LocationCode,
         Rack = p.PalletPosition.Rack.Code, Zone = p.PalletPosition.ZoneType.Code, Column = p.PalletPosition.Column, Level = p.PalletPosition.Level,
-        Quantity = p.QuantityBoxes, In = p.IsConfirmed ? p.QuantityBoxes : 0,
+        Quantity = p.QuantityBoxes, In = p.IsConfirmed ? p.QuantityBoxes : 0, Out = 0, Source = "",
         Status = p.IsConfirmed ? "Confirmed" : "Pending", User = p.ConfirmedByUserName ?? "",
         UserId = p.ConfirmedByUserId ?? "", Reason = p.OverrideReason ?? p.AllocationReason ?? ""
     });
@@ -188,7 +193,8 @@ public sealed class GetOperationalReportHandler(
         Pending = l.PulloutTransaction.IsRejected ? 0 : l.RequestedQuantityBoxes - (l.PulloutTransaction.IsConfirmed ? l.PickedQuantityBoxes : 0),
         Available = l.PickedQuantityBoxes,
         Status = l.PulloutTransaction.IsRejected ? "Rejected" : !l.PulloutTransaction.IsConfirmed ? "Not confirmed" : l.Status == Domain.Enums.AllocationStatus.Fulfilled ? "Fulfilled" : l.Status == Domain.Enums.AllocationStatus.Partial ? "Partial" : "Failed",
-        User = l.PulloutTransaction.ConfirmedByUserName ?? "", UserId = l.PulloutTransaction.ConfirmedByUserId ?? "", Reason = l.Remarks ?? ""
+        User = l.PulloutTransaction.ConfirmedByUserName ?? "", UserId = l.PulloutTransaction.ConfirmedByUserId ?? "", Reason = l.Remarks ?? "",
+        Location = "", Source = "", Destination = "", Zone = "", Rack = "", Column = null, Level = null, Pkm = null
     });
 
     private IQueryable<ReportRow> Picks() => db.PulloutPicks.AsNoTracking().Where(p => p.PulloutTransactionLine.PulloutTransaction.IsConfirmed).Select(p => new ReportRow
@@ -199,7 +205,7 @@ public sealed class GetOperationalReportHandler(
         Design = p.PulloutTransactionLine.Material.DesignType, Pkm = p.MfgMonth,
         Location = p.PalletPosition.LocationCode, Source = p.PalletPosition.LocationCode,
         Rack = p.PalletPosition.Rack.Code, Zone = p.PalletPosition.ZoneType.Code, Column = p.PalletPosition.Column, Level = p.PalletPosition.Level,
-        Quantity = p.QuantityBoxes, Out = p.QuantityBoxes, Status = "Confirmed",
+        Quantity = p.QuantityBoxes, In = 0, Out = p.QuantityBoxes, Destination = "", Status = "Confirmed",
         User = p.PulloutTransactionLine.PulloutTransaction.ConfirmedByUserName ?? "",
         UserId = p.PulloutTransactionLine.PulloutTransaction.ConfirmedByUserId ?? "",
         Reason = p.OverrideReason ?? ""
@@ -213,7 +219,7 @@ public sealed class GetOperationalReportHandler(
         Source = m.SourcePalletPosition.LocationCode, Destination = m.DestinationPalletPosition.LocationCode,
         Location = m.SourcePalletPosition.LocationCode, Zone = m.SourcePalletPosition.ZoneType.Code,
         Rack = m.SourcePalletPosition.Rack.Code, Column = m.SourcePalletPosition.Column, Level = m.SourcePalletPosition.Level,
-        Quantity = m.QuantityBoxes, Status = "Completed", User = m.PerformedByUserName ?? "",
+        Quantity = m.QuantityBoxes, In = 0, Out = 0, Status = "Completed", User = m.PerformedByUserName ?? "",
         UserId = m.PerformedByUserId ?? "", Reason = m.Reason.DisplayName
     });
 

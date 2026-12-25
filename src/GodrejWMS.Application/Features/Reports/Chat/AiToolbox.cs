@@ -414,9 +414,38 @@ public sealed class AiToolbox(ISender mediator, IPermissionService permissions, 
             total_rows = result.TotalCount,
             rows_returned_to_you = shown.Count,
             stats = result.ExtraContext,
+            // Added up here over every row: the model only sees the first ones and must never total them itself.
+            totals_of_all_rows = Totals(result),
             columns = result.Columns,
             rows = shown,
         });
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex Summable =
+        new(@"^(quantity|boxes|total boxes|stock|requested|completed|pending|capacity|reserved|reservedcapacity|available|in|out|value|total value|locations|occupiedlocations)( \(?boxes\)?)?$",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>Sums of the quantity-like columns over the whole result; null when there is nothing to add up or the result was cut off.</summary>
+    private static Dictionary<string, decimal>? Totals(AiReportResult result)
+    {
+        if (result.Rows.Count < 2 || result.Rows.Count < result.TotalCount) return null;
+        var totals = new Dictionary<string, decimal>();
+        foreach (var column in result.Columns.Where(c => Summable.IsMatch(c)))
+        {
+            decimal sum = 0;
+            var any = false;
+            foreach (var row in result.Rows)
+            {
+                if (!row.TryGetValue(column, out var text) || string.IsNullOrWhiteSpace(text)) continue;
+                if (!decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var n)) { any = false; break; }
+                sum += n;
+                any = true;
+            }
+
+            if (any) totals[column] = sum;
+        }
+
+        return totals.Count > 0 ? totals : null;
     }
 
     private string ShowTable(JsonElement a)
@@ -566,10 +595,16 @@ public sealed class AiToolbox(ISender mediator, IPermissionService permissions, 
         }
 
         if (totals.Count == 0) return "Error: nothing numeric to chart in that column.";
-        var points = totals.OrderByDescending(p => p.Value).Take(topN).Select(p => new ChatPoint(p.Key, p.Value)).ToList();
+        // Days read as a timeline: the latest ones, in date order. Everything else: the biggest first.
+        var timeline = totals.Keys.All(k => DateOnly.TryParseExact(k, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _));
+        var points = (timeline ? totals.OrderByDescending(p => p.Key, StringComparer.Ordinal).Take(topN).Reverse() : totals.OrderByDescending(p => p.Value).Take(topN))
+            .Select(p => new ChatPoint(p.Key, p.Value)).ToList();
         var type = string.Equals(S(a, "chart"), "pie", StringComparison.OrdinalIgnoreCase) ? "pie" : "bar";
+        // Slices are read as shares of everything, so the groups that are not drawn need a slice of their own.
+        if (type == "pie" && totals.Count > points.Count && totals.Values.Sum() - points.Sum(p => p.Value) is > 0 and var rest)
+            points.Add(new ChatPoint($"Others ({totals.Count - points.Count})", rest));
         _attachments.Add(new ChatAttachment(type, S(a, "title") ?? result.Target, Points: points));
-        return $"Chart shown to the user with {points.Count} groups.";
+        return $"Chart shown to the user with the {(timeline ? "latest" : "top")} {Math.Min(topN, totals.Count)} of {totals.Count} groups.";
     }
 
     private async Task<string> ExportAsync(JsonElement a, CancellationToken ct)
