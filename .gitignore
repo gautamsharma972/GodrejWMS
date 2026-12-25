@@ -46,3 +46,6 @@ publish/
 
 ## Generated deliverables / business data exports (not source)
 outputs/
+
+# Office lock files
+~$*
