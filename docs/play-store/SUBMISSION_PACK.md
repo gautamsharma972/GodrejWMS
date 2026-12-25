@@ -1,4 +1,4 @@
-# Google Play submission pack - Godrej WMS (in.logivue.gcpl.wms.pickers)
+# Google Play submission pack - Godrej WMS (com.nexspire.wms)
 
 Fill the `<...>` placeholders before pasting. Declarations in Play Console must be confirmed by the account owner.
 

@@ -9,7 +9,7 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "in.logivue.gcpl.wms.pickers",
+      "bundleIdentifier": "com.nexspire.wms",
       "associatedDomains": [
         "webcredentials:gcpl.logivue.in"
       ],
