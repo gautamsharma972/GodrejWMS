@@ -52,8 +52,9 @@ Data encrypted in transit: **Yes** (HTTPS only; release builds refuse non-https)
 | Name, email (account) | Yes | No | App functionality, account management |
 | Precise / approximate location | Yes (login geofence check, when the warehouse enables it) | No | App functionality / security |
 | Audio (voice) | Processed on-device speech recognition for Ask Nexa input; not stored by us | No | App functionality |
-| Photos | Yes, only photos a user attaches to an Ask Nexa question; read and discarded, not stored | Only if Ask Nexa runs on Anthropic | App functionality |
-| Other user content: chat messages to Ask Nexa | Yes | Only if Ask Nexa runs on Anthropic (`Ai__Provider=Claude`); no with Ollama | App functionality |
+| Photos | Yes, only photos a user attaches to an Ask Nexa question; the photo is not stored, the text read from it is kept for up to 30 minutes | No. If Ask Nexa runs on Anthropic, it processes them for us as a service provider, after the user agrees | App functionality |
+| Files and docs | Yes, Excel sheets a user chooses to upload | No | App functionality |
+| Other user content: chat messages to Ask Nexa | Yes | No. If Ask Nexa runs on Anthropic, it processes them for us as a service provider, after the user agrees | App functionality |
 | App activity / warehouse transactions | Yes | No | App functionality |
 
 Confirm the voice row with your legal owner: on Android, speech recognition may be performed by Google's service.
@@ -64,5 +65,25 @@ CAMERA (barcode/QR scan, photos for Ask Nexa), ACCESS_FINE/COARSE_LOCATION (geof
 ## Privacy policy
 Use `docs/app-store/PRIVACY_POLICY.md` for both stores.
 
-## Release notes (first release)
-Dashboard and reports for admins, Ask Nexa AI assistant with saved chats, faster inward and putaway.
+## Location permissions declaration (Play deadline: 28 Jan 2027)
+App content > Location permissions. Tick **Other** and use:
+
+- **Feature:** Sign-in location check. A warehouse can require staff to be on site when they sign in.
+- **Precise location reason:** The app reads the phone's location once, in the foreground, when the user presses Sign in. The server compares it with the warehouse's own position and an allowed radius set in metres, then discards it. Approximate location can be off by a kilometre or more, so it cannot tell whether a person is at the warehouse or somewhere nearby, and staff on site would be refused. The app does not use location at any other time, does not track users and does not request background location.
+
+## Sent to Google on 25 Dec 2026
+- **Location permissions declaration:** saved with the text above.
+- **Data safety form:** sent for review. It declares name, email address, user IDs, approximate and precise location, photos, files and docs, app interactions and other user-generated content. Nothing is shared. Only location is marked ephemeral.
+
+Still to change once `https://gcpl.logivue.in/privacy` is live:
+- **Privacy policy** link. It still opens `https://www.nexspiretech.in/Privacy`, which covers that website only.
+- **Data safety > data deletion:** answer Yes and add the same link. Left blank for now because the page was not live.
+
+## Release notes (1.3.0, build 24)
+<en-IN>
+- New dashboard and reports for managers, with Excel export
+- Ask Nexa: ask about stock, picking and put-away by typing, voice or photo
+- You choose whether Nexa may use an outside AI company
+- Faster inward, put-away and picking screens
+- Fixes and stability improvements
+</en-IN>

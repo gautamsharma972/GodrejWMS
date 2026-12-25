@@ -60,6 +60,7 @@ First release on the App Store.
 | Set | Size | Files |
 |---|---|---|
 | `iphone-6.9/` | 1320 x 2868 | dashboard, Nexa, put-away, inventory, floor tasks |
+| `iphone-6.3/` | 1206 x 2622 | the same five, resized; this is the set uploaded to App Store Connect |
 | `ipad-13/` | 2064 x 2752 | dashboard, Nexa, put-away, inventory |
 
 All names, products, vehicles and quantities in them are made up.
