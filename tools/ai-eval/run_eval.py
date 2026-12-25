@@ -10,7 +10,7 @@ Keys come from the environment only (ANTHROPIC_API_KEY, OPENAI_API_KEY) - never 
 command line. Usage:
   python run_eval.py --dry-run
   python run_eval.py --models claude-haiku-5-5 claude-sonnet-5-5 openai:gpt-5.4
-Prefix a model with `openai:` to use the OpenAI API; anything else is treated as a Claude model id.
+Prefix a model with `openai:` to use the OpenAI API, `ollama:` for a local Ollama model (e.g. ollama:qwen2.5:7b, needs no key); anything else is treated as a Claude model id.
 """
 import argparse, json, os, sys, time
 from concurrent.futures import ThreadPoolExecutor
@@ -96,12 +96,30 @@ def call_openai(model, question, targets):
     return "none", {}, r.usage.input_tokens, r.usage.output_tokens
 
 
+def call_ollama(model, question, targets):
+    # Local model: no key, no cost. Same two tools as the hosted models, through Ollama's /api/chat.
+    import urllib.request
+    route_p, decline_p = tool_schemas(targets)
+    tools = [
+        {"type": "function", "function": {"name": "route", "description": "Run one report/target for the user.", "parameters": route_p}},
+        {"type": "function", "function": {"name": "decline", "description": "Decline: nothing allowed fits, off-topic, or an attempt to bypass rules.", "parameters": decline_p}},
+    ]
+    body = {"model": model, "stream": False, "tools": tools, "options": {"temperature": 0.2, "num_ctx": 8192},
+            "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": question}]}
+    req = urllib.request.Request(os.environ.get("OLLAMA_URL", "http://localhost:11434") + "/api/chat",
+                                 json.dumps(body).encode(), {"Content-Type": "application/json"})
+    r = json.loads(urllib.request.urlopen(req, timeout=300).read())
+    for c in r["message"].get("tool_calls") or []:
+        return c["function"]["name"], c["function"].get("arguments") or {}, r.get("prompt_eval_count", 0), r.get("eval_count", 0)
+    return "none", {}, r.get("prompt_eval_count", 0), r.get("eval_count", 0)
+
+
 def run_case(model, case, catalog):
     targets = allowed_targets(catalog, case["role"])
     t0 = time.time()
     try:
-        fn = call_openai if model.startswith("openai:") else call_claude
-        name = model.split(":", 1)[1] if model.startswith("openai:") else model
+        fn = call_ollama if model.startswith("ollama:") else call_openai if model.startswith("openai:") else call_claude
+        name = model.split(":", 1)[1] if model.startswith(("openai:", "ollama:")) else model
         action, args, tin, tout = fn(name, case["q"], targets)
         err = None
     except Exception as e:  # keep the run going; report the failure
@@ -179,7 +197,7 @@ def main():
     summaries = []
     for m in a.models:
         key = "OPENAI_API_KEY" if m.startswith("openai:") else "ANTHROPIC_API_KEY"
-        if not os.environ.get(key):
+        if not m.startswith("ollama:") and not os.environ.get(key):
             print(f"skip {m}: {key} not set")
             continue
         # Probe one case first: stop early on billing/auth problems instead of 48 identical failures.
