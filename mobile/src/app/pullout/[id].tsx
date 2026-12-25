@@ -210,13 +210,14 @@ export default function PulloutDetailScreen() {
             </View>
             {canRefreshPick && (
               <TouchableOpacity
-                style={styles.iconAction}
+                style={styles.refreshAction}
                 onPress={handleRefreshPick}
                 disabled={isRefreshingPick}
                 accessibilityRole="button"
                 accessibilityLabel="Refresh Pick"
               >
-                {isRefreshingPick ? <ActivityIndicator size="small" color={colors.primary} /> : <AppIcon name="refresh-outline" size={20} color={colors.primary} />}
+                {isRefreshingPick ? <ActivityIndicator size="small" color={colors.primary} /> : <AppIcon name="refresh-outline" size={16} color={colors.primary} />}
+                <Text style={styles.refreshActionText}>{isRefreshingPick ? "Refreshing..." : "Refresh Pick"}</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -382,6 +383,7 @@ export default function PulloutDetailScreen() {
                   <Text style={styles.linePercent}>{Math.round(lineProgress)}%</Text>
                 </View>
                 <View style={styles.lineProgressTrack}><View style={[styles.lineProgressFill, { width: `${lineProgress}%` }]} /></View>
+                {line.remarks ? <Text style={styles.lineRemark}>{line.remarks}</Text> : null}
                 {line.picks.map((pick, pickIndex) => (
                   <View key={pickIndex} style={styles.pickRow}>
                     <View style={styles.pickRowTop}>
@@ -534,7 +536,9 @@ const styles = themed(() => ({
   pendingBanner: { backgroundColor: colors.infoSoft, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.lg },
   pendingBannerTitle: { color: colors.infoText, fontWeight: "800", fontSize: 14 },
   pendingBannerText: { color: colors.infoText, fontSize: 13, marginTop: 2 },
-  iconAction: { width: 40, height: 40, borderRadius: radius.md, borderWidth: 1, borderColor: colors.primaryBorder, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
+  // Small labelled refresh button (icon + text, so it reads as Refresh Pick / Refresh Put-away, like the web button).
+  refreshAction: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 36, paddingHorizontal: spacing.sm, borderRadius: radius.md, borderWidth: 1, borderColor: colors.primaryBorder, backgroundColor: colors.primarySoft },
+  refreshActionText: { ...typography.caption, color: colors.primaryText, fontWeight: "800" },
   rejectedBanner: { backgroundColor: colors.dangerSoft, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.lg },
   rejectedBannerText: { color: colors.dangerText, fontWeight: "700", fontSize: 13 },
   sectionHeading: { flexDirection: "row", alignItems: "center", marginBottom: spacing.sm, paddingHorizontal: 2 },
@@ -548,6 +552,8 @@ const styles = themed(() => ({
   lineMaterial: { ...typography.body, color: colors.textSecondary, lineHeight: 19, marginTop: 1 },
   lineProgressHeader: { flexDirection: "row", justifyContent: "space-between", marginTop: spacing.md, marginBottom: 6 },
   lineMeta: { ...typography.caption, color: colors.textSecondary },
+  // Same text as the web pull-out detail (the server writes it from the line's current picked / requested quantities).
+  lineRemark: { ...typography.caption, color: colors.textMuted, marginTop: spacing.xs },
   linePercent: { ...typography.caption, color: colors.primaryText, fontWeight: "800" },
   lineProgressTrack: { height: 5, backgroundColor: colors.surfaceAlt, borderRadius: radius.pill, overflow: "hidden", marginBottom: spacing.sm },
   lineProgressFill: { height: "100%", backgroundColor: colors.primary, borderRadius: radius.pill },

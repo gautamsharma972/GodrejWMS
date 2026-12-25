@@ -183,9 +183,7 @@ public sealed class ChangePulloutPickLocationHandler(IApplicationDbContext db, I
         var newStatus = newLineTotal == line.RequestedQuantityBoxes
             ? AllocationStatus.Fulfilled
             : newLineTotal > 0 ? AllocationStatus.Partial : AllocationStatus.Failed;
-        var newRemarks = newStatus == AllocationStatus.Fulfilled
-            ? null
-            : $"Insufficient good stock - {line.RequestedQuantityBoxes - newLineTotal:0.###} box(es) short across all pickable locations.";
+        var newRemarks = PulloutLineRemarks.For(newLineTotal, line.RequestedQuantityBoxes, line.Picks.Any(p => p.PickedAt != null));
 
         var preview = DeserializePreview(transaction);
         var changed = false;

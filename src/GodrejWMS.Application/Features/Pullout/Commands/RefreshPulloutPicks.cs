@@ -230,9 +230,7 @@ public sealed class RefreshPulloutPicksHandler(
                 : line.PickedQuantityBoxes > 0 ? AllocationStatus.Partial : AllocationStatus.Failed;
             var short_ = Math.Max(0m, line.RequestedQuantityBoxes - line.PickedQuantityBoxes);
             stillShort += short_;
-            line.Remarks = short_ <= 0
-                ? null
-                : $"Insufficient good stock - {short_:0.###} box(es) short across all pickable locations.";
+            PulloutLineRemarks.Refresh(line);
         }
 
         // Keep the saved preview in step with the picks.

@@ -348,7 +348,7 @@ public sealed class SubmitPulloutHandler(
                         : Domain.Enums.AllocationStatus.Failed;
                 var remarks = status == Domain.Enums.AllocationStatus.Fulfilled
                     ? null
-                    : $"Insufficient good stock - {line.QuantityBoxes - pickedQuantity:0.###} box(es) short across all pickable locations.";
+                    : PulloutLineRemarks.Short(line.QuantityBoxes - pickedQuantity);
                 var transactionLine = new PulloutTransactionLine
                 {
                     MaterialId = material.Id, RequestedQuantityBoxes = line.QuantityBoxes,

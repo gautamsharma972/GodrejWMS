@@ -100,9 +100,7 @@ public sealed class ConfirmPulloutPicklistHandler(
                 line.Status = line.PickedQuantityBoxes >= line.RequestedQuantityBoxes
                     ? AllocationStatus.Fulfilled
                     : line.PickedQuantityBoxes > 0 ? AllocationStatus.Partial : AllocationStatus.Failed;
-                line.Remarks = line.Status == AllocationStatus.Fulfilled
-                    ? null
-                    : $"Picker picked {line.PickedQuantityBoxes:0.###} of {line.RequestedQuantityBoxes:0.###} box(es).";
+                PulloutLineRemarks.Refresh(line);
                 foreach (var pick in line.Picks)
                     pick.QuantityBoxes = pick.PickedQuantityBoxes ?? pick.QuantityBoxes;
             }
@@ -131,9 +129,12 @@ public sealed class ConfirmPulloutPicklistHandler(
                 line.Status = line.PickedQuantityBoxes >= line.RequestedQuantityBoxes
                     ? AllocationStatus.Fulfilled
                     : line.PickedQuantityBoxes > 0 ? AllocationStatus.Partial : AllocationStatus.Failed;
-                line.Remarks = line.Status == AllocationStatus.Fulfilled
-                    ? null
-                    : $"Picker picked {line.PickedQuantityBoxes:0.###} of {line.RequestedQuantityBoxes:0.###} box(es).";
+            }
+
+            // Every line, not only the ones whose quantity changed just now: the remark shows the totals it is closed with.
+            foreach (var line in transaction.Lines)
+            {
+                PulloutLineRemarks.Refresh(line);
             }
 
             if (adjustments.Count > 0)

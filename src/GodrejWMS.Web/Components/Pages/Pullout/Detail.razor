@@ -100,10 +100,10 @@
                 }
                 @if (_detail.IsConfirmed && !_detail.PickingConfirmed && _detail.CanRefreshPick && _canRefreshPickPermission)
                 {
-                    <button type="button" class="btn btn-sm btn-outline-primary icon-action" @onclick="RefreshPicksAsync" disabled="@(_saving || _rejecting || _refreshingPicks)"
-                            title="Refresh Pick: re-chooses the locations of picks the picker has not submitted yet (and picks on boxes of a rejected GRN, and any shortfall) from the stock available now"
-                            aria-label="Refresh Pick">
-                        @if (_refreshingPicks) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> } else { <i class="bi bi-arrow-repeat" aria-hidden="true"></i> }
+                    <button type="button" class="btn btn-outline-primary" @onclick="RefreshPicksAsync" disabled="@(_saving || _rejecting || _refreshingPicks)"
+                            title="Re-chooses the locations of picks the picker has not submitted yet (and picks on boxes of a rejected GRN, and any shortfall) from the stock available now">
+                        <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+                        @(_refreshingPicks ? "Refreshing..." : "Refresh Pick")
                     </button>
                 }
                 @if (_detail.IsConfirmed && !_detail.PickingConfirmed)

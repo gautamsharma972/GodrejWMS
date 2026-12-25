@@ -262,13 +262,14 @@ export default function PickerPutawayDetailScreen() {
               <View style={styles.progressPill}><Text style={styles.summaryStrong}>{rows.filter((r) => r.done).length}/{rows.length}</Text></View>
               {permissions.includes("Inward.RefreshPutaway") && !detail.isRejected && !detail.isPending && rows.some((r) => !r.done) && (
                 <TouchableOpacity
-                  style={styles.iconAction}
+                  style={styles.refreshAction}
                   onPress={handleRefreshPutaway}
                   disabled={isRefreshingPutaway}
                   accessibilityRole="button"
                   accessibilityLabel="Refresh Put-away"
                 >
-                  {isRefreshingPutaway ? <ActivityIndicator size="small" color={colors.primary} /> : <AppIcon name="refresh-outline" size={18} color={colors.primary} />}
+                  {isRefreshingPutaway ? <ActivityIndicator size="small" color={colors.primary} /> : <AppIcon name="refresh-outline" size={16} color={colors.primary} />}
+                  <Text style={styles.refreshActionText}>{isRefreshingPutaway ? "Refreshing..." : "Refresh Put-away"}</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -527,7 +528,9 @@ export default function PickerPutawayDetailScreen() {
 }
 
 const styles = themed(() => ({
-  iconAction: { width: 36, height: 36, borderRadius: radius.md, borderWidth: 1, borderColor: colors.primaryBorder, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
+  // Small labelled refresh button (icon + text, so it reads as Refresh Pick / Refresh Put-away, like the web button).
+  refreshAction: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 36, paddingHorizontal: spacing.sm, borderRadius: radius.md, borderWidth: 1, borderColor: colors.primaryBorder, backgroundColor: colors.primarySoft },
+  refreshActionText: { ...typography.caption, color: colors.primaryText, fontWeight: "800" },
   summaryCard: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: spacing.md, marginBottom: spacing.md },
   summaryIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center", marginRight: spacing.md },
   boxesLine: { ...typography.caption, color: colors.textPrimary, fontWeight: "800", marginTop: spacing.xs },

@@ -244,6 +244,9 @@ public sealed class ConfirmPulloutPickHandler(
                     cancellationToken);
                 pick.MoveAppliedAt = now;
             }
+
+            // Re-written on every submit (also when the quantity did not change), from the line's totals over all its picks.
+            PulloutLineRemarks.Refresh(line, pickSubmitted: true);
         }
 
         // Only the picker's decision is recorded (an older unposted pullout moves stock when its pick-list is confirmed).
@@ -282,8 +285,5 @@ public sealed class ConfirmPulloutPickHandler(
         line.Status = line.PickedQuantityBoxes >= line.RequestedQuantityBoxes
             ? AllocationStatus.Fulfilled
             : line.PickedQuantityBoxes > 0 ? AllocationStatus.Partial : AllocationStatus.Failed;
-        line.Remarks = line.Status == AllocationStatus.Fulfilled
-            ? null
-            : $"Picker picked {line.PickedQuantityBoxes:0.###} of {line.RequestedQuantityBoxes:0.###} box(es).";
     }
 }

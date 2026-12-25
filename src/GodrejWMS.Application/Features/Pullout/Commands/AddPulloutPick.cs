@@ -155,7 +155,7 @@ public sealed class AddPulloutPickHandler(
         line.RequestedQuantityBoxes += request.QuantityBoxes;
         line.PickedQuantityBoxes += request.QuantityBoxes;
         line.Status = line.PickedQuantityBoxes >= line.RequestedQuantityBoxes ? AllocationStatus.Fulfilled : AllocationStatus.Partial;
-        line.Remarks = line.Status == AllocationStatus.Fulfilled ? null : line.Remarks;
+        PulloutLineRemarks.Refresh(line);
 
         // The picker's (or supervisor's) pick-list confirmation now has an open pick again.
         RefreshPulloutPicksHandler.RebuildPreview(transaction);
