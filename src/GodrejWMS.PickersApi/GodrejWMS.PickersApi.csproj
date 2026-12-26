@@ -16,4 +16,8 @@
     <ProjectReference Include="..\GodrejWMS.Infrastructure\GodrejWMS.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The Warehouse 3D viewer: one copy, kept in the web app; the mobile app's web view loads it from this API (/viewer3d). -->
+    <Content Include="..\GodrejWMS.Web\wwwroot\viewer3d\**\*" Link="viewer3d\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

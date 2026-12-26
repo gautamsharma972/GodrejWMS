@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>Warehouse 3D - Godrej WMS</title>
+    <link rel="stylesheet" href="viewer.css?v=21" />
+</head>
+<body>
+    <!-- The Warehouse 3D viewer. The same files run in the web app (in a frame on /warehouse-3d) and in the mobile app (in a web view,
+         served by the API at /viewer3d), so the two always show the same thing. -->
+    <div id="app">
+        <canvas id="scene" aria-label="3D model of the warehouse"></canvas>
+
+        <header id="toolbar">
+            <div class="tb-row">
+                <div class="tb-title"><strong id="wh-name">Warehouse 3D</strong><span id="as-of"></span></div>
+                <div class="tb-modes" role="group" aria-label="View mode">
+                    <button type="button" data-mode="overview" class="active" title="Orbit over the whole building">Overview</button>
+                    <button type="button" data-mode="walk" title="Walk the gangways at eye height">Walk</button>
+                    <button type="button" data-mode="lift" title="Rise up the racks, level by level">Lift</button>
+                </div>
+                <button type="button" id="btn-options" class="tb-icon" aria-expanded="false" title="Options">&#9776;</button>
+            </div>
+            <div class="tb-row tb-options" id="options">
+                <label id="wh-wrap" hidden>Warehouse <select id="sel-warehouse"></select></label>
+                <label>Colours
+                    <select id="sel-colours">
+                        <option value="natural">Natural cartons</option>
+                        <option value="fill">Fill % of capacity</option>
+                        <option value="age">Stock age (oldest PKM)</option>
+                        <option value="status">Empty / reserved / blocked</option>
+                    </select>
+                </label>
+                <label>View level <select id="sel-level"><option value="">All levels</option></select></label>
+                <label id="zone-wrap" hidden>Zone <select id="sel-zone"><option value="">All zones</option></select></label>
+                <label id="type-wrap" hidden>Location type <select id="sel-type"><option value="">All types</option></select></label>
+                <label class="tb-grow">Find material
+                    <span class="tb-search">
+                        <input id="in-find" type="search" placeholder="Material code or description" autocomplete="off" />
+                        <span id="find-nav" hidden><button type="button" id="find-prev" title="Previous">&#9664;</button><span id="find-count"></span><button type="button" id="find-next" title="Next">&#9654;</button></span>
+                    </span>
+                </label>
+                <label>Go to location
+                    <span class="tb-search">
+                        <input id="in-goto" type="search" placeholder="e.g. E-49-05" autocomplete="off" />
+                        <button type="button" id="btn-goto">Go</button>
+                    </span>
+                </label>
+                <button type="button" id="btn-refresh" class="tb-btn" title="Load the latest stock">&#8635; Refresh</button>
+            </div>
+        </header>
+
+        <div id="lift-panel" hidden>
+            <div class="lift-badge" id="lift-badge">Ground (-01)</div>
+            <button type="button" id="lift-up" title="Up a level (E)">&#9650;</button>
+            <div id="lift-levels"></div>
+            <button type="button" id="lift-down" title="Down a level (Q)">&#9660;</button>
+        </div>
+
+        <div id="joystick" hidden><div id="joy-knob"></div></div>
+        <div id="hint"></div>
+
+        <canvas id="minimap" width="200" height="200" title="Tap to go there"></canvas>
+        <div id="legend" hidden></div>
+
+        <aside id="panel" hidden aria-live="polite">
+            <button type="button" id="panel-close" class="panel-close" aria-label="Close">&times;</button>
+            <div id="panel-body"></div>
+        </aside>
+
+        <div id="loading"><div class="spinner"></div><span id="loading-text">Loading the warehouse...</span></div>
+    </div>
+    <script type="module" src="viewer.js?v=21"></script>
+</body>
+</html>

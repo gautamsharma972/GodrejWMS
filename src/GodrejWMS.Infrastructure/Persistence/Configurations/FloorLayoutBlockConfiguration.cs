@@ -11,6 +11,8 @@ public sealed class FloorLayoutBlockConfiguration : IEntityTypeConfiguration<Flo
         builder.ToTable("FloorLayoutBlocks");
         builder.Property(x => x.Label).HasMaxLength(100).IsRequired();
         builder.Property(x => x.Kind).HasConversion<int>();
+        builder.Property(x => x.Section).HasConversion<int>();
+        builder.Property(x => x.HoldsRackCodes).HasMaxLength(200);
         builder.HasIndex(x => new { x.WarehouseId, x.MapRow, x.MapOrder });
         builder.HasOne(x => x.Warehouse).WithMany().HasForeignKey(x => x.WarehouseId).OnDelete(DeleteBehavior.Cascade);
         builder.Property(x => x.CreatedByUserId).HasMaxLength(450);

@@ -4,7 +4,16 @@
    non-storage blocks (gangways, free pallet area, cage and export area, office) on one grid. The page supplies the cells of each
    floor area, so the Floor Map and the Warehouse Heatmap share one layout and colour their cells differently. *@
 <div class="floor-plan" style="@($"--fp-cols:{Plan.TotalCells};")">
-    @foreach (var item in Plan.Items.Where(i => i.Row >= RowFrom && i.Row <= RowTo))
+    @foreach (var item in Plan.Items.Where(i => i.Row >= RowFrom && i.Row <= RowTo && i.StartColumn < 1))
+    {
+        @* In the west staging strip beside the row (e.g. an emergency exit in the west wall): drawn over the strip to the left of
+           the plan when the page shows that strip, otherwise as a marker at the row's west end. *@
+        <div class="fp-item fp-strip-block fp-@item.Kind.ToLowerInvariant() @(OverWestStrip ? "fp-over-strip" : null)"
+             style="@($"grid-row:{item.Row - RowFrom + 1} / span {item.RowSpan};grid-column:1;")" title="@item.Label">
+            <span class="fp-block-label">@item.Label</span>
+        </div>
+    }
+    @foreach (var item in Plan.Items.Where(i => i.Row >= RowFrom && i.Row <= RowTo && i.StartColumn >= 1))
     {
         var column = item.Cells == 0 ? $"{item.StartColumn} / -1" : $"{item.StartColumn} / span {item.Cells}";
         var style = $"grid-row:{item.Row - RowFrom + 1} / span {item.RowSpan};grid-column:{column};";
@@ -13,9 +22,9 @@
             <div class="fp-item fp-area @(AlignWithRacks && item.GangwayAfter > 0 ? "fp-area-aligned" : null)" style="@style">
                 <span class="fp-label">@item.Label</span>
                 <div class="fp-cells" style="@(item.GangwayAfter > 0 && AlignWithRacks
-                    ? $"grid-template-columns:repeat({item.GangwayAfter},var(--rack-cell-w)) var(--rack-gap-w) repeat({item.Columns - item.GangwayAfter},var(--rack-cell-w));"
+                    ? AlignedColumns(item)
                     : item.GangwayAfter > 0
-                    ? $"grid-template-columns:repeat({item.GangwayAfter},var(--fp-cell)) calc(var(--fp-cell) * {FloorPlanGangway.Cells} + {2 * (FloorPlanGangway.Cells - 2)}px) repeat({item.Columns - item.GangwayAfter},var(--fp-cell));"
+                    ? $"grid-template-columns:repeat({item.GangwayAfter},var(--fp-cell)) calc(var(--fp-cell) * {Plan.GangwayCells} + {2 * (Plan.GangwayCells - 2)}px) repeat({item.Columns - item.GangwayAfter},var(--fp-cell));"
                     : $"grid-template-columns:repeat({item.Columns},var(--fp-cell));")">
                     @AreaCells(item)
                 </div>
@@ -40,6 +49,23 @@
     /// <summary>Draws the area that carries the cross gangway (F-01) on the same column grid as the racks beneath the floor plan (--rack-cols on a parent).</summary>
     [Parameter] public bool AlignWithRacks { get; set; }
 
+    /// <summary>Rack columns after the gangway in the rack row beside F-01 (rack A), so F-01 ends where that row ends.</summary>
+    [Parameter] public int RackColumnsAfterGangway { get; set; }
+
+    /// <summary>The page draws the west staging strip just left of the plan: blocks placed in that strip are drawn over it.</summary>
+    [Parameter] public bool OverWestStrip { get; set; }
+
     /// <summary>Draws the cells of one floor area: one element per column from <c>FirstColumn</c> for <c>Columns</c> columns.</summary>
     [Parameter, EditorRequired] public RenderFragment<FloorPlanItemDto> AreaCells { get; set; } = null!;
+
+    /// <summary>F-01 on the rack grid: its locations before the gangway share the width of the rack columns before the warehouse's cross gangway, the rest share the
+    /// width of the rack columns after the gangway in the row beside it, 2px between squares as everywhere.</summary>
+    private string AlignedColumns(FloorPlanItemDto item)
+    {
+        var before = item.GangwayAfter;
+        var after = Math.Max(1, item.Columns - before);
+        var racksBefore = Plan.GangwayAfterColumn;
+        return FormattableString.Invariant(
+            $"grid-template-columns:repeat({before},calc(({racksBefore} * var(--rack-pitch) - {2 * before}px) / {before})) var(--rack-gap-w) repeat({after},calc(({Math.Max(1, RackColumnsAfterGangway)} * var(--rack-pitch) - {2 * after}px) / {after}));");
+    }
 }

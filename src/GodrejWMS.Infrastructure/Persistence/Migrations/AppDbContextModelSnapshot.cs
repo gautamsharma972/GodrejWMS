@@ -966,6 +966,10 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(450)
                         .HasColumnType("varchar(450)");
 
+                    b.Property<string>("HoldsRackCodes")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("tinyint(1)");
 
@@ -986,12 +990,21 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                     b.Property<int>("RowSpan")
                         .HasColumnType("int");
 
+                    b.Property<int>("Section")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("StartColumn")
+                        .HasColumnType("int");
+
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("datetime(6)");
 
                     b.Property<string>("UpdatedByUserId")
                         .HasMaxLength(450)
                         .HasColumnType("varchar(450)");
+
+                    b.Property<bool>("Vertical")
+                        .HasColumnType("tinyint(1)");
 
                     b.Property<int>("WarehouseId")
                         .HasColumnType("int");
@@ -2582,6 +2595,9 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                     b.Property<int>("Levels")
                         .HasColumnType("int");
 
+                    b.Property<int?>("MapGangwayAfter")
+                        .HasColumnType("int");
+
                     b.Property<int?>("MapOrder")
                         .HasColumnType("int");
 
@@ -3269,6 +3285,18 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<string>("MapAnnexBelowArea")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<int?>("MapGangwayAfterColumn")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MapGangwayCells")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(2);
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(160)
@@ -3334,6 +3362,54 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("WarehouseCategories", (string)null);
+                });
+
+            modelBuilder.Entity("GodrejWMS.Domain.Entities.WarehouseEquipment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("varchar(450)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("varchar(450)");
+
+                    b.Property<int>("WarehouseId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WarehouseId", "SortOrder");
+
+                    b.ToTable("WarehouseEquipment", (string)null);
                 });
 
             modelBuilder.Entity("GodrejWMS.Domain.Entities.ZoneType", b =>
@@ -4300,6 +4376,17 @@ namespace GodrejWMS.Infrastructure.Persistence.Migrations
                     b.Navigation("City");
 
                     b.Navigation("WarehouseCategory");
+                });
+
+            modelBuilder.Entity("GodrejWMS.Domain.Entities.WarehouseEquipment", b =>
+                {
+                    b.HasOne("GodrejWMS.Domain.Entities.Warehouse", "Warehouse")
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Warehouse");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>

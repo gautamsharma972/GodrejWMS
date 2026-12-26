@@ -19,6 +19,8 @@ public static class PermissionKeys
         public const string ViewMaterialConversion = "Menu.ViewMaterialConversion";
         public const string ViewCycleCount = "Menu.ViewCycleCount";
         public const string ViewRacks = "Menu.ViewRacks";
+        /// <summary>The Warehouse 3D view (web page and mobile app screen).</summary>
+        public const string ViewWarehouse3D = "Menu.ViewWarehouse3D";
         public const string ViewLocations = "Menu.ViewLocations";
         public const string ViewMaterials = "Menu.ViewMaterials";
         public const string ViewInventoryMovement = "Menu.ViewInventoryMovement";
@@ -137,7 +139,7 @@ public static class PermissionKeys
     /// <summary>Every key above, for seeding and for rendering the full matrix.</summary>
     public static readonly IReadOnlyList<string> All =
     [
-        Menu.ViewDashboard, Menu.ViewInward, Menu.ViewInwardNoPkm, Menu.ViewPullout, Menu.ViewInventoryMaster, Menu.ViewInventoryAdjustments, Menu.ViewMaterialConversion,        Menu.ViewRacks, Menu.ViewLocations, Menu.ViewMaterials, Menu.ViewInventoryMovement,
+        Menu.ViewDashboard, Menu.ViewInward, Menu.ViewInwardNoPkm, Menu.ViewPullout, Menu.ViewInventoryMaster, Menu.ViewInventoryAdjustments, Menu.ViewMaterialConversion,        Menu.ViewRacks, Menu.ViewWarehouse3D, Menu.ViewLocations, Menu.ViewMaterials, Menu.ViewInventoryMovement,
         Menu.ViewCycleCount, Menu.ViewAuditTrail, Menu.ViewReports, Menu.ViewOrgMasters, Menu.ViewProductMasters, Menu.ViewUserManagement,
         Inward.Create, Inward.View, Inward.Edit, Inward.Putaway, Inward.Confirm, Inward.Reject, Inward.Reallocate, Inward.AssignPkm, Inward.OverrideGroundFloor, Inward.ViewPending, Inward.InitiateUnloading, Inward.RefreshPutaway,
         Pullout.Create, Pullout.View, Pullout.Edit, Pullout.Pick, Pullout.Confirm, Pullout.Reject, Pullout.AssignBrandPickers, Pullout.ViewPending, Pullout.InitiateLoading, Pullout.RefreshPick,

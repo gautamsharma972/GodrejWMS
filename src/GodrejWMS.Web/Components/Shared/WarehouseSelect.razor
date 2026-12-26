@@ -13,8 +13,8 @@
 
 @if (_warehouses.Count == 1)
 {
-    <span class="status-pill" title="@_warehouses[0].Name">
-        <i class="bi bi-building" aria-hidden="true"></i> @_warehouses[0].Code
+    <span class="status-pill @(ShowName ? "warehouse-current" : null)" title="@_warehouses[0].Name">
+        <i class="bi bi-building" aria-hidden="true"></i> @(ShowName ? $"Warehouse: {Display(_warehouses[0])}" : _warehouses[0].Code)
     </span>
 }
 else if (_warehouses.Count > 1)
@@ -35,8 +35,8 @@ else if (_warehouses.Count > 1)
                 @foreach (var w in FilteredWarehouses)
                 {
                     <button type="button" class="location-suggestion-item" @onmousedown="() => SelectAsync(w)" @onmousedown:preventDefault="true">
-                        <span class="record-code">@w.Code</span>
-                        <span class="location-suggestion-meta">@w.Name</span>
+                        <span class="record-code">@(ShowName ? w.Name : w.Code)</span>
+                        <span class="location-suggestion-meta">@(ShowName ? w.Code : w.Name)</span>
                     </button>
                 }
                 @if (!AllowClear && FilteredWarehouses.Count == 0)
@@ -66,6 +66,12 @@ else if (_warehouses.Count > 1)
     /// than silently reusing whatever was last selected (possibly for a different operation).</summary>
     [Parameter] public bool RememberLastSelection { get; set; }
 
+    /// <summary>Show the warehouse as "Name (Code)" (e.g. RWH-PURNA (GCPL)) instead of the code alone, with a "Warehouse:" label
+    /// when it is the user's only one: for pages whose whole content is one warehouse (Warehouse Heatmap, Floor Map).</summary>
+    [Parameter] public bool ShowName { get; set; }
+
+    private string Display(WarehouseOption w) => ShowName ? $"{w.Name} ({w.Code})" : w.Code;
+
     private IReadOnlyList<WarehouseOption> _warehouses = [];
     private string _searchText = string.Empty;
     private bool _showSuggestions;
@@ -84,7 +90,7 @@ else if (_warehouses.Count > 1)
     private bool _hasPendingNotify;
 
     private List<WarehouseOption> FilteredWarehouses =>
-        (string.IsNullOrWhiteSpace(_searchText)
+        (string.IsNullOrWhiteSpace(_searchText) || _warehouses.Any(w => Display(w) == _searchText)
             ? _warehouses
             : _warehouses.Where(w =>
                 w.Code.Contains(_searchText, StringComparison.OrdinalIgnoreCase) ||
@@ -119,7 +125,7 @@ else if (_warehouses.Count > 1)
 
         if (WarehouseId is { } preselected && _warehouses.FirstOrDefault(w => w.Id == preselected) is { } match)
         {
-            _searchText = match.Code;
+            _searchText = Display(match);
             return;
         }
 
@@ -128,7 +134,7 @@ else if (_warehouses.Count > 1)
             var lastId = await TryGetLastWarehouseIdAsync();
             if (lastId is { } id && _warehouses.FirstOrDefault(w => w.Id == id) is { } remembered)
             {
-                _searchText = remembered.Code;
+                _searchText = Display(remembered);
                 WarehouseId = remembered.Id;
                 _pendingNotifyId = remembered.Id;
                 _hasPendingNotify = true;
@@ -191,7 +197,7 @@ else if (_warehouses.Count > 1)
 
     private async Task SelectAsync(WarehouseOption warehouse)
     {
-        _searchText = warehouse.Code;
+        _searchText = Display(warehouse);
         _showSuggestions = false;
         await SetSelectedAsync(warehouse.Id, persist: true);
     }

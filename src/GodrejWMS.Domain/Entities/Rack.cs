@@ -56,5 +56,9 @@ public class Rack : AuditableEntity
 
     public int? MapOrder { get; set; }
 
+    /// <summary>Floor areas crossed by the warehouse's cross gangway (<see cref="Warehouse.MapGangwayAfterColumn"/>): the number of
+    /// floor locations before it. Null = the gangway does not cross this area.</summary>
+    public int? MapGangwayAfter { get; set; }
+
     public ICollection<PalletPosition> PalletPositions { get; set; } = new List<PalletPosition>();
 }

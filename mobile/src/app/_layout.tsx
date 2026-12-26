@@ -71,6 +71,7 @@ function RootNavigator() {
       <Stack.Screen name="assistant" options={{ title: "Ask Nexa" }} />
       <Stack.Screen name="reports/index" options={{ title: "Reports" }} />
       <Stack.Screen name="reports/[key]" options={{ title: "Report" }} />
+      <Stack.Screen name="warehouse-3d" options={{ title: "Warehouse 3D" }} />
     </Stack>
     </>
   );

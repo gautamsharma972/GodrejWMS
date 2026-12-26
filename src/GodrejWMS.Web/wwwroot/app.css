@@ -8809,10 +8809,70 @@ button.cpl-card:hover, .cpl-card.cpl-clickable:hover { border-color: #2563eb; }
 .office-high span { writing-mode: vertical-rl; transform: rotate(180deg); letter-spacing: 0.08em; }
 
 .staging-layout { display: flex; gap: 6px; align-items: stretch; }
-.staging-main { flex: 1 1 auto; min-width: 0; }
+/* The middle never grows past the width its squares reach at their largest (18px, see .floor-plan), so on a wide screen the right
+   staging strip and the office stay right next to the racks instead of drifting to the window's edge. */
+.staging-main { flex: 0 1 calc(var(--fp-cols, 67) * 18px + 2px * (var(--fp-cols, 67) - 1)); min-width: 0; }
 .staging-band { flex: 0 0 44px; display: flex; align-items: center; justify-content: center; background: repeating-linear-gradient(45deg, #fff7ed, #fff7ed 6px, #ffedd5 6px, #ffedd5 12px); border: 1px dashed #f59e0b; border-radius: 6px; color: #b45309; font-weight: 600; font-size: .8rem; }
 .staging-band span { writing-mode: vertical-rl; transform: rotate(180deg); letter-spacing: .08em; white-space: nowrap; }
 
 /* The right strip stops above the office tower instead of running behind it. */
 .staging-layout { container-type: inline-size; }
 .staging-band.staging-right { margin-bottom: calc(clamp(6px, calc((100cqw - 232px) / 67), 18px) * 4 + 99px); }
+
+/* South of F-01 (Heatmap): same column grid as the racks, between the two staging strips' lines. */
+.wh-annex-wrap { padding: 2px 50px 0; }
+/* The first two grid columns are the west staging strip's width (44px + 6px gap): the grid starts 50px further left, same column sizes. */
+.wh-annex-wrap .wh-annex { margin-left: -50px; }
+.wh-annex-wrap > .floor-plan-scroll { overflow: visible; }
+.wh-annex {
+    display: grid; gap: 2px;
+    grid-template-columns: repeat(var(--rack-cols), var(--rack-cell-w));
+    grid-template-rows: 16px 14px repeat(3, calc(var(--fp-cell) * 2.6)) 14px;
+}
+.wh-annex .fp-block { min-height: 0; margin: 0; font-size: 0.66rem; overflow: hidden; text-align: center; padding: 0 2px; }
+.wh-annex .fp-block.fp-gangway.fp-narrow { writing-mode: vertical-rl; }
+/* Exit: a green door mark at its column; the sign text sits centred over it, wider than the door. */
+.wh-annex .fp-block.fp-exit { position: relative; background: #16a34a; border: 1px solid #15803d; overflow: visible; z-index: 1; }
+.wh-annex .fp-block.fp-exit .fp-block-label { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: #15803d; color: #fff;
+    font-size: 0.6rem; line-height: 1.2; padding: 0 5px; border-radius: 3px; white-space: nowrap; overflow: visible; max-width: none; writing-mode: horizontal-tb; }
+/* One F-01 column wide (floor office, women canteen, washroom): the name runs down the block. */
+.wh-annex .fp-block.wh-thin { writing-mode: vertical-rl; font-size: 0.5rem; line-height: 1; padding: 1px 0; white-space: nowrap; }
+/* Aerosol cages hold storage: the cage rows (one square per location) with a gangway between rows. The big cage's rows run east-west
+   (one above the other); the small cage's rows run north-south (side by side). */
+.wh-annex .fp-block.wh-cage { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 1px; padding: 1px 2px 2px; }
+.wh-annex .wh-cage .fp-block-label { font-size: 0.55rem; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.wh-cage-rows { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0; }
+.wh-cage-vertical .wh-cage-rows { flex-direction: row; }
+.wh-cage-row { flex: 2; min-width: 0; min-height: 0; display: grid; gap: 2px; grid-template-columns: repeat(var(--cage-cols), 1fr); }
+.wh-cage-vertical .wh-cage-row { grid-template-columns: 1fr; grid-template-rows: repeat(var(--cage-cols), 1fr); }
+.wh-cage-row .fp-cell, .wh-cage-row .fp-cell.heat-cell, .wh-cage-row .fp-gap { width: auto; height: auto; min-width: 0; min-height: 0; }
+.wh-cage-gangway { flex: 1; min-width: 4px; min-height: 4px; margin: 2px 0; border: 1px dashed #cbd5e1; border-radius: 3px;
+    background: repeating-linear-gradient(135deg, #f8fafc 0 5px, #eef2f7 5px 10px); }
+.wh-cage-vertical .wh-cage-gangway { margin: 0 2px; }
+.fp-block.fp-charging { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
+.fp-block.fp-canteen { background: #fff1f2; border-color: #fda4af; color: #be123c; }
+.fp-block.fp-washroom { background: #ecfeff; border-color: #67e8f9; color: #0e7490; }
+
+/* Warehouse 3D: the viewer frame fills the rest of the screen. */
+.warehouse-3d-shell { display: flex; flex-direction: column; height: calc(100vh - 90px); }
+.warehouse-3d-frame { flex: 1; width: 100%; min-height: 480px; border: 1px solid #dbe3ee; border-radius: 14px; background: #e8edf3; }
+
+/* A block in the west staging strip beside a plan row (e.g. an emergency exit in the west wall, at the loading bay). */
+.fp-strip-block { justify-self: start; align-self: stretch; z-index: 2; display: flex; align-items: center; justify-content: center; border-radius: 4px; font-size: .62rem; font-weight: 700; overflow: hidden; }
+.fp-strip-block.fp-exit { background: #16a34a; color: #fff; }
+.fp-strip-block:not(.fp-over-strip) { width: 6px; margin-left: -8px; }
+.fp-strip-block:not(.fp-over-strip) .fp-block-label { display: none; }
+/* Over the strip: the strip is 44px wide with a 6px gap before the plan. */
+.fp-strip-block.fp-over-strip { width: 44px; margin-left: -50px; align-self: end; height: 78px; }
+.fp-strip-block.fp-over-strip .fp-block-label { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; font-size: .58rem; }
+.fp-scroll-open { overflow: visible; }
+
+/* The selected warehouse on the Warehouse Heatmap and Floor Map, shown by name and code. */
+.status-pill.warehouse-current { font-size: .9rem; font-weight: 600; padding: .35rem .75rem; background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; }
+/* The west strip's label sits in its upper part, clear of blocks drawn over the strip lower down (the emergency exit beside F02). */
+.staging-band:not(.staging-right) { align-items: flex-start; padding-top: 120px; }
+
+/* A label on the west staging strip beside some rack rows (layout data, e.g. in front of racks I and J): over the strip, centred on those rows. */
+.heatmap-row.has-strip-label { position: relative; }
+.strip-label { position: absolute; left: -50px; width: 44px; top: 0; height: calc(var(--strip-rows, 1) * (var(--fp-cell) + 3px) - 3px); display: flex; align-items: center; justify-content: center; overflow: visible; pointer-events: none; z-index: 1; }
+.strip-label span { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; letter-spacing: .08em; color: #b45309; font-weight: 600; font-size: .8rem; background: #fff7ed; padding: 4px 0; border-radius: 4px; }

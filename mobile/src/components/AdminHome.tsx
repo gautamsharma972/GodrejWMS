@@ -228,6 +228,8 @@ export function AdminHome() {
   const quickActions: QuickAction[] = [
     canInventory && { key: "inventory", label: "Inventory", icon: "layers-outline" as const, onPress: () => openReport("material-stock") },
     canConsolidated && { key: "picklist", label: "Pick-list", icon: "list-outline" as const, onPress: () => go("/consolidated-picklist") },
+    // The 3D model of the warehouse (same viewer and permission as the web Warehouse 3D page).
+    permissions.includes("Menu.ViewWarehouse3D") && { key: "warehouse-3d", label: "3D view", icon: "cube-outline" as const, onPress: () => go("/warehouse-3d") },
     // Productivity analysis when the organisation has it switched on and the user may open it; otherwise the reports list.
     canProductivity
       ? { key: "productivity", label: "Productivity", icon: "stats-chart-outline" as const, primary: true, onPress: () => go("/productivity") }

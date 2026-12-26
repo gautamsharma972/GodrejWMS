@@ -55,7 +55,7 @@ public static class DatabaseMigrationRunner
             (LocationTypeIds.Yard, LocationTypeCodes.Yard, "Yard", "Open yard", 40, false, true, false, null),
             (LocationTypeIds.Bin, LocationTypeCodes.Bin, "Bin", "Small-parts bins", 50, false, false, false, null),
             (LocationTypeIds.Bulk, LocationTypeCodes.Bulk, "Bulk", "Bulk storage blocks", 60, true, true, false, null),
-            (LocationTypeIds.Cage, LocationTypeCodes.Cage, "Cage", "Secured cage for high-value stock", 70, false, false, false, null),
+            (LocationTypeIds.Cage, LocationTypeCodes.Cage, "Cage", "Secured cage for high-value stock", 70, true, true, false, null),   // mixed materials and PKMs; never auto put-away
             (LocationTypeIds.Dock, LocationTypeCodes.Dock, "Dock", "Loading and unloading docks", 80, true, true, false, null),
             (LocationTypeIds.Qc, LocationTypeCodes.Qc, "QC", "Quality-check area", 90, true, true, false, null),
             (LocationTypeIds.Shelf, LocationTypeCodes.Shelf, "Shelf", "Shelving", 100, false, false, false, null),

@@ -126,7 +126,7 @@ public sealed class GetWarehouseHeatmapHandler(IApplicationDbContext db, IWareho
             busiest);
     }
 
-    private static (decimal Value, int Band, string Text) Measure(
+    internal static (decimal Value, int Band, string Text) Measure(
         HeatmapBasis basis, bool isActive, PositionFill fill, IReadOnlyList<LocationItem> items, int activity, int maxActivity, DateOnly today,
         bool gitIn, bool gitOut, int days)
     {
@@ -222,7 +222,7 @@ public sealed class GetWarehouseHeatmapHandler(IApplicationDbContext db, IWareho
         _ => "Fill % of capacity"
     };
 
-    private static IReadOnlyList<HeatmapLegendDto> Legend(HeatmapBasis basis, int maxActivity) => basis switch
+    internal static IReadOnlyList<HeatmapLegendDto> Legend(HeatmapBasis basis, int maxActivity) => basis switch
     {
         HeatmapBasis.PickActivity or HeatmapBasis.PutawayActivity =>
         [

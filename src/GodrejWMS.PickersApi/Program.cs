@@ -162,12 +162,24 @@ app.Use(async (context, next) =>
     context.Response.OnStarting(() =>
     {
         context.Response.Headers["X-Content-Type-Options"] = "nosniff";
-        context.Response.Headers["Cache-Control"] = "no-store";
+        // The 3D viewer's files may be kept but are re-checked on every open (so updates show at once); API answers are never kept.
+        context.Response.Headers["Cache-Control"] = context.Request.Path.StartsWithSegments("/viewer3d") ? "no-cache" : "no-store";
         return Task.CompletedTask;
     });
     await next();
 });
 app.UseRateLimiter();
+
+// The Warehouse 3D viewer, shown in the mobile app's web view: the web app's wwwroot/viewer3d files, copied next to this API at build.
+var viewer3dPath = Path.Combine(AppContext.BaseDirectory, "viewer3d");
+if (Directory.Exists(viewer3dPath))
+{
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(viewer3dPath),
+        RequestPath = "/viewer3d"
+    });
+}
 
 app.UseAuthentication();
 app.UseAuthorization();
@@ -178,6 +190,7 @@ api.MapWarehousesEndpoints();
 api.MapMaterialsEndpoints();
 api.MapInwardNoPkmEndpoints();
 api.MapRacksEndpoints();
+api.MapWarehouse3DEndpoints();
 api.MapPulloutEndpoints();
 api.MapPendingOrderEndpoints();
 api.MapPickerPutawayEndpoints();

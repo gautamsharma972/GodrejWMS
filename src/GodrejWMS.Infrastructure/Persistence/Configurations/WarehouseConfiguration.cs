@@ -16,6 +16,8 @@ public sealed class WarehouseConfiguration : IEntityTypeConfiguration<Warehouse>
         builder.Property(w => w.Address).HasMaxLength(500);
         builder.Property(w => w.AllowPkmMixing).HasDefaultValue(true);
         builder.Property(w => w.GeofenceEnabled).HasDefaultValue(false);
+        builder.Property(w => w.MapGangwayCells).HasDefaultValue(2);
+        builder.Property(w => w.MapAnnexBelowArea).HasMaxLength(32);
 
         builder.HasOne(w => w.City)
             .WithMany()

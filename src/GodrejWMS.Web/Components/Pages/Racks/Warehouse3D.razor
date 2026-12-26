@@ -1,0 +1,31 @@
+@page "/warehouse-3d"
+@attribute [Authorize(Policy = "Permission:" + GodrejWMS.Application.Common.Permissions.PermissionKeys.Menu.ViewWarehouse3D)]
+
+<PageTitle>Warehouse 3D - Godrej WMS</PageTitle>
+
+@* The 3D model of the warehouse. The viewer itself (wwwroot/viewer3d) is the same one the mobile app shows, so web and app stay
+   identical; it reads the same layout and stock as the Warehouse Heatmap from /api/warehouse-3d. *@
+<div class="page-shell warehouse-3d-shell">
+    <div class="page-header">
+        <div>
+            <div class="eyebrow">Warehouse 3D</div>
+            <h1>Walk through the warehouse</h1>
+            <p class="page-kicker">Racks, floor areas and gangways as laid out on the heatmap, with every pallet's real load. Each carton block carries its material code, description and PKM. Use Walk to move along the gangways and Lift to rise up to level 6. Click a pallet for details.</p>
+        </div>
+        <div class="d-flex gap-2 align-items-center">
+            <a class="btn btn-outline-secondary" href="heatmap"><i class="bi bi-thermometer-half" aria-hidden="true"></i> Heatmap</a>
+            <a class="btn btn-outline-secondary" href="@ViewerUrl" target="_blank" rel="noopener"><i class="bi bi-arrows-fullscreen" aria-hidden="true"></i> Full screen</a>
+        </div>
+    </div>
+    <iframe class="warehouse-3d-frame" src="@ViewerUrl" title="Warehouse 3D" allow="fullscreen"></iframe>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "warehouse")] public int? WarehouseFromLink { get; set; }
+    [SupplyParameterFromQuery(Name = "location")] public string? LocationFromLink { get; set; }
+
+    private string ViewerUrl =>
+        "viewer3d/index.html?host=web" +
+        (WarehouseFromLink is { } w ? $"&warehouse={w}" : string.Empty) +
+        (string.IsNullOrWhiteSpace(LocationFromLink) ? string.Empty : $"&goto={Uri.EscapeDataString(LocationFromLink)}");
+}

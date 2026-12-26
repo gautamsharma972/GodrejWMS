@@ -26,6 +26,17 @@ public class Warehouse
 
     public bool IsActive { get; set; } = true;
 
+    /// <summary>Layout of this warehouse's plan (Warehouse Heatmap, Floor Map, Warehouse 3D): rack columns before the one cross gangway
+    /// through the rack rows (and on through the floor rows that have <see cref="Rack.MapGangwayAfter"/>). Null = no cross gangway.</summary>
+    public int? MapGangwayAfterColumn { get; set; }
+
+    /// <summary>Width of that cross gangway in plan cells.</summary>
+    public int MapGangwayCells { get; set; } = 2;
+
+    /// <summary>The floor area (code, e.g. F01) the south section of the plan lines up under: the layout blocks of section
+    /// <see cref="FloorLayoutSection.Annex"/> are placed against its locations. Null = the warehouse has no such section.</summary>
+    public string? MapAnnexBelowArea { get; set; }
+
     /// <summary>Picker login geofencing - vendor-configured only (Platform Admin), never exposed to
     /// the client-facing Warehouses CRUD. When enabled, a user holding the Pickers role may only
     /// sign in to the mobile app from within GeofenceRadiusMeters of this warehouse's coordinates

@@ -18,8 +18,11 @@
             <p class="page-kicker">One square per location, seen from above. Racks are strips (one square per column), one row per rack name. The floor is drawn north to south as laid out in the building, with gangways, the free pallet area and the cage and export area as blocks that hold no stock. Hover a square for details; click it to open its map.</p>
         </div>
         <div class="d-flex gap-2 align-items-center">
-            <WarehouseSelect WarehouseId="_warehouseId" WarehouseIdChanged="OnWarehouseChangedAsync" RememberLastSelection="true" />
+            <WarehouseSelect WarehouseId="_warehouseId" WarehouseIdChanged="OnWarehouseChangedAsync" RememberLastSelection="true" ShowName="true" />
             <a class="btn btn-outline-secondary" href="floor-map"><i class="bi bi-grid" aria-hidden="true"></i> Floor Map</a>
+            <PermissionAuthorize Permission="@GodrejWMS.Application.Common.Permissions.PermissionKeys.Menu.ViewWarehouse3D">
+                <a class="btn btn-outline-primary" href="@($"warehouse-3d{(_warehouseId is null ? "" : $"?warehouse={_warehouseId}")}")"><i class="bi bi-box" aria-hidden="true"></i> View in 3D</a>
+            </PermissionAuthorize>
         </div>
     </div>
 
@@ -122,17 +125,18 @@
                        then F-01 beside the office. *@
                     <div class="heatmap-zone-title">Floor plan · north to south</div>
                     @* Equal staging strips (loading / unloading) down both sides; everything else, office included, is squeezed between them. *@
-                    <div class="staging-layout">
+                    <div class="staging-layout" style="@FormattableString.Invariant($"--fp-cols:{_plan.TotalCells};")">
                     <div class="staging-band" title="Staging area for loading and unloading"><span>Staging · loading / unloading</span></div>
                     <div class="staging-main">
-                    <div class="floor-plan-scroll">
-                        <FloorPlan Plan="_plan" RowTo="@(officeRow - 1)" AreaCells="PlanCells" />
+                    @* North of the racks: the floor rows F-02 to F-13 on the racks' column grid, their gangway in line with the racks' one. *@
+                    <div class="floor-plan-scroll fp-scroll-open" style="@FormattableString.Invariant($"--rack-cols:{RackGridColumns};--rack-gap-cells:{GangwayCells};")">
+                        <FloorPlan Plan="_plan" RowTo="@(officeRow - 1)" AlignWithRacks="true" OverWestStrip="true" RackColumnsAfterGangway="@NorthRackColumnsAfterGangway" AreaCells="PlanCells" />
                     </div>
                     @* The office is an L of two rectangles, bottoms level with F-01: a narrow low part and a wider tower rising beside racks A to C. *@
-                    <div class="office-wrap" style="@FormattableString.Invariant($"--rack-cols:{RackGridColumns};--rack-gap-cells:{FloorPlanGangway.Cells};")">
+                    <div class="office-wrap" style="@FormattableString.Invariant($"--rack-cols:{RackGridColumns};--rack-gap-cells:{GangwayCells};")">
                         @RackRows()
                         <div class="floor-plan-scroll">
-                            <FloorPlan Plan="PlanWithoutOffice" RowFrom="@officeRow" AlignWithRacks="true" AreaCells="PlanCells" />
+                            <FloorPlan Plan="PlanWithoutOffice" RowFrom="@officeRow" AlignWithRacks="true" RackColumnsAfterGangway="@SouthRackColumnsAfterGangway" AreaCells="PlanCells" />
                         </div>
                         <div class="office-l" title="Office (no stock is kept here)">
                             <div class="office-part office-low"></div>
@@ -142,6 +146,7 @@
                     </div>
                     <div class="staging-band staging-right" title="Staging area for loading and unloading"><span>Staging · loading / unloading</span></div>
                     </div>
+                    @SouthAnnex()
                 }
                 else
                 {
@@ -291,20 +296,79 @@
     /// <summary>The rack rows, south to north: one row per rack name (A, A1; B, B1, B2 ...), or per Map row when racks are placed on the map.</summary>
     private List<List<HeatmapRackDto>> RackRowList()
     {
-        var rackStrips = _data!.Racks.Where(r => !r.IsFloor).ToList();
-        // Drawn from the south: rack A sits right after F-01 at the bottom and the last rack (Q) ends up directly below F-03 / F-02.
-        var placed = rackStrips.Where(r => r.MapRow is not null).GroupBy(r => r.MapRow!.Value).OrderByDescending(g => g.Key).ToList();
-        // Racks without a Map row: one row per rack name (rack name A = codes A, A1; B = B, B1, B2 ...), in name order.
-        var unplaced = rackStrips.Where(r => r.MapRow is null)
-            .GroupBy(r => r.Name.Trim(), StringComparer.OrdinalIgnoreCase)
-            .OrderByDescending(g => g.Key, NaturalOrder.Instance)
-            .Select(g => g.OrderBy(r => r.MapOrder ?? int.MaxValue).ThenBy(r => r.Code, NaturalOrder.Instance).ToList())
-            .ToList();
-        return placed.Select(g => g.ToList()).Concat(unplaced).ToList();
+        // Shared with the Warehouse 3D view, so both draw the racks in the same rows and order.
+        return GodrejWMS.Application.Features.Racks.WarehouseRackRows.Order(_data!.Racks.Where(r => !r.IsFloor), r => r.Code, r => r.Name, r => r.MapRow, r => r.MapOrder);
     }
 
     /// <summary>Columns across the rack rows: the fullest row plus the gangway. Racks and F-01 share this grid so their squares line up.</summary>
-    private int RackGridColumns => Math.Max(1, RackRowList().Select(r => r.Sum(DrawnColumns)).DefaultIfEmpty(0).Max()) + FloorPlanGangway.Cells;
+    private int RackGridColumns => Math.Max(1, RackRowList().Select(r => r.Sum(DrawnColumns)).DefaultIfEmpty(0).Max()) + GangwayCells;
+
+    /// <summary>The selected warehouse's cross gangway (from its layout data): rack columns before it, and its width (0 = none).</summary>
+    private int GangwayAfter => _plan?.GangwayAfterColumn ?? FloorPlanDto.NoGangway;
+
+    private int GangwayCells => _plan?.GangwayCells ?? 0;
+
+    /// <summary>Columns after the gangway in the southern rack row (A, A1), the row F-01 lies along.</summary>
+    private int SouthRackColumnsAfterGangway =>
+        Math.Max(1, (RackRowList().LastOrDefault()?.Sum(DrawnColumns) ?? 0) - GangwayAfter);
+
+    /// <summary>Columns after the gangway in the northern rack row (Q, Q1, Q2), the rack row the floor rows F-02 to F-13 line up with.</summary>
+    private int NorthRackColumnsAfterGangway =>
+        Math.Max(1, (RackRowList().FirstOrDefault()?.Sum(DrawnColumns) ?? 0) - GangwayAfter);
+
+    /// <summary>South of F-01 (gangway, exits, aerosol cages, charging area, canteens, floor office, washroom) on F-01's own column grid,
+    /// so each block sits under the F-01 locations it is drawn against. The aerosol cages hold storage: their cage rows are drawn inside
+    /// the block (one square per location) with a gangway between the rows; everything else holds no stock.</summary>
+    private RenderFragment SouthAnnex() => __builder =>
+    {
+        if (_plan?.Annex is not { Count: > 0 } annex)
+        {
+            return;
+        }
+
+        var anchor = _plan.AnnexAnchor;
+        var before = _plan.AnnexColumnsBeforeGangway;
+        var template = before > 0
+            ? FormattableString.Invariant(
+                $"grid-template-columns:22px 22px 0px repeat({before},calc(({GangwayAfter} * var(--rack-pitch) - {2 * before}px) / {before})) var(--rack-gap-w) repeat({Math.Max(1, (anchor?.Columns ?? before + 1) - before)},calc(({SouthRackColumnsAfterGangway} * var(--rack-pitch) - {2 * Math.Max(1, (anchor?.Columns ?? before + 1) - before)}px) / {Math.Max(1, (anchor?.Columns ?? before + 1) - before)}));")
+            : FormattableString.Invariant($"grid-template-columns:22px 22px 0px repeat({Math.Max(1, anchor?.Columns ?? 1)},var(--fp-cell));");
+        <div class="wh-annex-wrap">
+            <div class="floor-plan-scroll" style="@FormattableString.Invariant($"--rack-cols:{RackGridColumns};--rack-gap-cells:{GangwayCells};")">
+                <div class="rack-plan wh-annex" style="@FormattableString.Invariant($"--fp-cols:{_plan.TotalCells};{template}")">
+                    @foreach (var item in annex)
+                    {
+                        var first = _plan.AnnexGridColumn(item.StartColumn);
+                        var column = item.Cells == 0 ? $"{first} / -1" : $"{first} / span {_plan.AnnexGridColumn(item.StartColumn + item.Cells - 1) - first + 1}";
+                        var style = $"grid-column:{column};grid-row:{item.Row} / span {Math.Max(1, item.RowSpan)};";
+                        @if (item.HoldsCodes is not null)
+                        {
+                            <div class="fp-block fp-cage wh-cage @(item.Vertical ? "wh-cage-vertical" : null)" style="@style"
+                                 title="@($"{item.Label}: {string.Join(", ", item.HoldsCodes)}")">
+                                <span class="fp-block-label">@item.Label</span>
+                                <div class="wh-cage-rows">
+                                    @for (var i = 0; i < (item.Inner?.Count ?? 0); i++)
+                                    {
+                                        var row = item.Inner![i];
+                                        if (i > 0) { <div class="wh-cage-gangway" title="Gangway"></div> }
+                                        <div class="wh-cage-row" title="@row.Label" style="@($"--cage-cols:{Math.Max(1, row.Columns)};")">
+                                            @PlanCells(row)
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="fp-block fp-@item.Kind.ToLowerInvariant() @(item.Kind == "Gangway" && item.Cells is > 0 and < 4 ? "fp-narrow" : null) @(item.Cells == 1 ? "wh-thin" : null)"
+                                 style="@style" title="@(item.Kind == "Exit" ? item.Label : $"{item.Label} (no stock is kept here)")">
+                                <span class="fp-block-label">@item.Label</span>
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+        </div>
+    };
 
     private RenderFragment RackRows() => __builder =>
     {
@@ -315,16 +379,26 @@
         var widestCols = Math.Max(1, widest.Sum(DrawnColumns));
         var widestStrips = Math.Max(1, widest.Count(r => DrawnColumns(r) > 0));
         var totalCells = _plan is { HasPlan: true } ? _plan.TotalCells : widestCols + 8;
-        // Racks run on without gaps (column 1, 2, 3 ... across A, A1 and so on); the only gangway is between column 27 and 28.
-        var gangwayAfter = FloorPlanGangway.AfterColumn;
-        var gangwayCells = FloorPlanGangway.Cells;
-        <div class="floor-plan-scroll">
+        // Racks run on without gaps (column 1, 2, 3 ... across A, A1 and so on); the only gangway is the warehouse's cross gangway (its layout data).
+        var gangwayAfter = GangwayAfter;
+        var gangwayCells = GangwayCells;
+        // Labels on the west staging strip beside the rack rows they name (layout data): drawn on the first of those rows, spanning them.
+        var withStrip = _plan is { HasPlan: true } && OfficeRow is not null;
+        var stripLabels = withStrip ? _plan!.StripLabels
+            .Select(l => (l.Label, Rows: allRows.Select((r, i) => (r, i)).Where(x => x.r.Any(k => l.HoldsCodes!.Contains(k.Code, StringComparer.OrdinalIgnoreCase))).Select(x => x.i).ToList()))
+            .Where(l => l.Rows.Count > 0)
+            .ToDictionary(l => l.Rows.Min(), l => (l.Label, Span: l.Rows.Max() - l.Rows.Min() + 1)) : [];
+        <div class="floor-plan-scroll @(withStrip ? "fp-scroll-open" : null)">
             <div class="rack-plan" style="@FormattableString.Invariant($"--fp-cols:{totalCells};--rack-cols:{RackGridColumns};--rack-gap-cells:{gangwayCells};")">
-                @foreach (var row in allRows)
+                @foreach (var (row, rowIndex) in allRows.Select((r, i) => (r, i)))
                 {
                     var before = 0;
                     var gangwayDrawn = false;
-                    <div class="heatmap-row rack-fit">
+                    <div class="heatmap-row rack-fit @(stripLabels.ContainsKey(rowIndex) ? "has-strip-label" : null)">
+                        @if (stripLabels.TryGetValue(rowIndex, out var stripLabel))
+                        {
+                            <div class="strip-label" style="@($"--strip-rows:{stripLabel.Span};")" title="Staging area for loading and unloading"><span>@stripLabel.Label</span></div>
+                        }
                         @foreach (var rack in row)
                         {
                             var n = DrawnColumns(rack);
@@ -428,30 +502,6 @@
         catch (Exception ex)
         {
             _error = ex.Message;
-        }
-    }
-
-    /// <summary>Orders text with its numbers by value: B, B1, B2 ... B10 (not B1, B10, B2).</summary>
-    private sealed class NaturalOrder : IComparer<string>
-    {
-        public static readonly NaturalOrder Instance = new();
-
-        public int Compare(string? x, string? y)
-        {
-            var a = System.Text.RegularExpressions.Regex.Split(x ?? "", "([0-9]+)");
-            var b = System.Text.RegularExpressions.Regex.Split(y ?? "", "([0-9]+)");
-            for (var i = 0; i < Math.Min(a.Length, b.Length); i++)
-            {
-                var result = long.TryParse(a[i], out var na) && long.TryParse(b[i], out var nb)
-                    ? na.CompareTo(nb)
-                    : string.Compare(a[i], b[i], StringComparison.OrdinalIgnoreCase);
-                if (result != 0)
-                {
-                    return result;
-                }
-            }
-
-            return a.Length.CompareTo(b.Length);
         }
     }
 }

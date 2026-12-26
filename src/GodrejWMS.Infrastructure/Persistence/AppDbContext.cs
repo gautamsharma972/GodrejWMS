@@ -63,6 +63,7 @@ public class AppDbContext(
     public DbSet<LocationType> LocationTypes => Set<LocationType>();
     public DbSet<StoragePalletSize> StoragePalletSizes => Set<StoragePalletSize>();
     public DbSet<FloorLayoutBlock> FloorLayoutBlocks => Set<FloorLayoutBlock>();
+    public DbSet<WarehouseEquipment> WarehouseEquipment => Set<WarehouseEquipment>();
     public DbSet<Season> Seasons => Set<Season>();
 
     public DbSet<Rack> Racks => Set<Rack>();

@@ -142,10 +142,10 @@ app.Use(async (context, next) =>
 {
     var nonce = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
     context.Items["csp-nonce"] = nonce;
-    // The GRN / pullout print views are shown in a frame inside the app (so no new tab with the application URL is opened); only they may be
-    // framed, and only by this same site. Every other page keeps the strict "never framed" rule.
+    // The GRN / pullout print views and the Warehouse 3D viewer are shown in a frame inside the app (so no new tab with the application URL is
+    // opened); only they may be framed, and only by this same site. Every other page keeps the strict "never framed" rule.
     var framedBySameSite = System.Text.RegularExpressions.Regex.IsMatch(
-        context.Request.Path.Value ?? string.Empty, @"^/(inward|pullout)/\d+/print/?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        context.Request.Path.Value ?? string.Empty, @"^/((inward|pullout)/\d+/print/?|viewer3d/.*)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     context.Response.OnStarting(() =>
     {
         var headers = context.Response.Headers;
@@ -227,6 +227,7 @@ app.MapRazorComponents<App>()
 
 app.MapAdditionalIdentityEndpoints();
 GodrejWMS.Web.AppLinksEndpoints.MapAppLinks(app); // iOS Password AutoFill (apple-app-site-association)
+GodrejWMS.Web.Warehouse3DEndpoints.MapWarehouse3D(app); // Warehouse 3D page data (viewer in wwwroot/viewer3d)
 
 // Apply pending database schema/table migrations. No application, demo-data, reference-data,
 // role, or user seeders run during startup.

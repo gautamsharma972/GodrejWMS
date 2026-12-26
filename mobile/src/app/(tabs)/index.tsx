@@ -150,6 +150,15 @@ function WorkerHome() {
       subtitle: "Inward, pullout, movement and stock reports",
       route: "/reports",
     },
+    permissions.includes("Menu.ViewWarehouse3D") && {
+      key: "warehouse-3d",
+      icon: "cube-outline",
+      color: accent("#4f46e5"),
+      softColor: tint("#e0e7ff"),
+      title: "Warehouse 3D",
+      subtitle: "Walk the racks, rise to level 6, see each pallet",
+      route: "/warehouse-3d",
+    },
     canPick && {
       key: "record-inward",
       icon: "download-outline",
