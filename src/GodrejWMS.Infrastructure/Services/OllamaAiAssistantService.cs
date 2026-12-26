@@ -20,6 +20,13 @@ public sealed class ModelPrice
 public sealed class AiOptions
 {
     public string Provider { get; set; } = "Ollama";
+
+    /// <summary>The outside company that receives questions, photos and the data needed to answer, or null when the AI runs on our own server.
+    /// The mobile app asks each user for permission before anything goes to this company (App Store guideline 5.1.2(i)). Must follow the same
+    /// rule as the provider switch in DependencyInjection.</summary>
+    public string? OutsideCompany =>
+        string.Equals(Provider, "Claude", StringComparison.OrdinalIgnoreCase) ? "Anthropic"
+        : string.Equals(Provider, "OpenAI", StringComparison.OrdinalIgnoreCase) ? "OpenAI" : null;
     public string OllamaBaseUrl { get; set; } = "http://localhost:11434";
     public string Model { get; set; } = "llama3.2:3b";
     /// <summary>The local model behind AI Chat (Provider = Ollama). It must support tool calling; a 7-8B model is the practical minimum.</summary>

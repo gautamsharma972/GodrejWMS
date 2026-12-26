@@ -2,8 +2,10 @@ using GodrejWMS.Application.Common.Interfaces;
 using GodrejWMS.Application.Features.Reports.Chat;
 using GodrejWMS.Application.Features.Reports.Commands;
 using GodrejWMS.Application.Features.Reports.Queries;
+using GodrejWMS.Infrastructure.Services;
 using MediatR;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 
 namespace GodrejWMS.PickersApi.Endpoints;
 
@@ -22,6 +24,10 @@ public static class AssistantEndpoints
     public static RouteGroupBuilder MapAssistantEndpoints(this RouteGroupBuilder group)
     {
         var g = group.MapGroup("/assistant");
+
+        // Tells the app whether chat data leaves our servers, so it can ask the user for permission first. company = null: it does not.
+        g.MapGet("/provider", (IOptions<AiOptions> ai) => Results.Ok(new { company = ai.Value.OutsideCompany }))
+            .RequireAuthorization(Policy).WithName("AssistantProvider");
 
         g.MapPost("/ask", (AskRequest body, IMediator mediator, CancellationToken ct) =>
             ApiExceptionMapping.RunAsync(async () =>

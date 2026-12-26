@@ -1,14 +1,19 @@
-import { Stack } from "expo-router";
+import { Stack, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Animated, Image, Keyboard, KeyboardAvoidingView, Linking, Platform, ScrollView, Share, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { cancelAssistantAction, confirmAssistantAction, downloadAssistantFile } from "../api/endpoints";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
+import { useAiConsent } from "../chat/aiConsent";
 import { addNotice, clearChat, finishAction, loadChat, retry, sendMessage, useChat, type Turn } from "../chat/assistantStore";
+import { AiConsentView } from "../components/AiConsentView";
 import { AppIcon } from "../components/ui/AppIcon";
 import { BarRow } from "../components/ui/BarRow";
+import { Button } from "../components/ui/Button";
+import { EmptyState } from "../components/ui/EmptyState";
 import { FadeInUp } from "../components/ui/FadeInUp";
 import { HeaderAccountButton } from "../components/ui/HeaderAccountButton";
+import { LoadingView } from "../components/ui/LoadingView";
 import { PieChart } from "../components/ui/PieChart";
 import { RichText } from "../components/ui/RichText";
 import { Screen } from "../components/ui/Screen";
@@ -117,7 +122,31 @@ function useAndroidKeyboardLift(): number {
   return height;
 }
 
+/** Nothing of the chat is mounted - so nothing can be sent - until we know the data stays with us or the person has allowed it to leave. */
 export default function AssistantScreen() {
+  const { token, user } = useAuth();
+  const router = useRouter();
+  const consent = useAiConsent(token, user?.userId);
+  const leave = () => (router.canGoBack() ? router.back() : router.replace("/"));
+
+  if (consent.status === "allowed") return <AssistantChat />;
+  return (
+    <Screen>
+      {consent.status === "checking" ? (
+        <LoadingView />
+      ) : consent.status === "ask" && consent.company ? (
+        <AiConsentView company={consent.company} onAllow={consent.allow} onDecline={leave} />
+      ) : (
+        <View style={styles.offline}>
+          <EmptyState icon="cloud-offline-outline" title="Could not reach the server" subtitle="Check your connection and try again." />
+          <Button title="Try again" onPress={consent.retry} fullWidth={false} />
+        </View>
+      )}
+    </Screen>
+  );
+}
+
+function AssistantChat() {
   const { token, user, permissions } = useAuth();
   const { turns, busy, loaded } = useChat();
   const [draft, setDraft] = useState("");
@@ -649,6 +678,7 @@ function Attachment({ a, onDownload }: { a: ChatAttachmentDto; onDownload: () =>
 }
 
 const styles = themed(() => ({
+  offline: { alignItems: "center", gap: spacing.xl },
   flex: { flex: 1 },
   page: { padding: spacing.lg, paddingBottom: spacing.xl, gap: spacing.md },
   intro: { alignItems: "center", paddingTop: spacing.xl },
